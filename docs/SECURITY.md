@@ -1,0 +1,171 @@
+# Security
+
+What MCP Gatekeeper defends against, what it keeps secret and how, and what the embedding application must do
+itself. OAuth details are in [OAUTH.md](OAUTH.md).
+
+- [Threat model](#threat-model)
+- [Secrets and what is stored hashed](#secrets-and-what-is-stored-hashed)
+- [Browser security](#browser-security)
+- [The MCP door](#the-mcp-door)
+- [Client addresses and rate limits](#client-addresses-and-rate-limits)
+- [The admin socket](#the-admin-socket)
+- [Logs and audit](#logs-and-audit)
+- [Files and processes](#files-and-processes)
+- [Your responsibilities](#your-responsibilities)
+
+## Threat model
+
+Assets: the people's passkeys and sessions, the assistants' tokens, and the application data behind each MCP
+endpoint, which belongs to one account (a family or a household).
+
+| Attacker | Can | Is stopped by |
+|---|---|---|
+| Anyone on the internet | Call every public endpoint, register DCR clients, send junk tokens. | Callbacks limited to ChatGPT, Claude and declared native apps, so a code only goes there. PKCE S256 everywhere. Rate limits per address group. Idle DCR clients deleted after an hour. 256-bit opaque tokens. |
+| A phisher with an authorize link | Make a victim open the consent screen for the phisher's client. | The consent binding cookie (the transaction answers only in the browser that started it). The `started_from` warning. A fresh step-up for a new grant. The code still only goes to an assistant's callback. |
+| A cross-site page in the victim's browser | Send requests with the victim's cookies. | `SameSite=Strict` session cookie. The CSRF header on every write. `Origin` and `Sec-Fetch-Site` checks. |
+| Someone who steals an access token | Call one resource. | The token works for one resource and at most one hour, and dies with the grant, the person's removal, disabling or term. |
+| Someone who steals a refresh token | Rotate it. | Reuse detection revokes the whole family when the real client refreshes too (after the 60 s grace). |
+| Someone who reads the database | Read every row. | Session ids, invite tokens, codes, tokens and client secrets are stored as sha256 only. Passkeys are public keys. |
+| A member of an account | Use the API with their own session. | The account always comes from the session. Owner-only and superadmin-only routes. Step-up for dangerous actions. |
+| The superadmin | Manage accounts. | Counts only: the superadmin never sees another account's members, connections or audit. |
+| A client that lies about its address | Spoof `CF-Connecting-IP` or `X-Forwarded-For`. | `httpsec.PeerGuard` deletes those headers from any peer outside `Trusted`. |
+| An MCP server behind the guard | Send headers back to the assistant. | Only `Content-Type` and `Mcp-Session-Id` pass back. Every answer gets `nosniff`, a sandbox CSP and `no-store`. |
+| Another local user on the host | Reach the admin socket. | Socket mode `0600` and a peer uid check. |
+| A program running as the same user (desktop) | Reach the admin socket, listen on loopback ports. | Not prevented: same uid is the operator. The audit names the peer process. `NativeApp.Ports` narrows loopback interception. |
+
+Out of scope: a compromised host or application binary, TLS (terminate it at the edge), denial of service at network
+scale (the edge's job), and enforcing application permissions (the application's job).
+
+## Secrets and what is stored hashed
+
+| Secret | Created by | Lives where | Stored as | Unlocks |
+|---|---|---|---|---|
+| Session cookie value | `auth` sign-in | Browser, `__Host-` cookie | sha256 | The person's session (12 h idle, 7 days max) |
+| Setup link token | `setup-link`, `IssueSetupLink` | URL fragment `#t=…` | sha256 | Registering the superadmin's passkey, once, 15 min |
+| Invite token | owner or superadmin | URL fragment `#t=…` | sha256 | Joining an account, once, 24 h |
+| Client secret (DCR, secret methods only) | `oauth` | The assistant | sha256 | The token and revoke endpoints as that client |
+| Authorization code | approve | Redirect to the callback | sha256 | One exchange, 5 min, with the PKCE verifier |
+| Access token | token endpoint | The assistant | sha256 | One resource, 1 h |
+| Refresh token | token endpoint | The assistant | sha256 | One rotation, 30 days |
+| Consent binding cookie | authorize | Browser, `__Host-` cookie, `HttpOnly` | sha256, in memory | Nothing alone; compared at consent |
+| Transaction id `txn_…` | authorize | `/consent?txn=…` URL, memory | memory only | Showing and answering one consent, 10 min |
+| MongoDB URI | application | application config | not stored | The database. Never logged; stripped from driver errors. |
+| Cloudflare tunnel credentials | `tunnel/cloudflare` | `credentials.json` in the tunnel directory, `0600` | file | Running that tunnel |
+
+- Random values are 32 bytes in base64url. IDs (`acc_…`, `per_…`, `grt_…`, `cli_…`, `txn_…`) carry 80 random bits.
+- Secrets, the binding value and the PKCE challenge are compared in constant time.
+- Setup and invite links carry the token in the fragment, so neither proxy logs nor `Referer` headers hold it. They
+  are printed to the operator or returned to the asker once, never logged.
+- Passkeys: WebAuthn discoverable credentials with user verification required and no attestation. One origin (the
+  public URL) and the RP ID from `core.Site`. A signature counter that goes backwards is refused.
+
+## Browser security
+
+- **Cookies:** `__Host-` prefix, `Secure`, `HttpOnly`, `Path=/`. The session cookie is `SameSite=Strict`. The consent
+  binding cookie is `SameSite=Lax` (it must survive the cross-site navigation from the assistant) and authenticates
+  nothing on its own.
+- **CSRF:** every mutating `/api` call needs `Brand.CSRFHeader: 1`, plus `Origin` equal to the public URL and
+  `Sec-Fetch-Site: same-origin` when the browser sends them. `RequireViewer` applies this to every session-protected
+  write.
+- **Step-up:** dangerous actions need a passkey assertion less than 5 minutes old: adding or deleting a passkey,
+  signing out other devices, creating an invite, removing a member, deleting an account, widening a member's access,
+  approving a new OAuth grant (unless `ConsentStepUpOff`).
+- **Pages:** `webui` sends the application's CSP on every SPA answer (`httpsec.DefaultCSP` allows no inline script or
+  style), HSTS for a year (without `includeSubDomains`), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
+  `nosniff`, and `Cross-Origin-Opener-Policy: same-origin` except on the `NoOpener` routes (`/consent`). The OAuth
+  error pages send `default-src 'none'` with their one style allowed by hash, `frame-ancestors 'none'`, and the same
+  other headers. They echo nothing from the request.
+- **Names:** `auth.NormalizeName` limits names to 1 to 40 characters without control characters, separators,
+  bidirectional controls, quotes, backslashes or backticks. Names reach assistants' answers, where a line break could
+  pass for an instruction.
+
+## The MCP door
+
+For each request `mcpguard` checks, in order: the path maps to a resource, a bearer token is present, the token is a
+live access token for exactly that resource, the person exists, is active and is still in the token's account, and
+the account may use the resource now.
+
+- Use `MiddlewareFor(id)` so the token is checked against the resource your router actually serves. Plain
+  `Middleware` derives it from the raw `r.URL.Path`; a router that cleans `/mcp/a/../b` into `/mcp/b` would forward a
+  token for `a` to `b`.
+- Request headers to your server are allowlisted (`Content-Type`, `Accept`, `Mcp-Session-Id`, `Mcp-Protocol-Version`,
+  `Last-Event-ID`, `Mcp-Method`, `Mcp-Name`, `Mcp-Param-*`). `Authorization`, cookies, `Forwarded`, `X-Forwarded-*`,
+  `CF-Connecting-IP`, `Origin` and `User-Agent` stay behind when you use `RequestHeaders`.
+- Body: at most 1 MiB, and it must arrive within 30 s (a slow body would hold an in-flight place).
+- In-flight: 16 calls per account (or per person) per resource by default, open event streams included.
+- `Mcp-Session-Id` is passed through unchanged. If one MCP server serves several people, bind session ids to the
+  grant yourself, or one person could replay another's session id.
+
+## Client addresses and rate limits
+
+All per-address limits key on `core.ClientIP` under `Site.ClientIP`, grouped as an IPv4 address or an IPv6 /64.
+
+- Header modes (`ClientIPCloudflare`, `ClientIPForwarded`) are only safe with `PeerGuard` trusting just the connector
+  or proxy. Without it, any client names its own address.
+- A request in a header mode that arrives without the header falls back to the TCP peer. Behind a local connector
+  that peer is the connector itself, so every such client shares one bucket. Listen on loopback only.
+- Valid tokens are never rate-limited at the MCP door: the assistants call from shared egress addresses.
+- Limits: sign-in 30 begins and 10 failed finishes per address a minute; registration and invite lookups 20 per
+  address a minute; OAuth endpoints as in [OAUTH.md](OAUTH.md#rate-limits); bad MCP credentials 30 per address a
+  minute.
+
+## The admin socket
+
+Whoever reaches the socket is the server operator: commands need no passkey, session or step-up.
+
+- The socket file is `0600`, and the server checks the peer's uid (own user or root). On platforms other than Linux
+  and macOS it refuses everyone.
+- In a container or under a dedicated service user, the uid boundary is the server alone.
+- On a desktop where the application runs as the logged-in user, every program of that user gets in. Such a program
+  could also replace the binary or read the data directory, so no socket check would close that. The server leaves a
+  trace instead: the log line of every command, and for `setup-link` and `reset-access` the audit entry, name the
+  peer's pid, executable and up to three parent processes. `auth.Options.OnAccessReset` lets the application alert
+  the owner.
+- `setup-link` works only while no enabled superadmin has a usable passkey. A new setup link revokes older ones.
+- `reset-access` wipes the superadmin's passkeys and sessions, revokes their OAuth grants and open invites, runs the
+  application's `ResetSteps`, and prints a new setup link. Use it after a lost or compromised device.
+
+## Logs and audit
+
+- The request log has method, route pattern, status, size, duration and client address. Never the raw path, the
+  query string, a header (no `Authorization`, no cookies) or a body.
+- No token, cookie, link, challenge, credential, code, verifier, binding value or state reaches a log line or an
+  audit entry. The packages' tests check whole flows for this.
+- A failed passkey ceremony logs only the name of the check that failed. Failed sign-ins are coalesced into one system
+  audit entry per address group a minute.
+- Admin command arguments, input and output are never logged.
+- Audit entries record actor, account, action, target, ids and the client address. Never secrets or application
+  data. They outlive deleted accounts and people (400 days).
+
+## Files and processes
+
+- `sqlitestore`: the database file and its `-wal` and `-shm` are `0600`, the directory `0700`. `Open` tightens looser
+  modes only in a directory that is the database's own, and otherwise refuses.
+- `adminsock`: the socket directory is made `0700` when missing. A live socket is never replaced; a path that is not
+  a socket is never removed.
+- `tunnel/cloudflare`: `cloudflared` runs with an exact, minimal environment and a private empty `HOME`, never with a
+  secret in its arguments. The account certificate lives only in a temporary `HOME` and is deleted when the connect
+  ends. `config.yml`, `tunnel.json` and the credentials are written `0600`. A quick tunnel's host is read only from
+  the child's own output, so another local process on the metrics port cannot redirect it.
+
+## Your responsibilities
+
+The gatekeeper cannot do these for you:
+
+1. **Terminate TLS** at the edge and serve the public URL over https.
+2. **Pick the client address mode** that matches your deployment, and set `httpsec.Options.Trusted` to only the
+   connector's or proxy's network. Bind to loopback behind a local connector.
+3. **Choose a stable RP ID** before the first passkey. A parent domain lets every origin under it ask for the
+   passkeys.
+4. **Mount MCP handlers with `MiddlewareFor`**, or route on the exact uncleaned path.
+5. **Enforce permissions** in your MCP handler (`mcpguard.PersonFrom(ctx).Permissions`). The gatekeeper only stores
+   and validates them.
+6. **Take identity from the context** (`AccessFrom`, `PersonFrom`), never from a header the client sent.
+7. **Bind `Mcp-Session-Id` to the grant** if one MCP server serves several people.
+8. **Admit every door** into a resource through `Admit` or `AdmitAccess`, and send refusals of other credential doors
+   through `Refuse`, so limits are shared.
+9. **Keep application data per account**, and delete it with a `store.Cascade` and a `people.Eraser`.
+10. **Protect the data directory and the admin socket** with the right user. On a desktop, alert the owner from
+    `OnAccessReset`.
+11. **Keep `Brand` constants** printable ASCII, without `"` or `\` in `ResourceNoun` and `AppNoun` (they go into OAuth
+    error descriptions unvalidated).

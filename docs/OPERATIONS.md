@@ -1,0 +1,207 @@
+# Operations
+
+Running an application that embeds MCP Gatekeeper: storage and migrations, retention, the first run and lost
+access, restarts, logs, and upgrading between versions.
+
+- [Storage and migrations](#storage-and-migrations)
+- [Retention and cleanup](#retention-and-cleanup)
+- [First run](#first-run)
+- [Lost access](#lost-access)
+- [Restarts and shutdown](#restarts-and-shutdown)
+- [Health, logs, audit](#health-logs-audit)
+- [Settings you must keep stable](#settings-you-must-keep-stable)
+- [Cloudflare Tunnel](#cloudflare-tunnel)
+- [Upgrading](#upgrading)
+- [Development and CI](#development-and-ci)
+
+## Storage and migrations
+
+Migrations run by themselves when the store opens. There is no separate migration command.
+
+### SQLite (`store/sqlitestore`)
+
+| Version | Name | What it does |
+|---|---|---|
+| 1 | initial schema | Every `gk_*` table and index. |
+| 2 | access term and permissions | `access_until` and `permissions` on people and invites, and an audit index. Added in v0.2.0. |
+
+- `sqlitestore.Open` applies the gatekeeper's steps first, then the application's own (`Options.Migrations`). Both
+  are recorded in `gk_schema_migrations`, by component, so they never collide.
+- Each step runs in its own transaction and never runs twice. Never edit a released step; add a new one.
+- `Open` refuses a database whose schema is newer than the build ("upgrade the program"). Downgrading the binary
+  after a migration therefore needs the older database file.
+- The database runs in WAL mode with `synchronous=FULL`, foreign keys on, and a 10 s busy timeout. The file, `-wal`
+  and `-shm` are `0600`; the directory is `0700`. Give the database a directory of its own: `Open` refuses to
+  tighten a shared directory.
+- **Backups:** the package has no backup helper. A copy of the database file alone, taken while the process runs, can
+  miss what is still in `-wal`. Stop the process and copy the file with `-wal` and `-shm`, or use SQLite's own
+  online backup (`sqlite3 notes.db ".backup copy.db"`).
+
+### MongoDB (`store/mongostore`)
+
+| Version | Name | What it does |
+|---|---|---|
+| 1 | collections and indexes | Creates every collection and its indexes, TTLs included. |
+| 2 | audit retention | A TTL index that removes audit entries 400 days after `at`. |
+
+- `mongostore.Open` (or `New` + `Init`) applies missing migrations and records them in `schema_migrations`. That
+  collection belongs to the gatekeeper; record your own migrations elsewhere.
+- v0.2 added two `omitempty` fields (`access_until`, `permissions`) to people and invites. No migration and no index
+  change were needed.
+- A replica set is required. A single-node replica set is enough for transactions.
+- Create your own collections with `mongostore.EnsureCollection` at start. It is idempotent; an index with the same
+  name but other options is an error.
+
+## Retention and cleanup
+
+| What | MongoDB | SQLite |
+|---|---|---|
+| Expired sessions | TTL at `expires_at` | `auth`'s hourly sweep (`SessionStore.DeleteExpired`) |
+| Idle sessions (12 h) | `auth`'s hourly sweep | `auth`'s hourly sweep |
+| Expired codes and tokens | TTL at `expires_at` | `Purge` |
+| Invites | TTL 7 days after `expires_at` | `Purge`, 7 days after expiry |
+| Audit entries | TTL 400 days after `at` | `Purge`, older than 400 days |
+| DCR clients without a grant, older than 1 h | deleted on the next registration | the same, and `Purge` |
+| Revoked grants | kept | kept |
+
+`auth.Start` runs the sweep at start and then every hour. When the store implements `store.Purger`
+(`sqlitestore` does), the sweep calls `Purge` too. You can also call `st.Purge(ctx, time.Now())` yourself; it
+returns `store.PurgeStats`.
+
+## First run
+
+1. Start the server.
+2. Run your admin CLI: `<app> admin setup-link`. It prints a link valid for 15 minutes, once.
+3. Open it on the device that should hold the superadmin's passkey. Whoever opens it first becomes the superadmin,
+   so do not share it.
+4. The superadmin is the owner of the first account. They invite members (24-hour links) from `/account`.
+
+`setup-link` is refused while an enabled superadmin has a usable passkey. A first-run page inside the application can
+use `auth.SuperadminCanSignIn` and `auth.IssueSetupLinkTTL` instead of the CLI.
+
+## Lost access
+
+When the superadmin lost every passkey, or a device holding one was compromised:
+
+```sh
+<app> admin reset-access
+```
+
+It wipes every passkey and session of the superadmin, revokes their OAuth grants (their assistants must connect
+again), runs the application's `ResetSteps`, revokes the open invites they made and older setup links, and prints a
+new setup link. The audit entry names the process that asked. `auth.Options.OnAccessReset` lets the application
+raise an alert.
+
+There is no recovery link for a member. An owner removes them and invites them again (their connections go with
+the removal).
+
+## Restarts and shutdown
+
+- `httpsec.Server.Stop` lets requests in flight finish for up to 10 s, then closes the rest (long event streams).
+- `auth.Stop` ends the sweeps and writes the failed sign-ins still counted.
+- `adminsock.Server.Stop` cancels running commands and removes the socket file. A stale socket file from a crashed
+  process is replaced at the next start. A socket that still answers, or a path that is not a socket, is refused.
+- A restart loses in-memory state: pending consents (people connect again), passkey ceremonies in progress, rate-limit
+  buckets, and the spent-code memo. Sessions, grants and tokens are in the store and survive.
+
+## Health, logs, audit
+
+- `GET /healthz` answers `{"status":"ok"}`. Its request lines are logged at debug level.
+- All packages log through the `*slog.Logger` you pass (nil discards). The request log has one line per request:
+  method, route pattern, status, size, duration, client address. Server errors are warnings, health checks debug,
+  the rest info.
+- Lines worth watching:
+  - `oauth.refresh.reuse` in the audit: a spent refresh token came back after the grace window. Either a client bug
+    or a stolen token; the family was revoked.
+  - warnings about `other_browser` at consent: someone answered a consent from another browser (looks like phishing).
+  - `mcpguard`'s one-time warning that a header address mode saw a refused request without the address header: the
+    listener is probably reachable without going through the connector.
+- The audit API: `GET /api/account/audit` (an account's entries; a member sees their own) and `GET /api/admin/audit`
+  (system entries, superadmin). Both page newest first.
+
+## Settings you must keep stable
+
+| Setting | If you change it |
+|---|---|
+| `Brand.SessionCookie` | Everybody is signed out. |
+| `Brand.TxnCookie` | Consents in progress fail. |
+| `Brand.CSRFHeader` (and the UI's `csrfHeader`) | Open browser tabs fail their writes until reloaded. Change both sides together. |
+| `Site.RPID` | Every passkey stops working. People need setup or invite links again. |
+| `Site.PublicURL` | It is the OAuth issuer and the resource URLs. Every connector must be added again. |
+| Resource ids, `Paths` | Grants are per resource id. Existing connections point at the old URL. |
+| `cloudflare.Options.NamePrefix` | It names tunnels already created; keep it. |
+
+## Cloudflare Tunnel
+
+- **Named tunnel:** run the connect flow once (an admin command over `Connector.Connect`). It needs the operator to
+  open a Cloudflare login link and pick the zone. The tunnel directory then holds `config.yml`, `credentials.json` and
+  `tunnel.json` (all `0600`). Run it with a `cloudflared` service on the same directory, or with
+  `cloudflare.Supervisor` in `Named` mode.
+- A hostname that already has a DNS record fails with `cloudflare.ErrDNSRecordExists` unless
+  `ConnectOptions.OverwriteDNS`.
+- **Quick tunnel** (`Supervisor` in `Quick` mode): no account, but the hostname changes at every start, there is no
+  uptime promise, no SSE, and every new hostname needs new passkeys. For trying only.
+- `Supervisor.Status()` reports `starting`, `probing`, `connected`, `failing` or `stopped`, with the URL and the last
+  error. `cloudflared` output goes to `SupervisorOptions.Log`.
+
+## Upgrading
+
+Use the same tag for the Go module and the UI package (`github:devXpro/mcp-gatekeeper#vX.Y.Z`), and rebuild the
+frontend with the binary. While the version is below 1.0, a minor version may change an API.
+
+### v0.1.0 to v0.2.0
+
+- **Breaking:** `auth.New`, `oauth.New`, `mcpguard.New` and `people.New` now call `core.Site.Validate()`. Check your
+  `Site` before upgrading: a known `ClientIP` mode (an empty one is refused), a public URL without path or trailing
+  slash, https except on loopback, and an RP ID that is the host or a parent domain.
+- **SQLite:** migration v2 runs at the first start. `Open` now enforces file modes (`0600`) and a database directory
+  of its own (`0700`); it refuses a shared directory that is not `0700`. Move the database into its own directory
+  first if needed.
+- **MongoDB:** nothing to do.
+- **Behaviour:** a disabled person is now refused at consent, code exchange and refresh, not only at the MCP call. A
+  request body must arrive within 30 s.
+- New and optional: access terms and permissions, co-owners, single-account mode, `MiddlewareFor`, `PerPerson`
+  in-flight limits, the Cloudflare `Supervisor`, `store.Purger`, the UI's access screens. Without them nothing
+  changes.
+- Recommended: switch MCP mounts from `guard.Middleware` to `guard.MiddlewareFor(id)`.
+
+### v0.2.0 to v0.3.0
+
+- **Behaviour, every client:** the 60-second refresh grace. A spent refresh token presented again by its own client
+  within 60 s gets the same new tokens instead of revoking the connection. Tokens issued by a refresh are now derived
+  with HMAC-SHA256 from the spent refresh token; stored data keeps its form and nothing needs migrating.
+- New and optional: `oauth.Options.NativeApps` with loopback redirects (`NativeApp{ID, Name, Ports}`),
+  `oauth.NativeAppID`, `oauth.AppAssistantPrefix`. If you declare apps, map the assistant `app:<ID>` to your own
+  label wherever you show `AccessInfo.Assistant`.
+- Update the UI package with it: the consent screen learned the native-app wording.
+
+### v0.3.0 to v0.4.0
+
+- New and optional: `NativeApp.Schemes` for private-use URI scheme redirects. Without a declared scheme, nothing
+  changes.
+- Update the UI package with it: the consent screen shows the scheme case ("<Name> on your device") and may navigate
+  only to that scheme's callback.
+
+Each release's full list is in [CHANGELOG.md](../CHANGELOG.md).
+
+## Development and CI
+
+```sh
+make lint             # golangci-lint (v2.12.2 in CI)
+make test             # go test -race ./...
+make integration      # tests tagged integration: MongoDB in a throwaway Docker container (mongo:8.0)
+make ui               # the UI package: npm ci, typecheck, lint, vitest
+make vuln             # govulncheck
+make lint PKGS=./auth/...   # narrow to some packages
+```
+
+CI (`.github/workflows/ci.yml`) runs the Go job (lint and race tests), the integration job, `govulncheck` and the UI
+job on every push to `main` and on pull requests.
+
+To write a store adapter of your own, run the conformance suite from its tests:
+
+```go
+func TestConformance(t *testing.T) {
+	storetest.Run(t, func(t *testing.T, cascades ...store.Cascade) store.Store { /* open a fresh store */ })
+}
+```
