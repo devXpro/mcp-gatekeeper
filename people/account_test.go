@@ -258,7 +258,7 @@ func TestConnections(t *testing.T) {
 	assert.Equal(t, []string{"oauth.grant.revoke", "oauth.grant.revoke"}, e.auditActions(acc.ID))
 }
 
-// The application's own connections (Family Hub: legacy Site keys, T2.R L2) show among the grants: the owner sees
+// The application's own connections (a multi-module hub: legacy Site keys) show among the grants: the owner sees
 // all of them, a member only their own; revoking one goes to the application with its rules.
 func TestApplicationConnections(t *testing.T) {
 	e := newEnv(t)

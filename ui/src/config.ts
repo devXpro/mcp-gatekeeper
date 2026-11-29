@@ -4,15 +4,15 @@
 import type { LucideIcon } from 'lucide-react'
 
 export interface Brand {
-  /** core.Brand.CSRFHeader of the Go side, e.g. "X-Family-Hub": sent with the value 1 on every write */
+  /** core.Brand.CSRFHeader of the Go side, e.g. "X-Acme-Hub": sent with the value 1 on every write */
   csrfHeader: string
-  /** the localStorage prefix: "<prefix>.theme", "<prefix>.lang", "<prefix>.mock.webauthn" (Family Hub: "fh") */
+  /** the localStorage prefix: "<prefix>.theme", "<prefix>.lang", "<prefix>.mock.webauthn" (e.g. "acme") */
   storagePrefix: string
   /** the glyph of the app icon (sign-in, setup, the sidebar) */
   icon: LucideIcon
 }
 
-/** The people options of the Go side the screens must follow (people.Options); Family Hub's behaviour by default. */
+/** The people options of the Go side the screens must follow (people.Options); the defaults follow the zero people.Options. */
 export interface Features {
   /** people.Options.SingleAccount: one account only, so the superadmin's families section is hidden */
   singleAccount: boolean

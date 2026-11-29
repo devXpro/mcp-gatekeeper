@@ -24,7 +24,7 @@ import (
 
 var site = core.Site{PublicURL: "https://hub.example.com", RPID: "hub.example.com", ClientIP: core.ClientIPCloudflare}
 
-// upstreamBodyLimit stands for an application's own, smaller body cap (Family Hub's MCP gateway: 1 MiB); the
+// upstreamBodyLimit stands for an application's own, smaller body cap (an MCP proxy's: 1 MiB); the
 // package's cap must leave it room to answer its own 413.
 const upstreamBodyLimit = 1 << 20
 
@@ -436,7 +436,7 @@ func TestWriteErrorUnderRecorder(t *testing.T) {
 }
 
 func TestWriteErrorBytes(t *testing.T) {
-	// Byte for byte what Family Hub's Gin c.JSON wrote: json.Marshal, HTML escaped, no trailing newline.
+	// Byte for byte what the original Gin c.JSON wrote: json.Marshal, HTML escaped, no trailing newline.
 	rec := httptest.NewRecorder()
 	WriteError(rec, http.StatusForbidden, CodeForbidden, "the module is not on for this account")
 	assert.Equal(t, http.StatusForbidden, rec.Code)

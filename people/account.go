@@ -18,8 +18,8 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/people/actorname"
 )
 
-// AccountFields adds the application's fields to GET /api/account (Family Hub: "modules", the modules the viewer
-// sees with their switches).
+// AccountFields adds the application's fields to GET /api/account (a multi-module hub: "modules", the modules the
+// viewer sees with their switches).
 type AccountFields interface {
 	// AccountFields returns top-level fields for the viewer's account; every value must marshal to JSON. A key of
 	// this package's answer ("id", "name", "members", "invites") is refused with 500. An error is answered like
@@ -27,15 +27,15 @@ type AccountFields interface {
 	AccountFields(ctx context.Context, v core.Viewer) (map[string]any, error)
 }
 
-// SummaryFields adds the application's fields to each row of GET /api/admin/accounts (Family Hub: "modules", how
-// many are switched on). Counts only: the superadmin never sees an account's data.
+// SummaryFields adds the application's fields to each row of GET /api/admin/accounts (a multi-module hub: "modules",
+// how many are switched on). Counts only: the superadmin never sees an account's data.
 type SummaryFields interface {
 	// SummaryFields returns fields of account a, under the same rules as AccountFields ("id", "name", "members" and
 	// "created_at" are this package's).
 	SummaryFields(ctx context.Context, a core.AccountID) (map[string]any, error)
 }
 
-// Connection is a connection the application keeps besides the OAuth grants (Family Hub: the legacy keys of
+// Connection is a connection the application keeps besides the OAuth grants (a multi-module hub: the legacy keys of
 // ChatGPT Sites), as GET /api/account/connections lists it.
 type Connection struct {
 	ID         string // the "grant_id" of the row; ConnectionSource.Owns reports true for it
@@ -53,7 +53,7 @@ type ConnectionSource interface {
 	// Connections returns the connections of members, the people of v's account (oldest first). The handler drops
 	// any of a person outside the account, shows a member only their own, and names each person.
 	Connections(ctx context.Context, v core.Viewer, members []core.Person) ([]Connection, error)
-	// Owns reports whether id names one of its connections (Family Hub: the "lk_" prefix). DELETE
+	// Owns reports whether id names one of its connections (e.g. an "lk_" prefix). DELETE
 	// /api/account/connections/{id} hands such an id to Revoke and never to the grants.
 	Owns(id string) bool
 	// Revoke removes connection id of v's account and audits it, from ip. Refusals are *APIErrors, e.g.
@@ -572,7 +572,7 @@ func (s *Service) revokeConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 // accountAudit is GET /api/account/audit?before=&limit=: the viewer's account only. The owner reads all of it; a
-// member only the entries where they are the actor or the target, with no other person's address (T2.R L4).
+// member only the entries where they are the actor or the target, with no other person's address.
 func (s *Service) accountAudit(w http.ResponseWriter, r *http.Request) {
 	before, limit, err := page(r)
 	if err != nil {

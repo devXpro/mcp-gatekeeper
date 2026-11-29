@@ -17,16 +17,16 @@ const noPermissions = (): PermissionInfo[] | undefined => undefined
 const invitesOn = (): string | null | undefined => undefined
 
 export interface AppOptions {
-  /** the shell's tabs; default the gatekeeper's two (DEFAULT_TABS), Family Hub adds Admin */
+  /** the shell's tabs; default the gatekeeper's two (DEFAULT_TABS); a multi-module hub adds Admin */
   tabs?: TabDef[]
-  /** the resources of the account (Family Hub: `(a) => a.modules ?? []`); default none */
+  /** the resources of the account (a multi-module hub: `(a) => a.modules ?? []`); default none */
   resources?: (account: Account) => Resource[]
   /** a resource's tile; default ResourceTile (a block on a colour picked from the id) */
   ResourceTile?: ComponentType<ResourceTileProps>
   /** red dots on tabs, called as a hook inside the signed-in shell */
   useBadges?: (me: Me) => Partial<Record<string, boolean>>
   connect?: ConnectSlots
-  /** where the first-run setup lands; default "/connect" (Family Hub: "/admin") */
+  /** where the first-run setup lands; default "/connect" (a multi-module hub: "/admin") */
   setupDoneTo?: string
   /**
    * The application's permission catalog (people.Options.Permissions), called as a hook wherever the screens need
@@ -37,13 +37,13 @@ export interface AppOptions {
   /** how the application's own data hooks follow changes (useLiveMode); default 'sse'. It may change at runtime. */
   live?: LiveMode
   /**
-   * A layer of the application over every signed-in page (Homie: the running-call strip, the job drawer). The shell
+   * A layer of the application over every signed-in page (a home hub: the running-call strip, the job drawer). The shell
    * mounts it once, after the tab bar, so it survives page changes; it positions itself (see ui/README.md).
    */
   Overlay?: ComponentType<{ me: Me }>
   /**
    * Called as a hook on the people list. Return a text to turn invites off: it stands in place of the invite button
-   * (Homie: "invites are off in quick mode"). Return undefined (the default) to keep them on.
+   * (a home hub: "invites are off in quick mode"). Return undefined (the default) to keep them on.
    */
   useInvitesDisabled?: () => string | null | undefined
 }

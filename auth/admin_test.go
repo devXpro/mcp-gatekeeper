@@ -205,7 +205,7 @@ func TestDisabledSuperadmin(t *testing.T) {
 	wantError(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]string{"token": token}), http.StatusConflict, "conflict")
 }
 
-// An application without reset steps (Homie): the summary and the audit name only auth's own counts.
+// An application without reset steps (a home hub): the summary and the audit name only auth's own counts.
 func TestResetAccessWithoutSteps(t *testing.T) {
 	e := newEnv(t)
 	e.a.steps = nil

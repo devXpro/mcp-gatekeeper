@@ -1,6 +1,6 @@
 // In-app history: which path each history entry shows, so "‹ Back" pops when the previous entry is the parent
 // (keeping the browser's own back and the iOS swipe in step) and pushes the parent otherwise. Also the last path
-// visited in every tab, so switching tabs keeps each tab's own stack (DESIGN.md §2.3).
+// visited in every tab, so switching tabs keeps each tab's own stack.
 
 /** TabId is a tab's id: the gatekeeper's "connect" and "account", or an application's own. */
 export type TabId = string

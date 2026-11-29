@@ -10,14 +10,14 @@ import (
 // Brand holds the application-specific names the gatekeeper puts on the wire. Changing one of them for a running
 // application signs everybody out (cookies) or breaks old browser tabs (header), so an application keeps its values.
 type Brand struct {
-	Product       string // shown in passkey prompts and pages, e.g. "Family Hub"
+	Product       string // shown in passkey prompts and pages, e.g. "Acme Hub"
 	SessionCookie string // e.g. "__Host-fh_session"; must start with "__Host-"
 	TxnCookie     string // the consent-transaction binding cookie, e.g. "__Host-fh_txn"; must start with "__Host-"
-	CSRFHeader    string // e.g. "X-Family-Hub"; every mutating /api call must send it with the value "1"
+	CSRFHeader    string // e.g. "X-Acme-Hub"; every mutating /api call must send it with the value "1"
 
 	// ResourceNoun and AppNoun name, in the texts assistants and people read, what one MCP endpoint serves and the
-	// application itself. Empty means Family Hub's words, "module" and "hub", so its texts keep their bytes; read them
-	// through ResourceWord and AppWord.
+	// application itself. Empty means the default words, "module" and "hub", so the original texts keep their bytes;
+	// read them through ResourceWord and AppWord.
 	ResourceNoun string
 	AppNoun      string
 }
@@ -50,7 +50,7 @@ type RouteRegistrar interface {
 type Sessions interface {
 	// Viewer returns the signed-in person of r, or ErrNoSession.
 	Viewer(r *http.Request) (Viewer, error)
-	// RequireViewer runs, for mutating methods, the CSRF checks of docs/PLAN.md §4.4 first (403
+	// RequireViewer runs, for mutating methods, the CSRF checks of docs/SECURITY.md first (403
 	// {"error":"forbidden"}). Then: 401 {"error":"no_session"} without a session; otherwise it stores the Viewer in
 	// the request context (read it with ViewerFrom) and calls next.
 	RequireViewer(next http.Handler) http.Handler
@@ -95,16 +95,17 @@ type ResourceInfo struct {
 	Tools       []ToolInfo
 }
 
-// ResourceCatalog tells the gatekeeper which MCP resources exist; the application implements it (Family Hub: its
-// running modules; Homie: one resource, the home).
+// ResourceCatalog tells the gatekeeper which MCP resources exist; the application implements it (a multi-module
+// hub: its running modules; a home hub: one resource, the home).
 type ResourceCatalog interface {
 	// Resource returns a resource that can be connected right now, or ErrNotFound.
 	Resource(ctx context.Context, id ResourceID) (ResourceInfo, error)
-	// Available reports whether account a may use resource id now (Family Hub: the module is switched on for it).
+	// Available reports whether account a may use resource id now (a multi-module hub: the module is switched on
+	// for it).
 	Available(ctx context.Context, a AccountID, id ResourceID) (bool, error)
 }
 
-// PermissionInfo is one permission an application offers when a person is invited or changed (Homie: a device
+// PermissionInfo is one permission an application offers when a person is invited or changed (a home hub: a device
 // family). ID is what Person.Permissions holds, Title is what people read, and Group sorts the choices into sections.
 type PermissionInfo struct {
 	ID    string
@@ -113,7 +114,7 @@ type PermissionInfo struct {
 }
 
 // PermissionCatalog lists the permissions an application offers in account a. An application that gives people
-// permissions and access terms passes one to package people; without one, people refuses both, as Family Hub needs.
+// permissions and access terms passes one to package people; without one, people refuses both.
 // The gatekeeper only checks ids against the catalog and stores them: enforcing them is the application's.
 type PermissionCatalog interface {
 	Permissions(ctx context.Context, a AccountID) ([]PermissionInfo, error)
@@ -127,7 +128,7 @@ type ResourcePaths interface {
 	FromPath(path string) (ResourceID, bool)
 }
 
-// PerResource serves every resource under its own path: Prefix + id (Family Hub: Prefix "/mcp/").
+// PerResource serves every resource under its own path: Prefix + id (a multi-module hub: Prefix "/mcp/").
 type PerResource struct {
 	Prefix string // ends with "/"
 }
@@ -148,7 +149,7 @@ func (p PerResource) FromPath(path string) (ResourceID, bool) {
 	return ResourceID(id), true
 }
 
-// SingleResource serves one resource at one path (Homie: At "/mcp", ID "home").
+// SingleResource serves one resource at one path (a home hub: At "/mcp", ID "home").
 type SingleResource struct {
 	At string // the path, e.g. "/mcp"
 	ID ResourceID

@@ -6,7 +6,7 @@ import "net/http"
 // to the application's owner, who may serve other things on its subdomains).
 const HSTSValue = "max-age=31536000"
 
-// DefaultCSP is the strict Content-Security-Policy Family Hub ships for its SPA: no inline script or style, no eval,
+// DefaultCSP is the strict Content-Security-Policy for the admin SPA: no inline script or style, no eval,
 // everything from the page's own origin, no framing. An application passes its own policy where it needs more; it
 // should stay at least this tight.
 const DefaultCSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; " +

@@ -28,7 +28,7 @@ type txn struct {
 }
 
 // txnStore keeps the transactions of the process: at most max in all, perGroup of one client address group and
-// perClient of one DCR client (T2.R M1). A new transaction always gets in. Over a bound, the oldest transaction of
+// perClient of one DCR client. A new transaction always gets in. Over a bound, the oldest transaction of
 // that address group or client goes; in a full store, the oldest of the address group holding the most. A flood
 // from a few addresses, or with a few clients, only ever pushes out its own transactions.
 type txnStore struct {

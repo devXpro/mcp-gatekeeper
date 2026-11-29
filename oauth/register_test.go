@@ -102,7 +102,7 @@ func TestRegister(t *testing.T) {
 	}
 }
 
-// TestRegisterBytes pins the registration answer to the bytes Family Hub sent.
+// TestRegisterBytes pins the registration answer to the original bytes.
 func TestRegisterBytes(t *testing.T) {
 	h := newHarness(t)
 	w := h.registerJSON(map[string]any{"redirect_uris": []string{claudeCallback}})

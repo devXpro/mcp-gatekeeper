@@ -21,8 +21,8 @@ import { qk, usePasskeys } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Begin, Passkey } from '../../lib/types'
 
-// Ключи входа (docs/PLAN.md §5.9 "Passkeys", DESIGN.md §8.5.2): rename, remove (step-up, never the last one), add one
-// more for another device, and sign out every other device (docs/reviews/T2.R.md M3: removing a passkey does that too).
+// Ключи входа: rename, remove (step-up, never the last one), add one
+// more for another device, and sign out every other device (removing a passkey does that too).
 
 function glyphFor(name: string) {
   if (/iphone|ipad/i.test(name)) return ScanFace
@@ -44,7 +44,7 @@ export function PasskeysPage() {
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const items = passkeys.data ?? []
 
-  // POST /api/me/sessions/revoke (T2.F2): every other session of the person ends; this browser gets a fresh cookie.
+  // POST /api/me/sessions/revoke: every other session of the person ends; this browser gets a fresh cookie.
   const signOutOthers = async () => {
     setConfirmSignOut(false)
     setSigningOut(true)

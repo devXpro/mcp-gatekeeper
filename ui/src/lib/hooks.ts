@@ -13,12 +13,12 @@ export function useMediaQuery(query: string) {
   )
 }
 
-/** useIsPhone is true below 768 px: bottom drawers instead of dialogs (DESIGN.md §5.1). */
+/** useIsPhone is true below 768 px: bottom drawers instead of dialogs. */
 export function useIsPhone() {
   return !useMediaQuery('(min-width: 768px)')
 }
 
-/** useIsDesktop is true from 1024 px: the sidebar shell (DESIGN.md §5.1). */
+/** useIsDesktop is true from 1024 px: the sidebar shell. */
 export function useIsDesktop() {
   return useMediaQuery('(min-width: 1024px)')
 }
@@ -33,7 +33,7 @@ export function useNow(intervalMs = 30_000) {
   return now
 }
 
-/** useDelayed turns true only after `ms` of `on`, so skeletons never flicker for fast answers (DESIGN.md §7). */
+/** useDelayed turns true only after `ms` of `on`, so skeletons never flicker for fast answers. */
 export function useDelayed(on: boolean, ms = 150) {
   const [shown, setShown] = useState(false)
   useEffect(() => {

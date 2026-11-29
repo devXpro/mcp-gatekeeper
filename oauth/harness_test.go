@@ -21,9 +21,9 @@ import (
 
 const hubURL = "https://hub.example.com"
 
-// testBrand is Family Hub's brand, the names the live hub puts on the wire.
+// testBrand is a multi-module hub's brand, the names it puts on the wire.
 var testBrand = core.Brand{
-	Product: "Family Hub", SessionCookie: "__Host-fh_session", TxnCookie: "__Host-fh_txn", CSRFHeader: "X-Family-Hub",
+	Product: "Acme Hub", SessionCookie: "__Host-fh_session", TxnCookie: "__Host-fh_txn", CSRFHeader: "X-Acme-Hub",
 }
 
 // The assistants' callbacks and client ID metadata documents.
@@ -73,7 +73,7 @@ type harness struct {
 	logs     *testlog.Recorder
 }
 
-// newHarness serves hubURL with Family Hub's paths (core.PerResource at /mcp/), the default switches and these
+// newHarness serves hubURL with a multi-module hub's paths (core.PerResource at /mcp/), the default switches and these
 // resources: notes and photos can be connected and are on for the Millers; old is on for them but cannot be
 // connected (a stopped module); secret can be connected and is on only for the Friends. Alice, Bob and Carol are in
 // the store without a term. Every session has a fresh step-up, as right after a sign-in, until a test makes it stale.
@@ -303,7 +303,7 @@ func newPKCE() (string, string) {
 	return verifier, base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// authorizeParams is the authorization request an assistant sends for tc and resource, at Family Hub's path.
+// authorizeParams is the authorization request an assistant sends for tc and resource, at a multi-module hub's path.
 func authorizeParams(tc testClient, resource, challenge string) url.Values {
 	return url.Values{
 		"response_type": {"code"}, "client_id": {tc.id}, "redirect_uri": {tc.redirect}, "state": {"st-" + resource},

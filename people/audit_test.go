@@ -95,7 +95,7 @@ func TestAccountAuditDoesNotResolveForeignPeople(t *testing.T) {
 	assert.Empty(t, rowOf(t, rows, "test.foreign").ActorName)
 }
 
-// System entries show the superadmin's own name; an owner who deleted their account is not named (T2.R L9).
+// System entries show the superadmin's own name; an owner who deleted their account is not named.
 func TestSystemAuditActorName(t *testing.T) {
 	e := newEnv(t)
 	_, root := e.account("Admins", "Root", true)
@@ -115,7 +115,7 @@ func TestSystemAuditActorName(t *testing.T) {
 	assert.False(t, hasKey(create.Detail, actorname.Key))
 	assert.NotEmpty(t, create.Detail["invite"])
 	del := rowOf(t, rows, "account.delete")
-	assert.Empty(t, del.ActorName, "an owner of another account is not named in a system entry (T2.R L9)")
+	assert.Empty(t, del.ActorName, "an owner of another account is not named in a system entry")
 	assert.False(t, hasKey(del.Detail, actorname.Key))
 	assert.Equal(t, "owner", del.Detail["by"])
 }

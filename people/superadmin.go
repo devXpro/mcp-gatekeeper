@@ -126,7 +126,7 @@ func (s *Service) adminDeleteAccount(w http.ResponseWriter, r *http.Request) {
 const actionLoginFail = "auth.login.fail"
 
 // systemAudit is GET /api/admin/audit?before=&limit=: system entries only, never an account's. A failed sign-in
-// shows without its address: it may be anybody's, of any account (T2.R L9).
+// shows without its address: it may be anybody's, of any account.
 func (s *Service) systemAudit(w http.ResponseWriter, r *http.Request) {
 	before, limit, err := page(r)
 	if err != nil {

@@ -104,7 +104,7 @@ func (f *fakeCloudflared) commands() []string {
 func newConnector(t *testing.T, f *fakeCloudflared) *Connector {
 	t.Helper()
 	c, err := New(Options{Runner: f, Dir: filepath.Join(t.TempDir(), "tunnel"), Service: "http://fh-hub:8080",
-		TempDir: t.TempDir(), NamePrefix: "family-hub-", StartHint: "docker compose restart cloudflared"})
+		TempDir: t.TempDir(), NamePrefix: "acme-", StartHint: "docker compose restart cloudflared"})
 	require.NoError(t, err)
 	return c
 }
@@ -129,12 +129,12 @@ func TestConnect(t *testing.T) {
 	var out bytes.Buffer
 	rec, err := c.Connect(t.Context(), ConnectOptions{Hostname: "Hub.Example.com"}, &out)
 	require.NoError(t, err, out.String())
-	assert.Equal(t, Record{Name: "family-hub-hub-example-com", ID: tunnelID, Hostname: "hub.example.com"}, rec)
+	assert.Equal(t, Record{Name: "acme-hub-example-com", ID: tunnelID, Hostname: "hub.example.com"}, rec)
 
 	creds := filepath.Join(c.dir, CredentialsFile)
 	assert.Equal(t, []string{
 		"tunnel login",
-		"tunnel create --credentials-file " + creds + " family-hub-hub-example-com",
+		"tunnel create --credentials-file " + creds + " acme-hub-example-com",
 		"tunnel route dns " + tunnelID + " hub.example.com",
 	}, f.commands())
 	assert.Equal(t, 1, strings.Count(out.String(), "https://dash.cloudflare.com/argotunnel"), "the link is shown once")
@@ -169,7 +169,7 @@ func TestConnect(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"tunnel login", "tunnel route dns --overwrite-dns " + tunnelID + " hub.example.com"},
 		f.commands())
-	assert.Contains(t, out.String(), "reusing tunnel family-hub-hub-example-com")
+	assert.Contains(t, out.String(), "reusing tunnel acme-hub-example-com")
 	noLeftoverHome(t, c)
 }
 
@@ -223,7 +223,7 @@ func TestConnectFailures(t *testing.T) {
 			want: "authorization did not complete", calls: 1},
 		{name: "tunnel name taken", host: "hub.example.com",
 			fake: &fakeCloudflared{createOut: "failed to create tunnel: tunnel with name already exists\n"},
-			want: "already has a tunnel named family-hub-hub-example-com", calls: 2},
+			want: "already has a tunnel named acme-hub-example-com", calls: 2},
 		{name: "create fails", host: "hub.example.com", fake: &fakeCloudflared{createOut: "boom\nnetwork down\n"},
 			want: "could not create the tunnel: network down", calls: 2},
 		{name: "dns record exists", host: "hub.example.com",

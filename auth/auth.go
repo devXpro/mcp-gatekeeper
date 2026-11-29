@@ -18,7 +18,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/store"
 )
 
-// Lifetimes (Family Hub's docs/PLAN.md §2 "Login", card T1.2).
+// Lifetimes.
 const (
 	// IdleTimeout ends a session that made no request for this long.
 	IdleTimeout = 12 * time.Hour
@@ -56,7 +56,7 @@ type Options struct {
 	Admin *adminsock.Registry
 	// AdminCLI is how the operator runs an admin command, named in messages, e.g. "hub admin"; "" is "admin".
 	AdminCLI string
-	// ResetSteps are the application's parts of reset-access (Family Hub: deleting the superadmin's legacy keys).
+	// ResetSteps are the application's parts of reset-access (a multi-module hub: deleting the superadmin's legacy keys).
 	ResetSteps []ResetStep
 	// OnAccessReset, when set, is called after reset-access succeeded, so the application can raise an "access was
 	// reset" alert where its owner looks (review GK-5: on a desktop any program of the same user reaches the socket).
@@ -257,7 +257,7 @@ func (a *Auth) sweep(ctx context.Context) {
 	}
 }
 
-// RegisterRoutes adds the routes of Family Hub's §5.9 "Auth":
+// RegisterRoutes adds the sign-in routes:
 //
 //	POST   /api/auth/token              public: what a setup link or invite is
 //	POST   /api/auth/register/begin     public: a passkey for a setup link or invite

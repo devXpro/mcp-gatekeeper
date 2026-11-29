@@ -17,7 +17,7 @@ import { AppShell, type PageHandle } from '../features/shell/AppShell'
 const page = (path: string, Component: ComponentType, handle: PageHandle): RouteObject => ({ path, Component, handle })
 
 export interface RouteOptions {
-  /** the application's pages inside the signed-in shell (Family Hub: /admin/*); give them a PageHandle */
+  /** the application's pages inside the signed-in shell (a multi-module hub: /admin/*); give them a PageHandle */
   routes?: RouteObject[]
   /** the application's pages outside the shell, without a session */
   publicRoutes?: RouteObject[]
@@ -29,7 +29,7 @@ export interface RouteOptions {
 }
 
 /**
- * The routes of Family Hub docs/PLAN.md §5.2 (DESIGN.md §2.2): the pages outside the shell work without a session;
+ * The gatekeeper's routes: the pages outside the shell work without a session;
  * the application's routes join them.
  */
 export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute }: RouteOptions = {}): RouteObject[] {

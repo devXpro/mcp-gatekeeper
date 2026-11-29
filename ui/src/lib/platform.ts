@@ -1,4 +1,4 @@
-// The platform's passkey words and glyph (DESIGN.md §3.6): Face ID on iPhone and iPad, Touch ID on a Mac, a
+// The platform's passkey words and glyph: Face ID on iPhone and iPad, Touch ID on a Mac, a
 // generic "passkey" elsewhere.
 
 export type PasskeyKind = 'faceid' | 'touchid' | 'passkey'

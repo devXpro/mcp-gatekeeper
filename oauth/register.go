@@ -39,8 +39,8 @@ type registered struct {
 // client_secret_basic. With Options.NativeApps, a native app may register too: its loopback callbacks and the
 // <scheme>:/oauth/callback of its own Schemes only (nativeSet), its ID as software_id, and no secret; its client's
 // assistant is "app:<ID>". On the way it deletes the
-// DCR clients nobody approved within an hour. The audit gets one registration per client address group a minute
-// (T2.R L8); the log gets every one.
+// DCR clients nobody approved within an hour. The audit gets one registration per client address group a minute;
+// the log gets every one.
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	now, ip := s.now(), s.ip(r)
 	if !s.allowOAuth(w, s.registerLimit, ip, now) {

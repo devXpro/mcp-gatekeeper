@@ -13,7 +13,7 @@ import (
 )
 
 // SessionHeader is the MCP session id (Streamable HTTP, session management). It passes both ways; an application
-// that binds session ids to a grant (Family Hub) unwraps it in the request before RequestHeaders and wraps it in the
+// that binds session ids to a grant unwraps it in the request before RequestHeaders and wraps it in the
 // answer after ResponseHeaders.
 const SessionHeader = "Mcp-Session-Id"
 

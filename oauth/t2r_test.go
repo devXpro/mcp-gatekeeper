@@ -1,6 +1,6 @@
 package oauth
 
-// The proofs of concept of Family Hub's security review T2.R, turned into regression tests: each walks the attack of
+// The proofs of concept of the original security review, turned into regression tests: each walks the attack of
 // its PoC and asserts that it fails now.
 
 import (

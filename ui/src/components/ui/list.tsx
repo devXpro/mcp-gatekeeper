@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { cn } from '../../lib/cn'
 import { useSurface } from './surface'
 
-// Grouped lists (DESIGN.md §6): a Section is an optional header, a rounded card of Rows, and an optional footer.
+// Grouped lists: a Section is an optional header, a rounded card of Rows, and an optional footer.
 
 export function Section({
   header,

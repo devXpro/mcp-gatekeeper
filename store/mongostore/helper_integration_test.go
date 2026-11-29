@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 func run(m *testing.M) (int, error) {
 	suffix := make([]byte, 4)
 	_, _ = rand.Read(suffix)
-	name := "gk-g1-mongo-" + hex.EncodeToString(suffix)
+	name := "gk-mongo-" + hex.EncodeToString(suffix)
 
 	out, err := exec.Command("docker", "run", "-d", "--rm", "--name", name, "-p", "127.0.0.1::27017", //nolint:gosec // test helper, the name is generated here
 		"mongo:8.0", "--replSet", "rs0", "--bind_ip", "0.0.0.0").CombinedOutput()

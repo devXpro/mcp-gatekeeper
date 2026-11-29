@@ -15,12 +15,12 @@ import (
 )
 
 // TestBrandWords is review GK-18: every text that names a resource or the application takes the brand's words, here
-// an application's own ("home" and "Homie"). The default words are Family Hub's "module" and "hub", whose bytes the
+// an application's own ("home" and "HomeBox"). The default words are "module" and "hub", whose bytes the
 // other tests pin.
 func TestBrandWords(t *testing.T) {
 	h := newHarnessWith(t, func(o *Options) {
 		o.Paths = homePaths
-		o.Brand.Product, o.Brand.ResourceNoun, o.Brand.AppNoun = "Homie", "home", "Homie"
+		o.Brand.Product, o.Brand.ResourceNoun, o.Brand.AppNoun = "HomeBox", "home", "HomeBox"
 	})
 	h.catalog.add(core.ResourceInfo{ID: "home", Name: "Home"}, true, millers.ID)
 	tc := h.registerDCR(claudeCallback, authNone)
@@ -54,14 +54,14 @@ func TestBrandWords(t *testing.T) {
 	}{
 		{"authorize: a resource of no home", func() string {
 			return described(func(q url.Values) { q.Set("resource", hubURL+"/mcpx") })
-		}, "the resource is not a home of this Homie"},
+		}, "the resource is not a home of this HomeBox"},
 		{"authorize: a scope naming another one next to the resource", func() string {
 			return described(func(q url.Values) { q.Set("scope", "mcp:notes") })
 		}, "the scope names another home than the resource"},
 		{"authorize: a scope naming two", func() string { return described(scopeOnly("mcp:home mcp:notes")) },
 			"the scope names more than one home"},
 		{"authorize: a scope naming none", func() string { return described(scopeOnly("mcp:notes")) },
-			"the scope names no home of this Homie"},
+			"the scope names no home of this HomeBox"},
 		{"authorize: a home that cannot be connected", func() string {
 			h.catalog.setLive("home", false)
 			defer h.catalog.setLive("home", true)
@@ -71,20 +71,20 @@ func TestBrandWords(t *testing.T) {
 			h.catalog.setError(failing)
 			defer h.catalog.setError(nil)
 			return described(func(url.Values) {})
-		}, "the Homie failed; try again"},
+		}, "the HomeBox failed; try again"},
 		{"consent view: the store", func() string {
 			h.store.failWith("FindGrant", failing, true)
 			return message(h.get("/api/oauth/txn/"+txnID, "alice"), http.StatusInternalServerError)
-		}, "the Homie's store failed"},
+		}, "the HomeBox's store failed"},
 		{"approve: the store", func() string {
 			h.store.failWith("GetClient", failing, true)
 			return message(h.consentPost("/api/oauth/txn/"+txnID+"/approve", "alice"), http.StatusInternalServerError)
-		}, "the Homie's store failed"},
+		}, "the HomeBox's store failed"},
 		{"approve: storing the consent", func() string {
 			other := h.startTxnWith(homeParams(tc, challenge))
 			h.store.failWith("PutCode", failing, true)
 			return message(h.consentPost("/api/oauth/txn/"+other+"/approve", "alice"), http.StatusInternalServerError)
-		}, "the Homie's store failed; start connecting again"},
+		}, "the HomeBox's store failed; start connecting again"},
 		{"consent view: a home that cannot be connected", func() string {
 			h.catalog.setLive("home", false)
 			defer h.catalog.setLive("home", true)
@@ -125,7 +125,7 @@ func TestBrandWords(t *testing.T) {
 	w := h.authorize(authorizeParams(testClient{id: claudeDocument, redirect: claudeCallback}, "home", challenge))
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Contains(t, w.Body.String(),
-		template.HTMLEscapeString("The assistant's client description does not fit this Homie."))
-	assert.Contains(t, w.Body.String(), "Описание клиента от ассистента не подходит для Homie.")
-	assert.Contains(t, w.Body.String(), "<title>Homie</title>")
+		template.HTMLEscapeString("The assistant's client description does not fit this HomeBox."))
+	assert.Contains(t, w.Body.String(), "Описание клиента от ассистента не подходит для HomeBox.")
+	assert.Contains(t, w.Body.String(), "<title>HomeBox</title>")
 }

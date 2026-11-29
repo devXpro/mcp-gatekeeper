@@ -28,7 +28,7 @@ var callbackIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 // is an https URL in canonical form on one of callbackHosts, with no port, user, query or fragment, and one of the
 // host's paths: ChatGPT's /connector_platform_oauth_redirect or, when connector is set, /connector/oauth/{callback_id},
 // Claude's /api/mcp/auth_callback. ChatGPT gives the per-connector callback to servers without RFC 9207 iss, where
-// a connector of anybody's may name it (the mix-up of T2.R H1), so Options.RefuseConnectorCallback can refuse it.
+// a connector of anybody's may name it (a mix-up between connectors), so Options.RefuseConnectorCallback can refuse it.
 func callbackAssistant(raw string, connector bool) core.Assistant {
 	u, ok := canonicalHTTPS(raw)
 	if !ok {

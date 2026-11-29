@@ -1,7 +1,5 @@
 // Package httpsec holds the HTTP plumbing every gatekeeper package shares: the JSON error form, security headers,
 // the request log and the client-address rules.
-//
-// errors.go is frozen (docs/PLAN.md §4.1); the rest of the package belongs to card G5.
 package httpsec
 
 import (
@@ -9,7 +7,7 @@ import (
 	"net/http"
 )
 
-// Error codes of the JSON error form {"error":"<code>","message":"…"} (docs/PLAN.md §4.4).
+// Error codes of the JSON error form {"error":"<code>","message":"…"} (docs/SECURITY.md).
 const (
 	CodeNoSession    = "no_session"
 	CodeStepUp       = "step_up_required"
@@ -32,7 +30,7 @@ type ErrorBody struct {
 }
 
 // WriteError answers with the JSON error form and Cache-Control: no-store. The body is json.Marshal's, without a
-// trailing newline, byte for byte what Family Hub's Gin wrote.
+// trailing newline, byte for byte what the original Gin code wrote.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	h := w.Header()
 	h.Set("Content-Type", "application/json; charset=utf-8")

@@ -9,7 +9,7 @@ import { configure } from '../setup'
 import { TEST_BRAND } from '../test/brand'
 import { GatekeeperApp, type GatekeeperAppProps } from './GatekeeperApp'
 
-// The application's options of GatekeeperApp and configure() beyond the slots (all off by default, Family Hub's
+// The application's options of GatekeeperApp and configure() beyond the slots (all off by default, the default
 // screens as before): accountDelete, indexRoute, tabs by role, the Overlay layer, invites turned off with a reason,
 // ApiError.details and the words of the /api/me error screen.
 

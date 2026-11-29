@@ -1,4 +1,4 @@
-// Tile colours (DESIGN.md §3.1): the iOS Settings palette, and a stable pick for any id.
+// Tile colours: the iOS Settings palette, and a stable pick for any id.
 
 export type TileColor = 'blue' | 'indigo' | 'purple' | 'pink' | 'orange' | 'teal' | 'green' | 'gray' | 'red'
 

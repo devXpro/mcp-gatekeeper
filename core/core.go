@@ -1,10 +1,8 @@
 // Package core holds the identifiers, domain types, errors and cross-package interfaces of MCP Gatekeeper.
 //
-// It is frozen (docs/PLAN.md §4.1). Agents never edit it: a change request goes in the agent's report, and the
-// orchestrator merges it between waves.
-//
-// The types came from Family Hub's internal/core. The one rename: a module became a resource, because an application
-// decides what an MCP endpoint stands for (Family Hub: one module; Homie: the whole home).
+// The types came from the application this package was extracted from. The one rename: a module became a resource,
+// because an application decides what an MCP endpoint stands for (a multi-module hub: one module; a home hub: the
+// whole home).
 package core
 
 import (
@@ -309,7 +307,7 @@ func (s Site) Validate() error {
 
 // ClientIP returns the client address of r under mode, falling back to the TCP peer.
 //
-// The application must make sure only a trusted peer can set the header that mode reads (Family Hub deletes
+// The application must make sure only a trusted peer can set the header that mode reads (e.g. delete
 // CF-Connecting-IP and X-Forwarded-For from any peer outside its edge network before this runs). A request without
 // the header falls back to the TCP peer: in a header mode only the trusted connector should reach the listener (a
 // local connector: listen on loopback only), or every such request shares one address.

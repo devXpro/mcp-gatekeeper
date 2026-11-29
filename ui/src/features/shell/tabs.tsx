@@ -28,7 +28,7 @@ function Dot() {
   return <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-danger ring-2 ring-[var(--bg)]" />
 }
 
-/** TabBar: the phone and tablet navigation, fixed at the bottom over the content (DESIGN.md §5.2). */
+/** TabBar: the phone and tablet navigation, fixed at the bottom over the content. */
 export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: TabId; badges: Partial<Record<TabId, boolean>> }) {
   const { t } = useTranslation()
   const onClick = useTabClick(current)
@@ -65,7 +65,7 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
   )
 }
 
-/** Sidebar: the desktop navigation (DESIGN.md §5.3). */
+/** Sidebar: the desktop navigation. */
 export function Sidebar({
   tabs,
   current,

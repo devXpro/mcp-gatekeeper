@@ -630,8 +630,8 @@ const testCookie = "fh_test"
 // person is the stored one, as package auth reads it on every request; unlike package auth, a person who is not
 // active keeps the session, so the tests reach the consent API's own check. With a clock, a session's step-up is
 // fresh for 5 minutes from now, as package auth makes it after a sign-in, unless the person is marked stale. Its
-// RequireViewer keeps the contract of core.Sessions: a mutating request first passes the CSRF checks of docs/PLAN.md
-// §4.4 (403 forbidden), then a request without a session is 401 no_session.
+// RequireViewer keeps the contract of core.Sessions: a mutating request first passes the CSRF checks of
+// docs/SECURITY.md (403 forbidden), then a request without a session is 401 no_session.
 type fakeSessions struct {
 	viewers map[string]core.Viewer
 	clock   *fakeClock
@@ -700,7 +700,7 @@ func (f *fakeSessions) SameOrigin(next http.Handler) http.Handler {
 	})
 }
 
-// sameOriginWrite is the check package auth's RequireViewer makes of a mutating request (docs/PLAN.md §4.4): the
+// sameOriginWrite is the check package auth's RequireViewer makes of a mutating request (docs/SECURITY.md): the
 // brand's CSRF header with "1", and an Origin and a Sec-Fetch-Site naming the site whenever they are sent.
 func sameOriginWrite(r *http.Request) bool {
 	switch r.Method {
@@ -717,7 +717,7 @@ func sameOriginWrite(r *http.Request) bool {
 	return len(sf) == 0 || (len(sf) == 1 && sf[0] == "same-origin")
 }
 
-// fakeCatalog is core.ResourceCatalog over a map. A resource that is not live is not found, as a Family Hub module
+// fakeCatalog is core.ResourceCatalog over a map. A resource that is not live is not found, as a hub module
 // that does not run.
 type fakeCatalog struct {
 	mu        sync.Mutex

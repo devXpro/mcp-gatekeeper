@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import { spring } from '../../lib/motion'
 
-// Form controls (DESIGN.md §6): TextField, Switch, SegmentedControl, CheckList, Disclosure.
+// Form controls: TextField, Switch, SegmentedControl, CheckList, Disclosure.
 
 interface FieldChrome {
   label?: ReactNode
@@ -114,7 +114,7 @@ export interface SwitchProps {
   'aria-describedby'?: string
 }
 
-/** Switch is the iOS toggle: 51 × 31, green when on (DESIGN.md §6). */
+/** Switch is the iOS toggle: 51 × 31, green when on. */
 export function Switch({ checked, onChange, disabled, ...aria }: SwitchProps) {
   return (
     <button
@@ -187,7 +187,7 @@ export interface Option<V extends string = string> {
   description?: ReactNode
 }
 
-/** SegmentedControl is a radio group with a sliding thumb (DESIGN.md §6); arrow keys move the choice. */
+/** SegmentedControl is a radio group with a sliding thumb; arrow keys move the choice. */
 export function SegmentedControl<V extends string>({
   value,
   onChange,

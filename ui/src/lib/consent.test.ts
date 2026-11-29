@@ -3,7 +3,7 @@ import { ApiError } from './api'
 import { isForeignTxn, returnable } from './consent'
 
 describe('isForeignTxn', () => {
-  it('reads the browser-binding refusal of T2.F1 by its code', () => {
+  it('reads the browser-binding refusal by its code', () => {
     expect(isForeignTxn(new ApiError(403, 'other_browser', 'this connection was started in another browser; start connecting from the assistant again'))).toBe(true)
     expect(isForeignTxn(new ApiError(403, 'other_browser', ''))).toBe(true)
   })

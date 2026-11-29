@@ -10,7 +10,7 @@ type PeerOptions struct {
 	// Trusted are the peers allowed to say who the client is (CF-Connecting-IP, X-Forwarded-For): the network
 	// where cloudflared or the host's reverse proxy reaches the application. Nothing else is believed.
 	Trusted []netip.Prefix
-	// Refused are peers that get 403 {"error":"forbidden"} and nothing else (Family Hub: its module networks;
+	// Refused are peers that get 403 {"error":"forbidden"} and nothing else (a multi-module hub: its module networks;
 	// modules never call the hub). Optional.
 	Refused []netip.Prefix
 	// RefusedMessage is the message of that 403; "" is "peer not allowed".

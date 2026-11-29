@@ -5,7 +5,7 @@ import { GatekeeperApp } from '../../app/GatekeeperApp'
 import type * as Passkeys from '../../lib/passkeys'
 
 // A co-owner's invite (POST /api/auth/token says co_owner): the join page names the account they join as a co-owner
-// and never asks for, nor sends, the account's name. (The first owner's screens are Family Hub's, unchanged.)
+// and never asks for, nor sends, the account's name. (The first owner's screens are the default ones, unchanged.)
 
 vi.mock('../../lib/passkeys', async (importOriginal) => ({
   ...(await importOriginal<typeof Passkeys>()),

@@ -17,8 +17,8 @@ import (
 )
 
 // APIError is an answer of the JSON error form {"error":"<code>","message":"…"} (httpsec). The message is English
-// and never holds a secret or application data. Extra adds fields to the body (Family Hub: "module" and "reason"
-// of a module that did not erase an account); it never replaces "error" or "message".
+// and never holds a secret or application data. Extra adds fields to the body (a multi-module hub: "module" and
+// "reason" of a module that did not erase an account); it never replaces "error" or "message".
 type APIError struct {
 	Status  int
 	Code    string
@@ -55,8 +55,8 @@ func writeError(w http.ResponseWriter, ae *APIError) {
 		httpsec.WriteError(w, ae.Status, ae.Code, ae.Message)
 		return
 	}
-	// "error" and "message" first, then the extra fields by name; no trailing newline, as httpsec.WriteError (Family
-	// Hub's Gin wrote these bodies with json.Marshal).
+	// "error" and "message" first, then the extra fields by name; no trailing newline, as httpsec.WriteError (the
+	// original Gin code wrote these bodies with json.Marshal).
 	var b bytes.Buffer
 	b.WriteString("{")
 	field := func(k, v string) {

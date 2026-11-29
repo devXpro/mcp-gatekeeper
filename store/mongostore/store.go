@@ -1,6 +1,6 @@
-// Package mongostore implements store.Store on MongoDB. It is Family Hub's internal/store moved here, and it reads
-// and writes Family Hub's live database unchanged: the same collections, documents, _id forms, indexes and TTLs
-// (docs/PLAN.md §4.2.1).
+// Package mongostore implements store.Store on MongoDB. It is the store of the application it was extracted
+// from, moved here, and it reads and writes that application's live database unchanged: the same collections,
+// documents, _id forms, indexes and TTLs.
 //
 // The store assumes a replica set, so Tx and the delete cascades run in real transactions. Mongo keeps times with
 // millisecond precision, so a time read back is the time written, truncated to the millisecond and in UTC.
@@ -33,7 +33,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/store"
 )
 
-// Collection names. They are Family Hub's and must never change.
+// Collection names. Live databases use them: they must never change.
 const (
 	colAccounts     = "accounts"
 	colPeople       = "people"
@@ -61,7 +61,7 @@ type Options struct {
 	URI string
 	// Database is the database name inside Mongo; required with URI.
 	Database string
-	// DB is an existing database whose client the application owns and shares (Family Hub). Close leaves that
+	// DB is an existing database whose client the application owns and shares. Close leaves that
 	// client connected, and AppName, ConnectTimeout and OpTimeout do not apply: the client's own settings do.
 	DB *mongo.Database
 	// AppName is the client name the server logs; default "mcp-gatekeeper".

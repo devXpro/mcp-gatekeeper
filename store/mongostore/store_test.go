@@ -21,7 +21,7 @@ func TestMigrationsAreNumberedInOrder(t *testing.T) {
 		assert.NotEmpty(t, m.name)
 		assert.NotNil(t, m.up)
 	}
-	// Family Hub recorded these two on its live database; renaming or renumbering them re-runs nothing but misleads.
+	// The original application recorded these two on its live database; renaming or renumbering them re-runs nothing but misleads.
 	assert.Equal(t, "collections and indexes", migrations[0].name)
 	assert.Equal(t, "audit retention", migrations[1].name)
 }

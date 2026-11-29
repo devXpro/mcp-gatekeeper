@@ -107,7 +107,7 @@ func (a *Auth) newSetupLink(ctx context.Context, now time.Time, ttl time.Duratio
 	return a.site.PublicURL + "/setup#t=" + token, inv.ExpiresAt, nil
 }
 
-// IssueSetupLink is the setup-link admin command for a caller inside the application process (Homie's first-run
+// IssueSetupLink is the setup-link admin command for a caller inside the application process (a home hub's first-run
 // page on the home box): the same rule (only while no enabled superadmin has a usable passkey of this site; refused
 // with an error wrapping core.ErrConflict otherwise), the same 15-minute link, and the older links revoked. It is
 // audited as admin.setup-link with detail via=in-process. The URL carries the token in its fragment: show it to the
@@ -116,7 +116,7 @@ func (a *Auth) IssueSetupLink(ctx context.Context) (url string, expires time.Tim
 	return a.IssueSetupLinkTTL(ctx, SetupLinkTTL)
 }
 
-// IssueSetupLinkTTL is IssueSetupLink with a shorter life for the link (Homie's first-run page: 3 minutes). A ttl
+// IssueSetupLinkTTL is IssueSetupLink with a shorter life for the link (a home hub's first-run page: 3 minutes). A ttl
 // that is not positive, or longer than SetupLinkTTL, means SetupLinkTTL. The stored link, expires and the audit's
 // expires_at all carry the real end.
 func (a *Auth) IssueSetupLinkTTL(ctx context.Context, ttl time.Duration) (url string, expires time.Time, err error) {

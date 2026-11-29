@@ -19,9 +19,9 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/internal/testlog"
 )
 
-var bigJS = "console.log(" + strings.Repeat(`"family-hub",`, 400) + ")"
+var bigJS = "console.log(" + strings.Repeat(`"acme-hub",`, 400) + ")"
 
-// spaRoutes is Family Hub's client route list, the list the tests run with.
+// spaRoutes is a multi-module hub's client route list, the list the tests run with.
 var spaRoutes = []string{
 	"/", "/login", "/setup", "/join", "/consent", "/connect",
 	"/account", "/account/{rest...}", "/admin", "/admin/{rest...}",
@@ -31,7 +31,7 @@ func testFS() fstest.MapFS {
 	return fstest.MapFS{
 		"index.html":            {Data: []byte(`<!doctype html><html><head><script type="module" src="/assets/index-abc.js"></script></head><body><div id="root"></div></body></html>`)},
 		"theme.js":              {Data: []byte(`document.documentElement.dataset.theme='dark'`)},
-		"manifest.webmanifest":  {Data: []byte(`{"name":"Family Hub"}`)},
+		"manifest.webmanifest":  {Data: []byte(`{"name":"Acme Hub"}`)},
 		"favicon.svg":           {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)},
 		"assets/index-abc.js":   {Data: []byte(bigJS)},
 		"assets/index-abc.css":  {Data: []byte(`body{margin:0}`)},
@@ -114,13 +114,13 @@ func TestRoutes(t *testing.T) {
 		{"farewell after delete", "/account/deleted", 200, html, revalidate, `<div id="root">`, true},
 		{"admin", "/admin", 200, html, revalidate, `<div id="root">`, true},
 		{"admin deep link", "/admin/modules/notes", 200, html, revalidate, `<div id="root">`, true},
-		{"hashed js", "/assets/index-abc.js", 200, js, immutable, "family-hub", true},
+		{"hashed js", "/assets/index-abc.js", 200, js, immutable, "acme-hub", true},
 		{"hashed css", "/assets/index-abc.css", 200, css, immutable, "margin", true},
 		{"missing asset is not html", "/assets/index-old.js", 404, text, "no-store", "not found", true},
 		{"hidden asset", "/assets/.hidden-secret", 404, text, "no-store", "not found", true},
 		{"traversal stays in the assets", "/assets/..%2findex.html", 404, text, "no-store", "not found", true},
 		{"public file", "/theme.js", 200, js, revalidate, "dataset.theme", true},
-		{"manifest", "/manifest.webmanifest", 200, "application/manifest+json", revalidate, "Family Hub", true},
+		{"manifest", "/manifest.webmanifest", 200, "application/manifest+json", revalidate, "Acme Hub", true},
 		{"icon", "/favicon.svg", 200, "image/svg+xml", revalidate, "<svg", true},
 	}
 	for _, tt := range tests {

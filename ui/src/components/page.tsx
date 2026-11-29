@@ -8,8 +8,8 @@ import { previousIs } from '../features/shell/navstack'
 import { cn } from '../lib/cn'
 import { pageVariants } from '../lib/motion'
 
-// Page = the nav bar (back, inline title, one trailing button) + the large title + the content column
-// (DESIGN.md §5.2, §5.3). The inline title fades in while the large title slides under the bar: driven by the
+// Page = the nav bar (back, inline title, one trailing button) + the large title + the content column.
+// The inline title fades in while the large title slides under the bar: driven by the
 // scroll position, not by time.
 
 const TitleRefContext = createContext<RefObject<HTMLElement | null> | null>(null)

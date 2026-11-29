@@ -1,4 +1,4 @@
-/* The design system of @devxpro/mcp-gatekeeper-ui (DESIGN.md §3): tokens, typography, hairlines and the few classes
+/* The design system of @devxpro/mcp-gatekeeper-ui: tokens, typography, hairlines and the few classes
    Tailwind cannot express. The application imports Tailwind first and this file right after it:
 
      @import 'tailwindcss';
@@ -71,7 +71,7 @@
   --color-tile-gray: var(--tile-gray);
 }
 
-/* Typography (DESIGN.md §3.2): size/line height, weight, tracking; phone values, desktop overrides at 1024 px. */
+/* Typography: size/line height, weight, tracking; phone values, desktop overrides at 1024 px. */
 @utility type-large-title {
   font-size: 34px;
   line-height: 41px;
@@ -253,7 +253,7 @@
   }
 }
 
-/* Row separators: a hairline inset 16 px, or 60 px after an icon tile (DESIGN.md §3.3). */
+/* Row separators: a hairline inset 16 px, or 60 px after an icon tile. */
 .fh-row {
   position: relative;
 }
@@ -299,7 +299,7 @@
   animation: fh-shimmer 1.6s ease-in-out infinite;
 }
 
-/* Hero glow (DESIGN.md §3.1): a status or accent colour mixed into the card. --status is set per tone class. */
+/* Hero glow: a status or accent colour mixed into the card. --status is set per tone class. */
 .fh-hero {
   background-color: var(--surface-1);
   background-image: radial-gradient(

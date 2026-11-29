@@ -509,7 +509,7 @@ func TestCLI(t *testing.T) {
 	code = gone.Run(ctx, []string{"hello"}, nil, &o, &e)
 	assert.Equal(t, ExitFailed, code)
 	assert.Contains(t, e.String(), "hub admin: cannot reach the hub on "+gone.Socket+": Get \"http://hub/v1/commands\": ",
-		"the request names the application, as Family Hub's CLI always did")
+		"the request names the application, as the original CLI always did")
 	assert.True(t, strings.HasSuffix(e.String(), "\nIs the hub running? Run this inside its container.\n"), e.String())
 
 	// The defaults name nothing of any application.

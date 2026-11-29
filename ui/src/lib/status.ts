@@ -1,4 +1,4 @@
-// Status tones (DESIGN.md §10): a colour for a state. An application maps its own states onto them (Family Hub: a
+// Status tones: a colour for a state. An application maps its own states onto them (a multi-module hub: a
 // service's look, a module's state).
 
 export type Tone = 'success' | 'warning' | 'danger' | 'gray'

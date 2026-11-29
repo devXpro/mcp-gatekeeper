@@ -34,9 +34,9 @@ func (e *env) stored(p core.Person) core.Person {
 	return got
 }
 
-// Family Hub runs with no catalog and no co-owners: every answer of the people API keeps its bytes, and the new
+// With the defaults, no catalog and no co-owners: every answer of the people API keeps its bytes, and the new
 // fields are refused rather than ignored, so a term can never be silently dropped.
-func TestFamilyHubBytes(t *testing.T) {
+func TestDefaultBytes(t *testing.T) {
 	e := newEnv(t, func(o *people.Options) { o.Fields = nil })
 	acc, owner := e.account("Home", "Alice", false)
 	member := e.person(acc, "Bob", core.RoleMember, false)

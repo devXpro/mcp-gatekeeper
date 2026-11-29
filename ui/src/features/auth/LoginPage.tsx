@@ -8,7 +8,7 @@ import { qk, useMe } from '../../lib/queries'
 import type { Me } from '../../lib/types'
 import { SignInPanel } from './SignIn'
 
-// Sign in (DESIGN.md §8.1): the app's name and one button. After it, back to where the person was going.
+// Sign in: the app's name and one button. After it, back to where the person was going.
 
 export function LoginPage() {
   const { t } = useTranslation()

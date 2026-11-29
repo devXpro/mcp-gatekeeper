@@ -1,6 +1,6 @@
-// Package sqlitestore implements store.Store on SQLite (modernc.org/sqlite, no cgo). It is the adapter of Homie, an
-// application with one household and one file; Family Hub uses package mongostore. Both pass the one conformance suite,
-// package storetest.
+// Package sqlitestore implements store.Store on SQLite (modernc.org/sqlite, no cgo). It is the adapter of an
+// application with one household and one file (a home hub); a multi-module hub uses package mongostore. Both pass
+// the one conformance suite, package storetest.
 //
 // The database file is opened in WAL mode with full synchronous commits (a commit that returned survives a power
 // cut), foreign keys on and a busy timeout. The file, its -wal and -shm are 0600 and their directory 0700; Open

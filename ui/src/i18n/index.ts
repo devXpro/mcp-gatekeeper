@@ -8,7 +8,7 @@ import ru from './ru.json'
 
 // The language is the person's choice in this browser (localStorage "<prefix>.lang"); without one, Russian for
 // anyone whose browser speaks Russian, Ukrainian or Belarusian, English otherwise. The application's pre-paint script
-// (Family Hub: public/theme.js) applies the same rule to <html lang> before the first paint.
+// (e.g. public/theme.js) applies the same rule to <html lang> before the first paint.
 
 /** Strings are flat key → text maps per language; an application's strings extend and override the package's. */
 export type Strings = Partial<Record<Lang, Record<string, string>>>
@@ -70,7 +70,7 @@ export function useLang(): Lang {
   )
 }
 
-/** setLanguage switches the UI at once, without a reload (DESIGN.md §11), keeps <html lang> in step and remembers it. */
+/** setLanguage switches the UI at once, without a reload, keeps <html lang> in step and remembers it. */
 export function setLanguage(lang: Lang) {
   try {
     localStorage.setItem(storageKey('lang'), lang)

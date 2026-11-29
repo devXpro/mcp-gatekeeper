@@ -18,8 +18,8 @@ import { quote } from '../../lib/format'
 import { spring } from '../../lib/motion'
 import { useAccount, useMe } from '../../lib/queries'
 
-// «Удалить всё» (Family Hub docs/PLAN.md §3.2 flow 5, §5.9): the owner types the family's name and confirms with a
-// passkey; the application erases its data (Family Hub: every module erases the family), then the gatekeeper does. A
+// «Удалить всё»: the owner types the family's name and confirms with a
+// passkey; the application erases its data (a multi-module hub: every module erases the family), then the gatekeeper does. A
 // resource that fails (502 upstream naming it) keeps the family until a retry succeeds.
 
 export function DeletePage() {

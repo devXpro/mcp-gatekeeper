@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// MaxBody is the default cap on a request body. An application's own, smaller limit (Family Hub's MCP gateway) stays
+// MaxBody is the default cap on a request body. An application's own, smaller limit (e.g. an MCP proxy's) stays
 // below it, so that limit's own 413 still answers.
 const MaxBody = 2 << 20
 

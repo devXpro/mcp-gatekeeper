@@ -22,7 +22,7 @@ import (
 
 // TestForwardsModernRoutingHeaders: MCP 2026-07-28, which ChatGPT speaks, repeats the method, the tool name and
 // arguments in Mcp-Method, Mcp-Name and Mcp-Param-* headers, and a server's SDK refuses a call whose headers are
-// missing (Family Hub b0fc38b). They pass; lookalikes do not.
+// missing. They pass; lookalikes do not.
 func TestForwardsModernRoutingHeaders(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"note_add","arguments":{"text":"x"}}}`

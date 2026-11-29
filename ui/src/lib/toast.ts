@@ -1,4 +1,4 @@
-// A tiny toast store (DESIGN.md §6 Toast): one line with an icon, 3 s, never for errors that need action.
+// A tiny toast store: one line with an icon, 3 s, never for errors that need action.
 
 export type ToastTone = 'success' | 'info' | 'warning'
 

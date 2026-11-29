@@ -15,10 +15,10 @@ import (
 // A migration is applied once and recorded in schema_migrations. Append new ones with the next version; never edit
 // or reorder one that has shipped.
 //
-// Versions 1 and 2 are the ones Family Hub recorded on its live database, so that database migrates nothing. Family
-// Hub's version 1 also created its own collections (modules, account_modules, legacy_keys); the gatekeeper's does
-// not know them, and Family Hub creates them with EnsureCollection. schema_migrations belongs to the gatekeeper: an
-// application records its own migrations elsewhere.
+// Versions 1 and 2 are the ones the original application recorded on its live database, so that database migrates
+// nothing. Its version 1 also created its own collections (modules, account_modules, legacy_keys); the gatekeeper's
+// does not know them, and that application creates them with EnsureCollection. schema_migrations belongs to the
+// gatekeeper: an application records its own migrations elsewhere.
 type migration struct {
 	version int
 	name    string
@@ -33,7 +33,7 @@ var migrations = []migration{
 const (
 	secondsPerDay   = 24 * 60 * 60
 	inviteKeepAfter = 7 * secondsPerDay   // invites are kept 7 days past expires_at, so Peek can tell used from unknown
-	auditKeepAfter  = 400 * secondsPerDay // the audit is kept 400 days (Family Hub T2.R decision 3)
+	auditKeepAfter  = 400 * secondsPerDay // the audit is kept 400 days
 	nsExistsCode    = 48
 )
 
@@ -107,7 +107,7 @@ func ttlOnExpiry(afterSeconds int32) mongo.IndexModel {
 }
 
 // collections lists every collection of the gatekeeper with the indexes migration 1 creates. The names of the
-// indexes are the server's defaults (e.g. "person_id_1_client_id_1_module_id_1"), as on Family Hub's database.
+// indexes are the server's defaults (e.g. "person_id_1_client_id_1_module_id_1"), as on the original database.
 func collections() map[string][]mongo.IndexModel {
 	return map[string][]mongo.IndexModel{
 		colAccounts: nil,
@@ -137,7 +137,7 @@ func collections() map[string][]mongo.IndexModel {
 			index(nil, asc("module_id")),
 			index(nil, asc("client_id")),
 			// One active grant per (person, client, resource); a revoked one has a revoked_at date and leaves the
-			// index. The resource is stored as module_id, Family Hub's name for it.
+			// index. The resource is stored as module_id, the original name for it.
 			index(options.Index().SetUnique(true).SetPartialFilterExpression(bson.D{{Key: "revoked_at", Value: bson.D{{Key: "$type", Value: "null"}}}}),
 				asc("person_id"), asc("client_id"), asc("module_id")),
 		},

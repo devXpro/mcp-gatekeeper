@@ -11,7 +11,7 @@ import { spring } from '../../lib/motion'
 import { ceremonyError, signIn, webauthnSupported } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
 
-// The sign-in panel (DESIGN.md §8.1): the app icon in its halo, a title, one passkey button and a footnote. The login
+// The sign-in panel: the app icon in its halo, a title, one passkey button and a footnote. The login
 // page and the consent page (when there is no session yet) both use it. Passkeys only: discoverable credentials, so
 // nobody types a user name.
 

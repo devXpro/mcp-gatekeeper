@@ -24,12 +24,12 @@ import { spring } from '../../lib/motion'
 import { qk, useMe, useTxn } from '../../lib/queries'
 import type { ConsentTool, ConsentTxn, Redirect } from '../../lib/types'
 
-// Consent (docs/PLAN.md §3.2, §5.5; DESIGN.md §8.3). An assistant sent the person here from its connector window:
+// Consent (docs/OAUTH.md, Consent). An assistant sent the person here from its connector window:
 // /oauth/authorize kept a transaction and redirected to /consent?txn=…. Without a session the page signs the person in
 // first (in place, so the window never leaves this page); then it shows who asks for what, and Allow or Deny sends
 // the window back to the assistant with the answer.
 //
-// Consent phishing (docs/reviews/T2.R.md H1, M4): the screen always says to allow only a connection the person just
+// Consent phishing: the screen always says to allow only a connection the person just
 // started, warns in red when the request was not opened from the assistant, marks a self-registered client's name as
 // unverified, and approving a NEW connection asks for Face ID (403 step_up_required, the StepUpProvider here; the
 // first minutes after signing in count, so a connector added right after sign-in is still one tap).
@@ -195,7 +195,7 @@ function Consent({
   const reads = tools.filter((x) => x.access !== 'write')
   const writes = tools.filter((x) => x.access === 'write')
   const elsewhere = txn.started_from === 'elsewhere'
-  // A self-registered client (DCR) names itself: its name is shown as unverified (docs/reviews/T2.R.md H1 fix 2).
+  // A self-registered client (DCR) names itself: its name is shown as unverified.
   const selfNamed = txn.client_kind === 'dcr'
 
   const answer = async (kind: 'approve' | 'deny') => {
@@ -203,7 +203,7 @@ function Consent({
     setError(undefined)
     try {
       const call = () => api.post<Redirect>(`/oauth/txn/${seg(txnId)}/${kind}`, {})
-      // A new connection answers 403 step_up_required (FH_CONSENT_STEPUP): Face ID, then Allow runs once more.
+      // A new connection answers 403 step_up_required (the consent step-up option): Face ID, then Allow runs once more.
       const res = kind === 'approve' ? await withStepUp(call, t('stepup.action.consent', { assistant: who, module: quote(txn.resource.name, lang) })) : await call()
       if (res === undefined) {
         // The person cancelled Face ID: nothing was answered, both buttons stay.
@@ -382,7 +382,7 @@ function ToolRow({ tool }: { tool: ConsentTool }) {
 
 /**
  * Hero is the assistant and the resource side by side: they spring in from the sides while the link between them
- * draws; Allow turns the link into a green check, Deny into a gray cross (DESIGN.md §4: one-shot, nothing loops).
+ * draws; Allow turns the link into a green check, Deny into a gray cross (one-shot, nothing loops).
  */
 function Hero({ assistant, resourceId, state }: { assistant: string; resourceId: string; state: 'ask' | 'approved' | 'denied' }) {
   const { ResourceTile } = useApp()

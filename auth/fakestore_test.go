@@ -15,9 +15,9 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/store"
 )
 
-// fakeStore is an in-memory store.Store with the semantics of Family Hub's internal/store (T1.1) for what auth uses:
+// fakeStore is an in-memory store.Store with the semantics of the MongoDB store for what auth uses:
 // accounts, people, passkeys, sessions, invites and audit, plus the grants reset-access touches. The rest of the
-// OAuth store answers ErrNotFound or nothing. It also keeps Family Hub's modules and legacy keys, which belong to the
+// OAuth store answers ErrNotFound or nothing. It also keeps a multi-module hub's modules and legacy keys, which belong to the
 // application: the tests reach them through a ResetStep (legacyStep).
 //
 //   - Times are kept at millisecond precision in UTC, as MongoDB keeps them.
@@ -45,7 +45,7 @@ type fakeControl struct {
 	txRuns int
 }
 
-// legacyKey is Family Hub's legacy Site key, as far as reset-access cares.
+// legacyKey is a multi-module hub's legacy Site key, as far as reset-access cares.
 type legacyKey struct {
 	Hash     []byte
 	ModuleID string
@@ -784,7 +784,7 @@ func (r fakeOAuth) GetGrant(ctx context.Context, id core.GrantID) (core.Grant, e
 	return g, nil
 }
 
-// ListGrantsByAccount returns the account's active grants, as Family Hub's internal/store does.
+// ListGrantsByAccount returns the account's active grants, as the MongoDB store does.
 func (r fakeOAuth) ListGrantsByAccount(ctx context.Context, a core.AccountID) ([]core.Grant, error) {
 	if err := r.s.failure("OAuth.ListGrantsByAccount"); err != nil {
 		return nil, err
@@ -817,7 +817,7 @@ func (r fakeOAuth) RevokeGrant(ctx context.Context, id core.GrantID, at time.Tim
 	return nil
 }
 
-// --- Family Hub's modules and legacy keys, in the same transactions ---
+// --- a multi-module hub's modules and legacy keys, in the same transactions ---
 
 func (s *fakeStore) putModule(ctx context.Context, id string) {
 	defer s.lock(ctx)()
@@ -865,8 +865,8 @@ func (s *fakeStore) deleteLegacyKey(ctx context.Context, hash []byte) error {
 	return nil
 }
 
-// legacyStep is Family Hub's part of reset-access, as its G9 adapter will pass it: the superadmin's legacy keys go,
-// in every module (Modules().List + LegacyKeys().ListByModule + Delete, as T2.F2 did inside auth).
+// legacyStep is a multi-module hub's part of reset-access, as its adapter passes it: the superadmin's legacy keys go,
+// in every module (Modules().List + LegacyKeys().ListByModule + Delete, as the original code did inside auth).
 func legacyStep(st *fakeStore) ResetStep {
 	return ResetStep{Key: "legacy_keys", Phrase: "legacy keys", Run: func(ctx context.Context, p core.Person, _ time.Time) (int, error) {
 		mods, err := st.listModules(ctx)

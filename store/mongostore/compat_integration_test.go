@@ -19,19 +19,19 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// The fixtures in testdata/familyhub were written by Family Hub's own store code (commit b0fc38b) from the values
-// below; testdata/familyhub/generate/dump_integration_test.go is the generator. These tests prove the adapter reads
-// Family Hub's live documents as they are, writes documents identical to Family Hub's, and builds the same indexes.
+// The fixtures in testdata/compat were written by the original application's own store code from the values below;
+// testdata/compat/generate/dump_integration_test.go is the generator. These tests prove the adapter reads that
+// application's live documents as they are, writes documents identical to its own, and builds the same indexes.
 
-const fixtureDir = "testdata/familyhub"
+const fixtureDir = "testdata/compat"
 
 // t0 is far ahead, so the TTL monitor never removes a fixture during a test.
 var t0 = time.Date(2036, 1, 2, 10, 11, 12, 345_000_000, time.UTC)
 
 func after(d time.Duration) *time.Time { v := t0.Add(d); return &v }
 
-// familyHubOnly are Family Hub's own collections: they stay in Family Hub (card G9).
-var familyHubOnly = map[string]bool{"modules": true, "account_modules": true, "legacy_keys": true}
+// embedderOnly are the original application's own collections: they stay in that application.
+var embedderOnly = map[string]bool{"modules": true, "account_modules": true, "legacy_keys": true}
 
 // dataCollections are the gatekeeper's collections that hold the fixtures' documents.
 var dataCollections = []string{"accounts", "people", "passkeys", "sessions", "invites", "oauth_clients", "oauth_codes",
@@ -131,7 +131,7 @@ func dumpDocs(t *testing.T, db *mongo.Database, name string) []bson.D {
 	return docs
 }
 
-// TestCompatIndexes checks that a fresh database gets Family Hub's collections and indexes: names, keys, options
+// TestCompatIndexes checks that a fresh database gets the original collections and indexes: names, keys, options
 // and TTLs, field for field.
 func TestCompatIndexes(t *testing.T) {
 	ctx := t.Context()
@@ -143,7 +143,7 @@ func TestCompatIndexes(t *testing.T) {
 	var want []string
 	for _, f := range files {
 		name := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "indexes."), ".json")
-		if !familyHubOnly[name] {
+		if !embedderOnly[name] {
 			want = append(want, name)
 		}
 	}
@@ -160,7 +160,7 @@ func TestCompatIndexes(t *testing.T) {
 		assert.ElementsMatch(t, loadDocs(t, "indexes."+name+".json"), got, name)
 	}
 
-	// The migrations are recorded under Family Hub's versions and names, so its live database migrates nothing.
+	// The migrations are recorded under the original versions and names, so a live database migrates nothing.
 	project := func(docs []bson.D) []bson.D {
 		var out []bson.D
 		for _, d := range docs {
@@ -177,7 +177,7 @@ func TestCompatIndexes(t *testing.T) {
 	assert.Equal(t, project(loadDocs(t, "schema_migrations.json")), project(dumpDocs(t, db, "schema_migrations")))
 }
 
-// TestCompatRead stores Family Hub's documents as they are and reads them through the adapter.
+// TestCompatRead stores the original documents as they are and reads them through the adapter.
 func TestCompatRead(t *testing.T) {
 	ctx := t.Context()
 	s, dbName := newStoreDB(t)
@@ -223,7 +223,7 @@ func TestCompatRead(t *testing.T) {
 		got, err := s.OAuth().GetClient(ctx, want.ID)
 		require.NoError(t, err)
 		if want.RedirectURIs == nil {
-			want.RedirectURIs = []string{} // Family Hub stores an empty array for none
+			want.RedirectURIs = []string{} // the original code stores an empty array for none
 		}
 		assert.Equal(t, want, got)
 	}
@@ -259,7 +259,7 @@ func TestCompatRead(t *testing.T) {
 	assert.Equal(t, want, sys[0])
 }
 
-// TestCompatWrite writes the same values through the adapter: every document must equal Family Hub's, field for
+// TestCompatWrite writes the same values through the adapter: every document must equal the original, field for
 // field and in the same field order (the audit's ObjectID aside).
 func TestCompatWrite(t *testing.T) {
 	ctx := t.Context()

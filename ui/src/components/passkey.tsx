@@ -5,13 +5,13 @@ import { Button } from './ui/button'
 
 const GLYPH: Record<PasskeyKind, LucideIcon> = { faceid: ScanFace, touchid: Fingerprint, passkey: KeyRound }
 
-/** PasskeyGlyph is the platform's sign-in glyph (DESIGN.md §3.6). */
+/** PasskeyGlyph is the platform's sign-in glyph. */
 export function PasskeyGlyph({ className, kind = passkeyKind() }: { className?: string; kind?: PasskeyKind }) {
   const Icon = GLYPH[kind]
   return <Icon aria-hidden className={className} strokeWidth={1.75} />
 }
 
-/** PasskeyButton is the filled large button with the platform glyph (DESIGN.md §6). */
+/** PasskeyButton is the filled large button with the platform glyph. */
 export function PasskeyButton({
   children,
   loading,

@@ -52,7 +52,7 @@ func TestSetupRegistrationAndLogin(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(opts, &o))
 	assert.Equal(t, testHost, o.RP.ID)
-	assert.Equal(t, "Family Hub", o.RP.Name)
+	assert.Equal(t, "Acme Hub", o.RP.Name)
 	assert.Equal(t, "Алиса", o.User.Name)
 	assert.Equal(t, "Алиса", o.User.DisplayName)
 	handle, err := base64.RawURLEncoding.DecodeString(o.User.ID)
@@ -173,7 +173,7 @@ func TestTokenInfo(t *testing.T) {
 		return b.do(http.MethodPost, "/api/auth/token", map[string]string{"token": tokenOf(t, url, testOrigin+"/join#t=")})
 	}
 	// The superadmin's own account has its owner: this owner invite makes a co-owner (the first owner of a new
-	// account, Family Hub's case, has no co_owner: TestCoOwnerInvite).
+	// account, a multi-module hub's case, has no co_owner: TestCoOwnerInvite).
 	assert.JSONEq(t, `{"kind":"owner","name":"Ира","account_name":"Семья","co_owner":true}`, info(owner.URL).Body.String())
 	assert.JSONEq(t, `{"kind":"member","name":"Белла","account_name":"Семья"}`, info(member.URL).Body.String())
 
@@ -199,7 +199,7 @@ func TestInviteRegistration(t *testing.T) {
 	_, admin := e.superadmin(newDevice())
 	superID := core.PersonID(admin.Person.ID)
 
-	// The superadmin makes a second family (T1.4 does that) and invites its owner.
+	// The superadmin makes a second family (package people does that) and invites its owner.
 	friends := core.Account{ID: "acc_friendsfriendsfr", Name: "Друзья", CreatedAt: e.clock.Now()}
 	require.NoError(t, e.st.Accounts().Create(ctx, friends))
 	inv, err := e.a.IssueInvite(ctx, core.InviteOwner, friends.ID, " Ира ", superID)

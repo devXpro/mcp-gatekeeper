@@ -80,7 +80,7 @@ func (a *Auth) errSuperadminHasPasskey() *apiError {
 		message: "the superadmin already has a passkey; `" + a.adminCLI + " reset-access` replaces it", cause: core.ErrConflict}
 }
 
-// The answers below name the application by Brand.AppWord (review GK-18): Family Hub's "hub" by default.
+// The answers below name the application by Brand.AppWord (review GK-18): "hub" by default.
 
 // errNoPasskey refuses a step-up of a person without a usable passkey.
 func (a *Auth) errNoPasskey() *apiError {

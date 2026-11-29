@@ -24,7 +24,7 @@ import { passkeyKind } from '../../lib/platform'
 import { qk } from '../../lib/queries'
 import type { Begin, InviteKind, TokenInfo } from '../../lib/types'
 
-// The first run (/setup) and invites (/join), DESIGN.md §8.2: open the one-time link, read what it is for, name
+// The first run (/setup) and invites (/join): open the one-time link, read what it is for, name
 // yourself (and the family, for a new one), create the passkey. One step per screen; both routes take any kind of
 // link, since the server says what the token is.
 

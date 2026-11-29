@@ -30,7 +30,7 @@ func TestNew(t *testing.T) {
 	assert.Equal(t, core.ClientIPCloudflare, srv.ipMode)
 	assert.Equal(t, hubURL, srv.issuer)
 	assert.Equal(t, "__Host-fh_txn", srv.txnCookie)
-	assert.Equal(t, "family-hub", srv.realm)
+	assert.Equal(t, "acme-hub", srv.realm)
 	assert.Equal(t, []string{"module", "hub"}, []string{srv.noun, srv.app}, "the brand's default words")
 	assert.Equal(t, pageMetadataInvalid, srv.badDoc)
 	assert.Equal(t, settings{stepUp: true, binding: true, connector: true}, srv.cfg, "the zero switches are the defaults")
@@ -95,8 +95,8 @@ func TestNewRefusesBadOptions(t *testing.T) {
 
 func TestBasicRealm(t *testing.T) {
 	for product, want := range map[string]string{
-		"Family Hub":        "family-hub",
-		"Homie":             "homie",
+		"Acme Hub":          "acme-hub",
+		"HomeBox":           "homebox",
 		" My  Home 2 ":      "my--home-2",
 		`Evil" realm=x, ""`: "evil-realmx-",
 		"Дом":               "oauth",
@@ -118,14 +118,14 @@ func TestPageStyleIsAllowedByItsHash(t *testing.T) {
 	assert.Contains(t, w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'")
 }
 
-// TestPageBytes pins an error page to what Family Hub sent: its title came from the brand's product.
+// TestPageBytes pins an error page to the original bytes: its title came from the brand's product.
 func TestPageBytes(t *testing.T) {
 	h := newHarness(t)
 	w := h.get("/oauth/authorize", "")
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Equal(t, `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Family Hub</title><style>`+pageCSS+`</style></head>
+<title>Acme Hub</title><style>`+pageCSS+`</style></head>
 <body><main><h1>Не удалось подключить</h1><p>Запрос на подключение неверен. Начните подключение в ассистенте заново.</p>`+
 		`<h1 lang="en">Cannot connect</h1><p lang="en">The connection request is invalid. Start connecting in the assistant again.</p>`+
 		`</main></body></html>
@@ -134,6 +134,6 @@ func TestPageBytes(t *testing.T) {
 	assert.Equal(t, "nosniff", w.Header().Get("X-Content-Type-Options"))
 
 	// Another product's name is escaped like any text.
-	other := newHarnessWith(t, func(o *Options) { o.Brand.Product = "<Homie>" })
-	assert.Contains(t, other.get("/oauth/authorize", "").Body.String(), "<title>&lt;Homie&gt;</title>")
+	other := newHarnessWith(t, func(o *Options) { o.Brand.Product = "<HomeBox>" })
+	assert.Contains(t, other.get("/oauth/authorize", "").Body.String(), "<title>&lt;HomeBox&gt;</title>")
 }

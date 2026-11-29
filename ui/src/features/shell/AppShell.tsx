@@ -61,7 +61,7 @@ export function AppShell() {
     if (me.data) hadSession.current = true
   }, [me.data])
 
-  // 401 anywhere: back to sign-in, with a toast when a session was there before (DESIGN.md §7).
+  // 401 anywhere: back to sign-in, with a toast when a session was there before.
   useEffect(
     () =>
       onNoSession(() => {
@@ -130,7 +130,7 @@ function Frame({ me }: { me: Me }) {
   const logout = useLogout()
   const account = useAccount()
   const app = useApp()
-  // The application's badges (Family Hub: a service that needs the owner, a module that failed).
+  // The application's badges (a multi-module hub: a service that needs the owner, a module that failed).
   const badges = app.useBadges(me)
   const tab = handle?.tab
   const tabs = app.tabs.filter((x) => tabVisible(x, me))
@@ -174,7 +174,7 @@ function Frame({ me }: { me: Me }) {
 }
 
 /**
- * AnimatedOutlet animates page changes (DESIGN.md §4): push and pop slide 24 px and fade, tab switches only
+ * AnimatedOutlet animates page changes: push and pop slide 24 px and fade, tab switches only
  * cross-fade. The wrapper animates opacity only, so a page's fixed nav bar keeps the viewport as its containing
  * block; the page's <main> carries the slide. Pages share one grid cell while they cross, so nothing shifts.
  */

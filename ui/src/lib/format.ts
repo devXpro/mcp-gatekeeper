@@ -1,4 +1,4 @@
-// Dates, times and quotes (DESIGN.md §11): Intl in the UI language, 24 h times in both languages.
+// Dates, times and quotes: Intl in the UI language, 24 h times in both languages.
 
 import type { Lang } from './types'
 

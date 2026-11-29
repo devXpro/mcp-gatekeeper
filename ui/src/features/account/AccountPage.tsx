@@ -26,7 +26,7 @@ import type { Account, InviteRow, Member } from '../../lib/types'
 import { InviteSheet } from './InviteSheet'
 import { MemberSheet, type MemberOpen } from './MemberSheet'
 
-// Семья (/account, DESIGN.md §8.5): you, the family's people and open invites, then sign-in and appearance, the
+// Семья (/account): you, the family's people and open invites, then sign-in and appearance, the
 // family's log, sign out and, for the owner, «Удалить всё».
 
 export function AccountPage() {
@@ -177,7 +177,7 @@ export function AccountPage() {
           {owner && (
             <div className="fh-row [--row-inset:60px]">
               {invitesOff ? (
-                // The application turned invites off (Homie's quick-tunnel mode): its reason stands where the button was.
+                // The application turned invites off (a home hub's quick-tunnel mode): its reason stands where the button was.
                 <Row iconInset leading={<IconTile icon={UserPlus} color="gray" />} title={t('account.invite')} subtitle={invitesOff} disabled />
               ) : (
                 <Row iconInset leading={<IconTile icon={UserPlus} color="blue" />} title={t('account.invite')} accent onClick={() => setInviting(true)} />

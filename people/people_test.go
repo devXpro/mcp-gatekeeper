@@ -183,7 +183,7 @@ func TestAuditEntriesCarryTheActorName(t *testing.T) {
 }
 
 // The superadmin's deletion of another account names the superadmin and keeps their address; an owner's keeps
-// neither (T2.R L9).
+// neither.
 func TestDeleteAccountSystemEntry(t *testing.T) {
 	e := newEnv(t)
 	acc, _ := e.account("A", "Owner", false)

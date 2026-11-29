@@ -120,7 +120,7 @@ func parseMetadataDocument(body []byte, rawURL string, a core.Assistant, connect
 	}
 	if d.TokenEndpointAuthMethod != "" && d.TokenEndpointAuthMethod != authNone &&
 		!slices.Contains(d.TokenEndpointAuthMethodsSupported, authNone) {
-		// The method is named in the log, so the operator sees what the assistants really publish (T2.R I4).
+		// The method is named in the log, so the operator sees what the assistants really publish.
 		return "", nil, fmt.Errorf("%w: token_endpoint_auth_method must be none, not %q", errMetadataInvalid,
 			clip(d.TokenEndpointAuthMethod, maxNameRunes))
 	}
@@ -138,7 +138,7 @@ func (e *limitedError) Error() string { return "oauth: too many client metadata 
 // metadataClient returns the CIMD client whose client_id is rawURL: the stored copy while it is under 24 h old,
 // otherwise the document fetched again (5 s, 64 KiB, no redirects), checked and stored. The first fetch is audited
 // as a registration. A document that failed is not fetched again for 5 minutes, and one address group fetches at
-// most 5 a minute (T2.R M1), so authorize cannot be made to fetch from the assistants' hosts at will. There is no
+// most 5 a minute, so authorize cannot be made to fetch from the assistants' hosts at will. There is no
 // budget shared by every address: a flood would spend it and stop the refetch of a real client.
 func (s *Server) metadataClient(ctx context.Context, rawURL, ip string) (core.OAuthClient, error) {
 	a := metadataAssistant(rawURL)

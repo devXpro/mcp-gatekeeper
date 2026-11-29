@@ -19,7 +19,7 @@ import { qk, useAccount, useMe } from '../../lib/queries'
 import type { CreatedInvite, InviteBody, Role } from '../../lib/types'
 import { PermissionPicker, TermPicker } from './AccessPickers'
 
-// Invite someone into the family (docs/PLAN.md §5.9: owner, step-up): their name, then the one-time link. With the
+// Invite someone into the family (owner, step-up): their name, then the one-time link. With the
 // application's permission catalog the sheet also asks what they may use and for how long (ui/README.md, People's access); with
 // co-owners the superadmin may invite a co-owner instead, who gets everything with no end.
 

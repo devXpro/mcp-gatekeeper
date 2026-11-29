@@ -7,7 +7,7 @@ export function StatusDot({ tone, className }: { tone: Tone; className?: string 
   return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-full', TONE_BG[tone], className)} />
 }
 
-/** StatusPill is a capsule with a dot and a word (DESIGN.md §6). */
+/** StatusPill is a capsule with a dot and a word. */
 export function StatusPill({ tone, children, className }: { tone: Tone; children: ReactNode; className?: string }) {
   return (
     <span

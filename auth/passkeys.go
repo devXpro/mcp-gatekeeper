@@ -12,7 +12,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// passkeyJSON is one passkey of Family Hub's §5.9; last_used_at is null for a passkey never used to sign in.
+// passkeyJSON is one passkey of the auth API; last_used_at is null for a passkey never used to sign in.
 type passkeyJSON struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
@@ -198,7 +198,7 @@ func (a *Auth) deletePasskey(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The deleted passkey may have opened sessions on a lost device: every session of the person ends with it, and
-	// this browser continues in a new one (T2.R M3).
+	// this browser continues in a new one.
 	now := a.now()
 	var (
 		token string

@@ -1,6 +1,6 @@
-// Wire types of the gatekeeper's JSON API (Family Hub docs/PLAN.md §5.9: auth, account, superadmin; §5.5: the consent
+// Wire types of the gatekeeper's JSON API (auth, account, superadmin, the consent
 // API). Times are RFC 3339 strings. Go encodes empty slices as null, so every list a Go struct sends may be null. An
-// application extends these with its own fields (Family Hub: `modules` on GET /api/account).
+// application extends these with its own fields (a multi-module hub: `modules` on GET /api/account).
 
 export type Lang = 'ru' | 'en'
 export type Role = 'owner' | 'member'
@@ -102,7 +102,7 @@ export interface MemberPatch {
   permissions?: string[]
 }
 
-/** GET /api/account; an application adds its own fields (Family Hub: `modules`). */
+/** GET /api/account; an application adds its own fields (a multi-module hub: `modules`). */
 export interface Account {
   id: string
   name: string
@@ -119,8 +119,8 @@ export interface CreatedInvite {
 
 /**
  * GET /api/account/connections; `resource` is the resource id (an object with an id is accepted too). Besides the
- * OAuth grants an application may list standing keys, e.g. Family Hub's legacy keys of ChatGPT Sites
- * (docs/reviews/T2.R.md L2, T2.F5): `assistant: "site"`, a `label`, and an id `lk_…` (in `grant_id`; a bare `id` is
+ * OAuth grants an application may list standing keys, e.g. legacy keys of ChatGPT Sites:
+ * `assistant: "site"`, a `label`, and an id `lk_…` (in `grant_id`; a bare `id` is
  * accepted too) that `DELETE /api/account/connections/{id}` takes.
  */
 export interface Connection {
@@ -155,7 +155,7 @@ export interface ConsentTool {
   access: 'read' | 'write'
 }
 
-/** The resource (Family Hub: a module) an assistant asks for. */
+/** The resource (a multi-module hub: a module) an assistant asks for. */
 export interface ConsentResource {
   id: string
   name: string
@@ -164,7 +164,7 @@ export interface ConsentResource {
 }
 
 /**
- * GET /api/oauth/txn/{txn}. `started_from` and `client_kind` come with the H1 fix (docs/reviews/T2.R.md, T2.F1):
+ * GET /api/oauth/txn/{txn}. `started_from` and `client_kind` come with the consent-phishing fix:
  * where the authorize request came from (the assistant's own page, `elsewhere` for a link opened by hand or from
  * another site) and whether the client registered itself (`dcr`, its name is self-declared) or is published by the
  * assistant (`cimd`).
@@ -197,7 +197,7 @@ export interface AdminAccount {
   name: string
   /** a count, or the list itself */
   members: number | unknown[] | null
-  /** an application's resources on in the account (Family Hub: modules): a count, or the list itself */
+  /** an application's resources on in the account (a multi-module hub: modules): a count, or the list itself */
   modules?: number | unknown[] | null
   created_at: string
 }

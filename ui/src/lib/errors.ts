@@ -1,4 +1,4 @@
-// Error codes → words (DESIGN.md §10.6); unknown codes use error.generic.
+// Error codes → words; unknown codes use error.generic.
 
 import type { TFunction } from 'i18next'
 import { isApiError, isOffline } from './api'

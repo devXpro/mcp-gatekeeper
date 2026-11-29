@@ -3,7 +3,7 @@
 // transactions, the consent API the admin SPA calls, token, revoke, and core.TokenValidator for the MCP access check.
 //
 // One issuer at the application's root serves every resource, and a token is bound to one resource. The authorize
-// request names the resource with the RFC 8707 resource <public URL><Paths.Path(id)> (Family Hub, with
+// request names the resource with the RFC 8707 resource <public URL><Paths.Path(id)> (with
 // core.PerResource: <public URL>/mcp/<id>; with core.SingleResource: <public URL>/mcp), or, without one, with the
 // scope mcp:<id>; the consent makes a grant of (person, client, resource); the validator refuses the token for any
 // other resource.
@@ -18,10 +18,10 @@
 // disabled or past the end of their term (Person.AccessUntil), and an access token never outlives that end. The
 // grant itself stays, so a term the owner extends gives the person their connections back.
 //
-// The package came from Family Hub's internal/oauth. What it sends to the assistants and the SPA is byte-for-byte
-// what Family Hub sent, its wording included, except the one rename of the consent view (docs/security/G4.md,
+// The package was extracted from an existing hub. What it sends to the assistants and the SPA is byte-for-byte
+// what the original code sent, its wording included, except the one rename of the consent view (docs/security/G4.md,
 // "Compatibility"). The texts name a resource and the application by Brand.ResourceWord and Brand.AppWord, whose
-// defaults are Family Hub's "module" and "hub".
+// defaults are "module" and "hub".
 package oauth
 
 import (
@@ -47,15 +47,15 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/store"
 )
 
-// Lifetimes (docs/security/G4.md, with the decisions of Family Hub's security review T2.R).
+// Lifetimes (docs/security/G4.md, with the decisions of the original security review).
 const (
 	txnTTL         = 10 * time.Minute     // an authorize transaction waits this long for the consent
 	codeTTL        = 5 * time.Minute      // an authorization code
 	accessTTL      = time.Hour            // an access token
 	refreshTTL     = 30 * 24 * time.Hour  // a refresh token; each rotation issues a new one
 	refreshGrace   = time.Minute          // a refresh token replaced this recently is answered again, not reuse
-	grantTTL       = 180 * 24 * time.Hour // a grant, from its consent; refreshing never extends it (T2.R L7)
-	idleClientTTL  = time.Hour            // a DCR client without a grant is deleted after this (T2.R H2)
+	grantTTL       = 180 * 24 * time.Hour // a grant, from its consent; refreshing never extends it
+	idleClientTTL  = time.Hour            // a DCR client without a grant is deleted after this
 	cimdCacheTTL   = 24 * time.Hour       // a fetched client ID metadata document is reused this long
 	cimdFailureTTL = 5 * time.Minute      // a document that failed to fetch or was refused is not fetched again
 	cimdTimeout    = 5 * time.Second
@@ -73,7 +73,7 @@ const (
 	maxRegisterBody  = 64 << 10 // a DCR request
 	maxFormBody      = 16 << 10 // a token or revoke request
 	maxTxns          = 1000     // live authorize transactions
-	maxTxnsPerGroup  = 20       // live transactions of one client address group (T2.R M1)
+	maxTxnsPerGroup  = 20       // live transactions of one client address group
 	maxTxnsPerClient = 100      // live transactions of one DCR client; a CIMD client id is shared, so it has none
 	maxStateLen      = 1024     // the client's state, sent back to it
 	maxScopeLen      = 1024
@@ -86,7 +86,7 @@ const (
 
 // Rate limits in requests a minute per client address group: an IPv4 address or an IPv6 /64 (addressKey). Only
 // registration also has a bucket for every address together, which bounds how fast the client store grows. Token
-// and revoke have none (T2.R H2): three addresses could spend it and stop every family's refreshes, and codes and
+// and revoke have none: three addresses could spend it and stop every family's refreshes, and codes and
 // tokens are 256-bit, so there is no guessing to slow down. Authorize has the per-address limit only, and client
 // metadata fetches a smaller one of their own.
 const (
@@ -116,15 +116,15 @@ const (
 	// consentPath is the SPA's consent screen, where authorize sends the browser.
 	consentPath = "/consent"
 
-	// Where the browser came from to authorize, as the consent screen shows it (T2.R H1).
+	// Where the browser came from to authorize, as the consent screen shows it.
 	startedAssistant = "assistant"
 	startedElsewhere = "elsewhere"
 	startedUnknown   = "unknown"
 	startedApp       = "app" // a native app's request: the system browser it opens has no Referer to judge
 )
 
-// Audit actions and the detail key of a grant's resource. The key is Family Hub's "module": audit entries keep
-// their keys (docs/PLAN.md §4.2.6).
+// Audit actions and the detail key of a grant's resource. The key stays "module": audit entries keep
+// their keys.
 const (
 	actionClientRegister = "oauth.client.register"
 	actionGrantCreate    = "oauth.grant.create"
@@ -135,7 +135,7 @@ const (
 )
 
 var (
-	// resourceIDPattern is a resource id as a URL or a scope may name it (Family Hub's module ids; "home"). Anything
+	// resourceIDPattern is a resource id as a URL or a scope may name it (module ids; "home"). Anything
 	// else is refused before the catalog is asked.
 	resourceIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}$`)
 	clientIDPattern   = regexp.MustCompile(`^cli_[a-z2-7]{16}$`)        // core.NewID(core.PrefixClient)
@@ -163,31 +163,31 @@ type Options struct {
 	// Site.Validate, an empty or unknown ClientIP mode included.
 	Site core.Site
 	// Brand.TxnCookie names the cookie that binds a consent to the browser that started it; Brand.Product titles the
-	// error pages and gives the realm of a Basic challenge ("Family Hub": realm="family-hub"); Brand.ResourceWord and
+	// error pages and gives the realm of a Basic challenge ("Acme Hub": realm="acme-hub"); Brand.ResourceWord and
 	// Brand.AppWord are the words of the error texts ("module" and "hub" by default).
 	Brand core.Brand
 	Store store.Store
 	// Sessions resolves the signed-in person of the consent API (package auth).
 	Sessions core.Sessions
 	// Catalog says which resources can be connected and by which accounts. A resource id must match
-	// ^[a-z][a-z0-9-]{1,30}$ (Family Hub's module ids; Homie's "home").
+	// ^[a-z][a-z0-9-]{1,30}$ (a multi-module hub's module ids; a home hub's "home").
 	Catalog core.ResourceCatalog
-	// Paths maps resources to their MCP paths (Family Hub: core.PerResource{Prefix: "/mcp/"}); a resource's URL is
+	// Paths maps resources to their MCP paths (e.g. core.PerResource{Prefix: "/mcp/"}); a resource's URL is
 	// Site.PublicURL + Paths.Path(id).
 	Paths  core.ResourcePaths
 	Logger *slog.Logger // nil: discard
 	Clock  core.Clock   // nil: the system clock in UTC
 
-	// The switches of Family Hub's security review (T2.R). The zero value of each is Family Hub's default.
+	// The switches of the original security review. The zero value of each is the default.
 
 	// ConsentStepUpOff makes approving a new grant one click. By default it needs a fresh step-up (a sign-in counts
-	// for 5 minutes); reconnecting an existing grant is one click either way. Family Hub: FH_CONSENT_STEPUP=off.
+	// for 5 minutes); reconnecting an existing grant is one click either way.
 	ConsentStepUpOff bool
 	// TxnBindingOff stops binding an authorize transaction to the browser that started it. Only for an assistant
-	// window that loses the cookie. Family Hub: FH_OAUTH_TXN_BINDING=off.
+	// window that loses the cookie.
 	TxnBindingOff bool
 	// RefuseConnectorCallback refuses ChatGPT's per-connector callback /connector/oauth/<id>, which closes the
-	// mix-up of T2.R H1. Family Hub: FH_OAUTH_CONNECTOR_CALLBACK=refuse.
+	// mix-up between connectors.
 	RefuseConnectorCallback bool
 
 	// NativeApps are the application's own programs that may connect from the person's computer or phone with a
@@ -210,7 +210,7 @@ type settings struct {
 type Server struct {
 	issuer    string
 	ipMode    core.ClientIPMode
-	txnCookie string // the binding cookie (T2.R H1)
+	txnCookie string // the binding cookie
 	product   string // the title of the error pages
 	realm     string // the realm of a Basic challenge
 	noun, app string // Brand.ResourceWord and Brand.AppWord: what the texts call a resource and the application
@@ -230,8 +230,8 @@ type Server struct {
 	txns       *txnStore
 	spent      *spentCodes
 	touched    *throttle      // grants whose last use was written
-	registered *throttle      // address groups whose registration was audited (T2.R L8)
-	failures   *fetchFailures // client metadata documents that failed (T2.R M1)
+	registered *throttle      // address groups whose registration was audited
+	failures   *fetchFailures // client metadata documents that failed
 
 	registerLimit, tokenLimit, revokeLimit, authorizeLimit, fetchLimit *limiter
 }
@@ -338,7 +338,7 @@ func hostCookieName(name string) bool {
 }
 
 // basicRealm is the realm of a Basic challenge: the product's name as a token of lower-case letters, digits and
-// dashes ("Family Hub" is "family-hub", the realm Family Hub always sent).
+// dashes ("Acme Hub" is "acme-hub", the realm the original code always sent).
 func basicRealm(product string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(strings.TrimSpace(product)) {
@@ -386,7 +386,7 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /oauth/token", s.token)
 	mux.HandleFunc("POST /oauth/revoke", s.revoke)
 
-	// RequireViewer (package auth) also runs the CSRF checks of the two writes (docs/PLAN.md §4.4): 403 forbidden
+	// RequireViewer (package auth) also runs the CSRF checks of the two writes (docs/SECURITY.md): 403 forbidden
 	// before 401.
 	viewer := s.sessions.RequireViewer
 	mux.Handle("GET /api/oauth/txn/{txn}", viewer(http.HandlerFunc(s.txnInfo)))
@@ -394,14 +394,14 @@ func (s *Server) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /api/oauth/txn/{txn}/deny", viewer(http.HandlerFunc(s.deny)))
 }
 
-// ResourceURL is the RFC 8707 resource of id: its MCP URL, the public URL followed by paths.Path(id) (Family Hub:
-// <public URL>/mcp/<id>).
+// ResourceURL is the RFC 8707 resource of id: its MCP URL, the public URL followed by paths.Path(id) (with
+// core.PerResource: <public URL>/mcp/<id>).
 func ResourceURL(publicURL string, paths core.ResourcePaths, id core.ResourceID) string {
 	return publicURL + paths.Path(id)
 }
 
 // ResourceMetadataURL is where the protected-resource metadata of id is served: the well-known between the public URL
-// and the resource's MCP path (RFC 9728 §3.1; Family Hub: <public URL>/.well-known/oauth-protected-resource/mcp/<id>).
+// and the resource's MCP path (RFC 9728 §3.1; PerResource: <public URL>/.well-known/oauth-protected-resource/mcp/<id>).
 // The MCP access check names it in the WWW-Authenticate of a 401.
 func ResourceMetadataURL(publicURL string, paths core.ResourcePaths, id core.ResourceID) string {
 	return publicURL + wellKnownResource + paths.Path(id)
@@ -505,7 +505,7 @@ func apiError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, httpsec.ErrorBody{Error: code, Message: message})
 }
 
-// writeJSON answers with v the way Family Hub's Gin did, so the bytes stay the same: Content-Type
+// writeJSON answers with v the way the original code's Gin did, so the bytes stay the same: Content-Type
 // application/json; charset=utf-8 and json.Marshal's output (HTML characters escaped, no trailing newline).
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	b, err := json.Marshal(v)

@@ -37,7 +37,7 @@ const RESOURCE_SIZE = {
 
 /**
  * ResourceTile is a resource's icon: 30 px in rows, 44 px in lists, 64 px in headers. Without a glyph and a colour it
- * is a block on a colour picked from the id; an application passes its own look (Family Hub: ModuleTile by module id).
+ * is a block on a colour picked from the id; an application passes its own look (a multi-module hub: ModuleTile by module id).
  */
 export function ResourceTile({
   id,
@@ -60,7 +60,7 @@ export function ResourceTile({
   )
 }
 
-/** AppIcon is the application's icon: a blue-to-indigo squircle with the brand's white glyph (DESIGN.md §6). */
+/** AppIcon is the application's icon: a blue-to-indigo squircle with the brand's white glyph. */
 export function AppIcon({ size = 72, className }: { size?: number; className?: string }) {
   const Glyph = brand().icon
   return (
@@ -77,7 +77,7 @@ export function AppIcon({ size = 72, className }: { size?: number; className?: s
   )
 }
 
-/** Avatar is a person's initials on a tile colour picked from their id (DESIGN.md §6). */
+/** Avatar is a person's initials on a tile colour picked from their id. */
 export function Avatar({ id, name, size = 40, className }: { id: string; name: string; size?: number; className?: string }) {
   const letters = name
     .split(/\s+/)

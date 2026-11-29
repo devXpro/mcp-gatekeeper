@@ -1,7 +1,5 @@
-// Package store defines the gatekeeper's persistence. Adapters: package mongostore (MongoDB, Family Hub) and package
-// sqlitestore (SQLite, Homie); package storetest is the one conformance suite both must pass.
-//
-// It is frozen (docs/PLAN.md §4.1). Agents never edit it.
+// Package store defines the gatekeeper's persistence. Adapters: package mongostore (MongoDB, e.g. a multi-module hub)
+// and package sqlitestore (SQLite, e.g. a home hub); package storetest is the one conformance suite both must pass.
 //
 // An application picks the adapter at build time by importing it; the other driver never gets into its binary.
 //

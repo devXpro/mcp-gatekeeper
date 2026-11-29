@@ -11,7 +11,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// homePaths serve one resource, the home, at /mcp (as Homie will).
+// homePaths serve one resource, the home, at /mcp (as a home hub does).
 var homePaths = core.SingleResource{At: "/mcp", ID: "home"}
 
 // newHomeHarness is newHarness with homePaths and the resource home, on for the Millers.

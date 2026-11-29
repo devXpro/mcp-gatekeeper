@@ -24,7 +24,7 @@ describe('api', () => {
     expect(url).toBe('/api/account/invites')
     expect(init?.method).toBe('POST')
     expect((init?.headers as Record<string, string>)[TEST_BRAND.csrfHeader]).toBe('1')
-    expect((init?.headers as Record<string, string>)['X-Family-Hub']).toBeUndefined()
+    expect(Object.keys(init?.headers as Record<string, string>).filter((k) => k.startsWith('X-'))).toEqual([TEST_BRAND.csrfHeader])
     expect((init?.headers as Record<string, string>)['Content-Type']).toBe('application/json')
     expect(init?.body).toBe(JSON.stringify({ name: 'Бабушка' }))
     expect(init?.credentials).toBe('same-origin')

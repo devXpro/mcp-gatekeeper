@@ -1,6 +1,6 @@
 import { cn } from '../../lib/cn'
 
-/** Spinner is the iOS activity indicator: 8 spokes turning in steps (DESIGN.md §6). */
+/** Spinner is the iOS activity indicator: 8 spokes turning in steps. */
 export function Spinner({ size = 'md', className, label }: { size?: 'sm' | 'md' | 'lg'; className?: string; label?: string }) {
   const px = size === 'lg' ? 28 : size === 'md' ? 20 : 16
   return (

@@ -21,7 +21,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// Auth with an admin socket, as an application wires them (Family Hub's cmd/hub through its Fx adapter):
+// Auth with an admin socket, as an application wires them (e.g. through an Fx adapter):
 // core.Sessions, the routes on a mux, and the commands on a real socket next to the application's own.
 func TestWiring(t *testing.T) {
 	dir, err := os.MkdirTemp("/tmp", "gkauth-")
@@ -186,7 +186,7 @@ func TestNew(t *testing.T) {
 func TestProductName(t *testing.T) {
 	st := newFakeStore()
 	brand := testBrand
-	brand.Product = "Homie"
+	brand.Product = "HomeBox"
 	a, err := New(Options{Site: testSite, Brand: brand, Store: st})
 	require.NoError(t, err)
 	mux := http.NewServeMux()
@@ -196,8 +196,8 @@ func TestProductName(t *testing.T) {
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	assert.Equal(t, "Homie", user{id: "per_x", rp: "Homie"}.WebAuthnName(), "a person without a name yet")
-	assert.Equal(t, "Homie", a.wa.Config.RPDisplayName)
+	assert.Equal(t, "HomeBox", user{id: "per_x", rp: "HomeBox"}.WebAuthnName(), "a person without a name yet")
+	assert.Equal(t, "HomeBox", a.wa.Config.RPDisplayName)
 	assert.True(t, strings.Contains(rec.Body.String(), `"rpId":"hub.example.com"`), rec.Body.String())
 }
 

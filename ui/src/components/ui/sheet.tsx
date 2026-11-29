@@ -23,7 +23,7 @@ export function SheetFooter({ children }: { children: ReactNode }) {
   return el ? createPortal(children, el) : null
 }
 
-// Sheets and dialogs (DESIGN.md §4, §6) are built on the native <dialog> shown with showModal(): the browser puts it
+// Sheets and dialogs are built on the native <dialog> shown with showModal(): the browser puts it
 // in the top layer, makes the page behind it inert, traps focus and sends Escape as "cancel". Nothing injects a
 // <style> element, so the strict CSP holds (vaul and Radix Dialog would). Motion animates the panel and the scrim.
 

@@ -22,7 +22,7 @@ type inviteDoc struct {
 	ExpiresAt time.Time  `bson:"expires_at"`
 	UsedAt    *time.Time `bson:"used_at,omitempty"`
 	RevokedAt *time.Time `bson:"revoked_at,omitempty"`
-	// Absent on an invite that offers neither, like Family Hub's own documents.
+	// Absent on an invite that offers neither, like the original documents.
 	AccessUntil *time.Time `bson:"access_until,omitempty"`
 	Permissions []string   `bson:"permissions,omitempty"`
 }

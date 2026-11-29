@@ -23,7 +23,7 @@ func keys(d bson.D) []string {
 }
 
 // TestAccessFieldsAreOptional proves the access term and permissions are stored only when set: a person or an invite
-// without them is the document Family Hub's store writes, and a person that has them cleared goes back to it.
+// without them is the document the original store writes, and a person that has them cleared goes back to it.
 func TestAccessFieldsAreOptional(t *testing.T) {
 	ctx := t.Context()
 	s, dbName := newStoreDB(t)
@@ -50,7 +50,7 @@ func TestAccessFieldsAreOptional(t *testing.T) {
 	assert.Equal(t, bson.NewDateTimeFromTime(until), doc[len(doc)-2].Value)
 	assert.Equal(t, bson.A{"plugin:tv", "all"}, doc[len(doc)-1].Value)
 
-	// Clearing each removes the field, so the document is Family Hub's again.
+	// Clearing each removes the field, so the document is the original again.
 	require.NoError(t, s.People().SetAccess(ctx, "per_1", nil, []string{"plugin:tv"}))
 	assert.Equal(t, append(append([]string{}, plainKeys...), "permissions"), keys(raw("people", "per_1")))
 	require.NoError(t, s.People().SetAccess(ctx, "per_1", &until, nil))
@@ -84,9 +84,9 @@ func TestAccessFieldsAreOptional(t *testing.T) {
 	assert.Equal(t, []string{"plugin:tv"}, inv.Permissions)
 }
 
-// TestSetAccessOnAFamilyHubDocument sets a term on a person document as Family Hub wrote it (from the fixtures): only
-// the two fields appear, and everything else is byte for byte what it was.
-func TestSetAccessOnAFamilyHubDocument(t *testing.T) {
+// TestSetAccessOnALegacyDocument sets a term on a person document as the original store wrote it (from the
+// fixtures): only the two fields appear, and everything else is byte for byte what it was.
+func TestSetAccessOnALegacyDocument(t *testing.T) {
 	ctx := t.Context()
 	s, dbName := newStoreDB(t)
 	db := rawDB(t, dbName)
@@ -116,7 +116,7 @@ func TestSetAccessOnAFamilyHubDocument(t *testing.T) {
 	require.NoError(t, s.People().SetAccess(ctx, "per_member", nil, nil))
 	for _, d := range dumpDocs(t, db, "people") {
 		if d[0].Value == "per_member" {
-			assert.Equal(t, want, d, "cleared, the document is the one Family Hub wrote")
+			assert.Equal(t, want, d, "cleared, the document is the one the original store wrote")
 		}
 	}
 }

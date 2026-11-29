@@ -69,7 +69,7 @@ func (s *Server) serverMetadata(w http.ResponseWriter, _ *http.Request) {
 }
 
 // resourceMetadata serves the protected-resource metadata of a resource that can be connected now, at the well-known
-// followed by exactly the resource's MCP path (Family Hub: /.well-known/oauth-protected-resource/mcp/<id>; with
+// followed by exactly the resource's MCP path (core.PerResource: /.well-known/oauth-protected-resource/mcp/<id>; with
 // core.SingleResource at /mcp: /.well-known/oauth-protected-resource/mcp). Every other path under the well-known, the
 // root one included, is a 404.
 func (s *Server) resourceMetadata(w http.ResponseWriter, r *http.Request) {
@@ -98,7 +98,7 @@ func (s *Server) resourceMetadata(w http.ResponseWriter, r *http.Request) {
 }
 
 // liveResource returns resource id as the catalog describes it when it can be connected now; errNoResource
-// otherwise (Family Hub: a module that is not deployed or not running).
+// otherwise (a multi-module hub: a module that is not deployed or not running).
 func (s *Server) liveResource(ctx context.Context, id core.ResourceID) (core.ResourceInfo, error) {
 	info, err := s.catalog.Resource(ctx, id)
 	switch {

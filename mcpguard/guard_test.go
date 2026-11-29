@@ -150,10 +150,10 @@ func TestGuardRefusals(t *testing.T) {
 	}
 }
 
-// TestGuardAnswersAsFamilyHubDoes pins the exact answers assistants see today, with the default options: the header,
+// TestGuardAnswersWithDefaults pins the exact answers assistants see today, with the default options: the header,
 // the status and the JSON error form, byte for byte (httpsec.WriteError writes json.Marshal's bytes, as Gin did). A
 // person past their term gets the bytes of a disabled one.
-func TestGuardAnswersAsFamilyHubDoes(t *testing.T) {
+func TestGuardAnswersWithDefaults(t *testing.T) {
 	const invalid = `{"error":"invalid_token","message":"the access token is invalid, expired or for another module"}`
 	tests := []struct {
 		name, path, auth string
@@ -187,7 +187,7 @@ func TestGuardAnswersAsFamilyHubDoes(t *testing.T) {
 // TestGuardSpeaksTheApplicationsWords: the brand's noun replaces "module" in the answers people and assistants read
 // (review GK-18); the codes and the header stay.
 func TestGuardSpeaksTheApplicationsWords(t *testing.T) {
-	h := newHarness(t, harnessOptions{brand: core.Brand{ResourceNoun: "home", AppNoun: "Homie"}, inFlight: 1})
+	h := newHarness(t, harnessOptions{brand: core.Brand{ResourceNoun: "home", AppNoun: "HomeBox"}, inFlight: 1})
 	a := h.do(t, h.request(t, http.MethodPost, "/mcp/hello", "Bearer tok-nope", nil))
 	require.Equal(t, http.StatusUnauthorized, a.status)
 	assert.Equal(t, `Bearer error="invalid_token", `+helloPRM, a.header.Get("WWW-Authenticate"))
@@ -207,7 +207,7 @@ func TestGuardSpeaksTheApplicationsWords(t *testing.T) {
 }
 
 // TestGuardEndsAGuestsAccessAtTheirTerm: a guest's token works until the end of their term, and from that instant
-// gets the 401 of a disabled person (review GK-13, plan §4.4).
+// gets the 401 of a disabled person (review GK-13).
 func TestGuardEndsAGuestsAccessAtTheirTerm(t *testing.T) {
 	h := newHarness(t, harnessOptions{})
 	a := h.do(t, h.request(t, http.MethodPost, "/mcp/hello", "Bearer tok-carol", strings.NewReader(`{}`)))
@@ -280,7 +280,7 @@ func TestGuardFailuresOfTheApplicationsServices(t *testing.T) {
 	}
 }
 
-// TestGuardOnASingleResource is Homie's shape: one resource at one path.
+// TestGuardOnASingleResource is a home hub's shape: one resource at one path.
 func TestGuardOnASingleResource(t *testing.T) {
 	h := newHarness(t, harnessOptions{paths: core.SingleResource{At: "/mcp", ID: "home"}})
 	for _, path := range []string{"/mcp", "/mcp/", "/mcp/messages"} {
@@ -400,7 +400,7 @@ func TestMiddlewareForKeepsATokenToItsResource(t *testing.T) {
 	})
 }
 
-// TestMiddlewareForOnASingleResource is Homie's mount: exactly /mcp, MiddlewareFor("home").
+// TestMiddlewareForOnASingleResource is a home hub's mount: exactly /mcp, MiddlewareFor("home").
 func TestMiddlewareForOnASingleResource(t *testing.T) {
 	h := newHarness(t, harnessOptions{paths: core.SingleResource{At: "/mcp", ID: "home"}})
 	var who []core.Person

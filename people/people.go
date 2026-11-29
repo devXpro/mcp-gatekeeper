@@ -9,7 +9,7 @@
 // The application plugs in through small interfaces (see Options): the Inviter (package auth), the GrantRevoker
 // (package oauth), and the optional AccountFields, SummaryFields, Eraser and ConnectionSource of its own.
 //
-// Three options serve an application that gives people limited access (Homie): Permissions offers access terms and
+// Three options serve an application that gives people limited access (a home hub): Permissions offers access terms and
 // the application's permissions on invites and members, CoOwners lets the superadmin invite more owners into their
 // own account, and SingleAccount turns account creation and deletion off. Without them every answer is as before.
 package people
@@ -482,7 +482,7 @@ func (s *Service) DeleteAccount(ctx context.Context, a core.AccountID, actor cor
 	detail["by"] = by
 	entry := core.AuditEntry{At: s.now(), Actor: actor, Action: ActionDelete, Target: string(a), Detail: detail}
 	if by == "superadmin" {
-		// The superadmin's own name and address. An owner's stay out of this system entry (T2.R L9): the superadmin
+		// The superadmin's own name and address. An owner's stay out of this system entry: the superadmin
 		// reads it, and it must not name a person of another account.
 		entry.IP = ip
 		entry = actorname.Stamp(ctx, s.st.People(), entry)

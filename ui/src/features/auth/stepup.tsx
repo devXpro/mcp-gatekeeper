@@ -10,7 +10,7 @@ import { ceremonyError, getAssertion } from '../../lib/passkeys'
 import { qk } from '../../lib/queries'
 import type { Begin, Me } from '../../lib/types'
 
-// Step-up (docs/PLAN.md §5.9, DESIGN.md §8.10.3): a dangerous action answers 403 step_up_required; the sheet asks for
+// Step-up: a dangerous action answers 403 step_up_required; the sheet asks for
 // Face ID / Touch ID once, then the action is retried once. Cancel drops the action without an error.
 
 interface StepUpApi {

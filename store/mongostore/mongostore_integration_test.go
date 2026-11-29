@@ -130,10 +130,10 @@ func TestAuditIDsAreObjectIDs(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, list, 1)
 	_, err = bson.ObjectIDFromHex(list[0].ID)
-	assert.NoError(t, err, "an ObjectID in hex, as Family Hub's audit cursors")
+	assert.NoError(t, err, "an ObjectID in hex, as the original audit cursors")
 }
 
-// TestSharedDatabase opens the store on an application's own client (Family Hub's way): Close leaves the client
+// TestSharedDatabase opens the store on an application's own client: Close leaves the client
 // alone, and the application's own collection joins the store's transactions through the context.
 func TestSharedDatabase(t *testing.T) {
 	ctx := t.Context()
@@ -147,7 +147,7 @@ func TestSharedDatabase(t *testing.T) {
 	require.NoError(t, err)
 	assert.Same(t, db, s.Database())
 
-	// The application's collection, made the way Family Hub makes its own; a second call is a no-op.
+	// The application's collection, made the way an application makes its own; a second call is a no-op.
 	modules := mongo.IndexModel{Keys: bson.D{{Key: "module_id", Value: 1}}}
 	require.NoError(t, mongostore.EnsureCollection(ctx, db, "account_modules", modules,
 		mongo.IndexModel{Keys: bson.D{{Key: "account_id", Value: 1}}}))

@@ -6,7 +6,7 @@ import { setLanguage, useLang } from '../../i18n'
 import { setThemePref, useThemePref, type ThemePref } from '../../lib/theme'
 import type { Lang } from '../../lib/types'
 
-// Язык and Оформление (DESIGN.md §8.5.3): checkmarked lists that apply at once and stay in this browser.
+// Язык and Оформление: checkmarked lists that apply at once and stay in this browser.
 
 export function LanguagePage() {
   const { t } = useTranslation()

@@ -11,7 +11,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// Failed sign-ins are system audit entries that anybody on the internet can cause, so they are coalesced (T2.R L8):
+// Failed sign-ins are system audit entries that anybody on the internet can cause, so they are coalesced:
 // at most one auth.login.fail entry per address group (an IPv4 address or an IPv6 /64) a minute, whose detail
 // "count" is the number of failures since the group's previous entry. The first failure of a quiet group is written
 // at once; the ones after it in the same minute are counted and written with the group's next failure after the

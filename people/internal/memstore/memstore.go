@@ -1,4 +1,4 @@
-// Package memstore is an in-memory store.Store for the tests of package people (Family Hub's admintest store, on
+// Package memstore is an in-memory store.Store for the tests of package people (the original admin test store, on
 // the gatekeeper's interfaces). Only tests import it.
 package memstore
 

@@ -1,4 +1,4 @@
-// Motion tokens (DESIGN.md §4). The app is wrapped in <MotionConfig reducedMotion="user">.
+// Motion tokens. The app is wrapped in <MotionConfig reducedMotion="user">.
 
 import type { Transition } from 'motion/react'
 
@@ -13,7 +13,7 @@ export const fade = {
   fast: { duration: 0.15, ease: 'easeOut' },
 } satisfies Record<string, Transition>
 
-/** How the page changed: deeper in a tab, back up, or another tab (DESIGN.md §4 Push / Tabs). */
+/** How the page changed: deeper in a tab, back up, or another tab. */
 export type Direction = 'push' | 'pop' | 'tab'
 
 /** pageVariants slide a page's content 24 px on push and pop; the shell's wrapper does the fade. */

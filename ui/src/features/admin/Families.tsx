@@ -23,9 +23,9 @@ import { tileColor } from '../../lib/tiles'
 import { toast } from '../../lib/toast'
 import type { AdminAccount, AdminAccountCreated } from '../../lib/types'
 
-// The superadmin's families (Family Hub /admin, DESIGN.md §8.7): only names and counts, never their data; create one
+// The superadmin's families: only names and counts, never their data; create one
 // with its owner's invite link, or delete one by typing its name. The application puts this section on its own admin
-// page (Family Hub: above the modules) and keeps that page behind AdminOnly. A single-account application
+// page (a multi-module hub: above the modules) and keeps that page behind AdminOnly. A single-account application
 // (configure({ singleAccount: true })) has no families to show: the section renders nothing and asks for nothing.
 
 export function FamiliesSection() {

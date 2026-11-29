@@ -1,6 +1,6 @@
 import { brand } from '../config'
 
-// The gatekeeper's JSON API client (Family Hub docs/PLAN.md §5.2): JSON both ways, the brand's CSRF header on every
+// The gatekeeper's JSON API client: JSON both ways, the brand's CSRF header on every
 // write, errors `{"error":"<code>","message":"…"}` as ApiError, and "the hub is unreachable" (a network error, or a
 // proxy's non-JSON 5xx page) as OfflineError.
 
@@ -49,7 +49,7 @@ export function isOffline(err: unknown): err is OfflineError {
 
 type Listener = () => void
 
-/** Connectivity tracks whether the hub answers, and retries with backoff while it does not (DESIGN.md §8.10). */
+/** Connectivity tracks whether the hub answers, and retries with backoff while it does not. */
 class Connectivity {
   private offline = false
   private attempt = 0

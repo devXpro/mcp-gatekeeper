@@ -1,5 +1,5 @@
-// Appearance (DESIGN.md §8.6): dark by default, light, or the system's. The application's pre-paint script (Family
-// Hub: public/theme.js) applies the same rule before the first paint; this module keeps it applied while the app runs.
+// Appearance: dark by default, light, or the system's. The application's pre-paint script (e.g.
+// public/theme.js) applies the same rule before the first paint; this module keeps it applied while the app runs.
 
 import { useSyncExternalStore } from 'react'
 import { storageKey } from '../config'

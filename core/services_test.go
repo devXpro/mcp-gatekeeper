@@ -110,10 +110,10 @@ func TestSiteValidate(t *testing.T) {
 func TestBrandWords(t *testing.T) {
 	var fh Brand
 	if fh.ResourceWord() != "module" || fh.AppWord() != "hub" {
-		t.Errorf("defaults = %q, %q; want Family Hub's words", fh.ResourceWord(), fh.AppWord())
+		t.Errorf("defaults = %q, %q; want the default words", fh.ResourceWord(), fh.AppWord())
 	}
-	home := Brand{ResourceNoun: "home", AppNoun: "Homie"}
-	if home.ResourceWord() != "home" || home.AppWord() != "Homie" {
+	home := Brand{ResourceNoun: "home", AppNoun: "HomeBox"}
+	if home.ResourceWord() != "home" || home.AppWord() != "HomeBox" {
 		t.Errorf("custom = %q, %q", home.ResourceWord(), home.AppWord())
 	}
 }

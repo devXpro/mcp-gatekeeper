@@ -30,11 +30,11 @@ describe('configure', () => {
   it("lets an application add strings and override the package's", () => {
     configure({
       brand: { ...TEST_BRAND, storagePrefix: 'other' },
-      strings: { ru: { 'app.name': 'Хоми', 'tab.plugins': 'Плагины' }, en: { 'app.name': 'Homie' } },
+      strings: { ru: { 'app.name': 'ХомБокс', 'tab.plugins': 'Плагины' }, en: { 'app.name': 'HomeBox' } },
     })
     expect(storageKey('lang')).toBe('other.lang')
-    expect(i18n.t('app.name', { lng: 'ru' })).toBe('Хоми')
-    expect(i18n.t('app.name', { lng: 'en' })).toBe('Homie')
+    expect(i18n.t('app.name', { lng: 'ru' })).toBe('ХомБокс')
+    expect(i18n.t('app.name', { lng: 'en' })).toBe('HomeBox')
     expect(i18n.t('tab.plugins', { lng: 'ru' })).toBe('Плагины')
     // The package's own strings stay.
     expect(i18n.t('login.button', { lng: 'ru' })).toBe('Войти')

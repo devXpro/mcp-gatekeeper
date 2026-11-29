@@ -14,9 +14,9 @@ import { useDelayed, useSticky } from '../../lib/hooks'
 import { useAccount, useAudit, useMe } from '../../lib/queries'
 import type { AuditEntry, Lang } from '../../lib/types'
 
-// The audit log (docs/PLAN.md §5.9): the family's own (/account/audit) and, for the superadmin, the system's
+// The audit log: the family's own (/account/audit) and, for the superadmin, the system's
 // (/admin/audit). Entries are grouped by local day; a tap shows the whole entry. Details never hold secrets. A member
-// gets only their own entries, without other people's addresses (docs/reviews/T2.R.md L4, filtered by the hub): the
+// gets only their own entries, without other people's addresses (filtered by the server): the
 // page says so and is titled «Мой журнал».
 
 const LOOK: [string, LucideIcon, TileColor][] = [

@@ -34,7 +34,7 @@ func TestRateLimitTokens(t *testing.T) {
 	e.clock.Add(3*time.Second + time.Millisecond)
 	wantError(t, b.do(http.MethodPost, "/api/auth/token", token), http.StatusNotFound, "not_found")
 
-	// No shared bucket (T2.R H2): a hundred addresses spending their own buckets leave every other address alone.
+	// No shared bucket: a hundred addresses spending their own buckets leave every other address alone.
 	for i := range 100 {
 		c := e.browser()
 		c.ip = "198.51.100." + strconv.Itoa(i)

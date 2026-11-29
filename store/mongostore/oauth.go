@@ -57,7 +57,7 @@ type grantDoc struct {
 	PersonID   string     `bson:"person_id"`
 	AccountID  string     `bson:"account_id"`
 	ClientID   string     `bson:"client_id"`
-	ResourceID string     `bson:"module_id"` // Family Hub's name for the resource; the live database keeps it
+	ResourceID string     `bson:"module_id"` // the original name for the resource; live databases keep it
 	Scope      string     `bson:"scope"`
 	CreatedAt  time.Time  `bson:"created_at"`
 	LastUsedAt *time.Time `bson:"last_used_at,omitempty"`

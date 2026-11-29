@@ -157,7 +157,7 @@ func TestApprove(t *testing.T) {
 		ID: last.ID, At: h.clock.now(), AccountID: millers.ID, Actor: alice.Person.ID, Action: "oauth.grant.create",
 		Target: string(g.ID), IP: "192.0.2.1",
 		Detail: map[string]string{"module": "notes", "assistant": "chatgpt", "client": tc.id},
-	}, last, "the audit keeps Family Hub's detail keys")
+	}, last, "the audit keeps the original detail keys")
 
 	assert.Equal(t, http.StatusNotFound, h.consentPost("/api/oauth/txn/"+txnID+"/approve", "alice").Code, "used once")
 	assert.Equal(t, http.StatusNotFound, h.consentPost("/api/oauth/txn/"+txnID+"/deny", "alice").Code)
@@ -197,7 +197,7 @@ func TestApproveRefusals(t *testing.T) {
 	}{
 		{"a cross-site write", map[string]string{"Origin": "https://evil.example"}, "alice",
 			http.StatusForbidden, "forbidden"},
-		{"no session", map[string]string{"X-Family-Hub": "1"}, "", http.StatusUnauthorized, "no_session"},
+		{"no session", map[string]string{"X-Acme-Hub": "1"}, "", http.StatusUnauthorized, "no_session"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -207,7 +207,7 @@ func TestApproveRefusals(t *testing.T) {
 		})
 	}
 	assert.Zero(t, h.store.codeCount())
-	assert.Equal(t, http.StatusOK, post(map[string]string{"X-Family-Hub": "1"}, "alice").Code,
+	assert.Equal(t, http.StatusOK, post(map[string]string{"X-Acme-Hub": "1"}, "alice").Code,
 		"the refusals left the transaction, and headers the browser does not send are not needed")
 }
 

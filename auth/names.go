@@ -45,7 +45,7 @@ var ErrInvalidName = errors.New("invalid name")
 // NormalizeName trims a display name (a person, an account, a passkey) and checks it: 1 to 40 characters, no control
 // characters, no line or paragraph separators, no bidirectional controls, and no double quotes, backslashes or
 // backticks. Names reach the identity claims modules get and the assistants' answers, where a line break or a quote
-// could pass for an instruction of its own. T1.4 uses the same rule for its names.
+// could pass for an instruction of its own. Package people takes the same rule (people.Options.NormalizeName).
 func NormalizeName(v string) (string, error) {
 	n, problem := checkName(v)
 	if problem != "" {

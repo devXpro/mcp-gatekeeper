@@ -12,8 +12,8 @@ import (
 )
 
 // Every class of endpoint has buckets of its own, so spending one never locks another: an anonymous flood of sign-in
-// attempts cannot stop a signed-in person's step-up, and junk on auth/token cannot stop a sign-in (the GPT-Home
-// rules). No bucket is shared by every client: a few addresses could spend it and lock everybody out (T2.R H2), and
+// attempts cannot stop a signed-in person's step-up, and junk on auth/token cannot stop a sign-in. No bucket
+// is shared by every client: a few addresses could spend it and lock everybody out, and
 // invite tokens are 256-bit, so there is no guessing a shared bucket would slow down.
 const (
 	tokenPerAddress = 20 // auth/token and register begin and finish: requests per minute per client address
@@ -237,7 +237,7 @@ func (a *Auth) rateKey(r *http.Request, rc rateClass) string {
 	return "a:" + addressKey(a.clientIP(r))
 }
 
-// clientIP is the address of the client behind the proxy (core.Site.ClientIP; Family Hub's FH_CLIENT_IP).
+// clientIP is the address of the client behind the proxy (core.Site.ClientIP).
 func (a *Auth) clientIP(r *http.Request) string { return clip(core.ClientIP(r, a.site.ClientIP), 64) }
 
 // addressKey groups IPv6 clients by /64, since one host can use a whole /64.

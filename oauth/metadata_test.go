@@ -18,7 +18,7 @@ import (
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")
 
-// golden compares a JSON document with testdata/<name>, indented; -update rewrites the file. The files of Family Hub
+// golden compares a JSON document with testdata/<name>, indented; -update rewrites the file. The original files
 // came over unchanged: they prove the documents did not change.
 func golden(t *testing.T, name string, got []byte) {
 	t.Helper()
@@ -54,7 +54,7 @@ func TestServerMetadata(t *testing.T) {
 				`"token_endpoint_auth_methods_supported":["none","client_secret_post","client_secret_basic"],`+
 				`"revocation_endpoint_auth_methods_supported":["none","client_secret_post","client_secret_basic"],`+
 				`"scopes_supported":["mcp","offline_access"],"client_id_metadata_document_supported":true,`+
-				`"authorization_response_iss_parameter_supported":true}`, w.Body.String(), "the bytes Family Hub sent")
+				`"authorization_response_iss_parameter_supported":true}`, w.Body.String(), "the original bytes")
 		})
 	}
 }
@@ -67,7 +67,7 @@ func TestResourceMetadata(t *testing.T) {
 	golden(t, "protected-resource-notes.json", w.Body.Bytes())
 	assert.Equal(t, `{"resource":"https://hub.example.com/mcp/notes","authorization_servers":["https://hub.example.com"],`+
 		`"scopes_supported":["mcp","offline_access"],"bearer_methods_supported":["header"]}`, w.Body.String(),
-		"the bytes Family Hub sent")
+		"the original bytes")
 	assert.Equal(t, hubURL+"/.well-known/oauth-protected-resource/mcp/notes",
 		ResourceMetadataURL(hubURL, core.PerResource{Prefix: "/mcp/"}, "notes"),
 		"the URL a 401 names is the one served")
@@ -92,7 +92,7 @@ func TestResourceMetadataNotFound(t *testing.T) {
 			w := h.get(path, "")
 			assert.Equal(t, http.StatusNotFound, w.Code)
 			assert.Equal(t, `{"error":"not_found","message":"no such module"}`, w.Body.String(),
-				"the bytes Family Hub sent")
+				"the original bytes")
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			assert.Equal(t, "no-cache", w.Header().Get("Pragma"))
 		})

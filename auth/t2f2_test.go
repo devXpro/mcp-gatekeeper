@@ -1,6 +1,6 @@
 package auth
 
-// T2.F2 (docs/reviews/T2.R.md): sessions end with a deleted passkey and on "sign out on other devices", reset-access
+// Fixes of the original security review: sessions end with a deleted passkey and on "sign out on other devices", reset-access
 // ends everything the superadmin's identity left behind, no shared bucket on invites, failed sign-ins coalesced.
 
 import (

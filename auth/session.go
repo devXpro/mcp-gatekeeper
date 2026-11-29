@@ -172,7 +172,7 @@ func (a *Auth) setSessionCookieFor(w http.ResponseWriter, token string, maxAge t
 }
 
 // ClearSessionCookie tells the browser to drop the session cookie, with the attributes it was set with. Logout sends
-// it; so does an application that ended the session another way (Family Hub: deleting the whole account).
+// it; so does an application that ended the session another way (e.g. deleting the whole account).
 func (a *Auth) ClearSessionCookie(w http.ResponseWriter) {
 	http.SetCookie(w, &http.Cookie{
 		Name: a.brand.SessionCookie, Value: "", Path: "/", MaxAge: -1, Secure: true, HttpOnly: true,
@@ -202,7 +202,7 @@ func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (stri
 	return token, s, nil
 }
 
-// revokeSessions is "sign out on other devices" (T2.R M3): every session of the person ends, and this browser gets
+// revokeSessions is "sign out on other devices": every session of the person ends, and this browser gets
 // a new one with the same sign-in time, absolute end and step-up. 204 with the new cookie.
 func (a *Auth) revokeSessions(w http.ResponseWriter, r *http.Request) {
 	if err := decode(w, r, &struct{}{}); err != nil {
@@ -230,7 +230,7 @@ func (a *Auth) revokeSessions(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// The person and account objects of Family Hub's §5.9.
+// The person and account objects of the auth API.
 type personJSON struct {
 	ID         core.PersonID `json:"id"`
 	Name       string        `json:"name"`

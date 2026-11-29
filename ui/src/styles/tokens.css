@@ -1,5 +1,5 @@
-/* Design tokens (DESIGN.md §3). Defined once here, exposed to Tailwind through @theme inline in index.css.
-   Theme switching sets data-theme="dark|light" on <html> (the application's pre-paint script, Family Hub's
+/* Design tokens. Defined once here, exposed to Tailwind through @theme inline in index.css.
+   Theme switching sets data-theme="dark|light" on <html> (the application's pre-paint script, e.g.
    public/theme.js, then ui/src/lib/theme.ts). Dark is the default and is designed first. */
 
 :root,
@@ -26,7 +26,7 @@
   --material: rgba(22, 22, 24, 0.72);
   --scrim: rgba(0, 0, 0, 0.48);
   --segment-thumb: #636366;
-  /* Contrast fixes on top of DESIGN.md §3.1 (measured, WCAG AA 4.5:1): #0A84FF text is 3.8:1 and #FF453A 4.1:1
+  /* Contrast fixes on top of the base palette (measured, WCAG AA 4.5:1): #0A84FF text is 3.8:1 and #FF453A 4.1:1
      on --surface-2, so text uses iOS's high-contrast variants; shapes keep --accent and --danger. */
   --accent-text: #409cff;
   --accent-tinted: #64b0ff;
@@ -67,7 +67,7 @@
   --material: rgba(249, 249, 249, 0.8);
   --scrim: rgba(0, 0, 0, 0.24);
   --segment-thumb: #ffffff;
-  /* Tinted labels on the grouped background and red on --fill need a step darker than DESIGN.md §3.1 for 4.5:1;
+  /* Tinted labels on the grouped background and red on --fill need a step darker than the base palette for 4.5:1;
      the unselected tab label too (#8E8E93 is 3.1:1 on the bar). */
   --accent-text: #0066cc;
   --accent-tinted: #005bb5;

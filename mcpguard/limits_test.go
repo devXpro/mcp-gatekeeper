@@ -121,7 +121,7 @@ func TestFailureLimitPerAddress(t *testing.T) {
 		req.Header.Set("CF-Connecting-IP", addr)
 		return h.do(t, req)
 	}
-	// otherDoor is a door of the application that takes another credential (Family Hub: the legacy REST door) and
+	// otherDoor is a door of the application that takes another credential (a multi-module hub: the legacy REST door) and
 	// refuses it through the same limit.
 	otherDoor := func(addr string) *httptest.ResponseRecorder {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/legacy/hello/x", nil)
@@ -217,8 +217,8 @@ func TestAddressKey(t *testing.T) {
 	}
 }
 
-// TestAdmitAccessPerAccountAndPerPerson: by default (Family Hub) the people of an account share its 16 places; with
-// PerPerson and 8 (Homie) each person has their own 8.
+// TestAdmitAccessPerAccountAndPerPerson: by default the people of an account share its 16 places; with
+// PerPerson and 8 (a home hub) each person has their own 8.
 func TestAdmitAccessPerAccountAndPerPerson(t *testing.T) {
 	info := func(p core.PersonID, a core.AccountID) core.AccessInfo {
 		return core.AccessInfo{PersonID: p, AccountID: a, ResourceID: "hello"}

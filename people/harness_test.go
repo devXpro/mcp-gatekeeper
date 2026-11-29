@@ -34,11 +34,11 @@ import (
 const (
 	publicURL  = "https://hub.test"
 	cookieName = "__Host-fh_session"
-	csrfHeader = "X-Family-Hub"
+	csrfHeader = "X-Acme-Hub"
 	inviteTTL  = 24 * time.Hour
 )
 
-var brand = core.Brand{Product: "Family Hub", SessionCookie: cookieName, TxnCookie: "__Host-fh_txn",
+var brand = core.Brand{Product: "Acme Hub", SessionCookie: cookieName, TxnCookie: "__Host-fh_txn",
 	CSRFHeader: csrfHeader}
 
 func coreSite() core.Site {
@@ -189,10 +189,10 @@ func (f fakeInviter) issue(ctx context.Context, st store.Store, kind core.Invite
 	return people.IssuedInvite{ID: inv.ID, URL: publicURL + "/join#t=" + token, ExpiresAt: inv.ExpiresAt}, nil
 }
 
-// plainInviter is an Inviter that is not an AccessInviter (Family Hub's).
+// plainInviter is an Inviter that is not an AccessInviter (a multi-module hub's).
 type plainInviter struct{ people.Inviter }
 
-// --- the permission catalog of an application that offers terms and permissions (Homie: plugins) ---
+// --- the permission catalog of an application that offers terms and permissions (a home hub: plugins) ---
 
 type fakeCatalog struct {
 	mu   sync.Mutex
@@ -251,7 +251,7 @@ func (f *fakeRevoker) Calls() []core.GrantID {
 	return slices.Clone(f.calls)
 }
 
-// --- the application: its fields, its eraser and its own connections (what Family Hub plugs in) ---
+// --- the application: its fields, its eraser and its own connections (what a multi-module hub plugs in) ---
 
 // erasure is one EraseAccount call.
 type erasure struct {
@@ -325,7 +325,7 @@ func (a *fakeApp) EraseAccount(ctx context.Context, acc core.AccountID, actor co
 	return map[string]string{"modules": strings.Join(ids, ",")}, nil
 }
 
-// moduleFailure is the error Family Hub's eraser answers when module m did not erase the account.
+// moduleFailure is the error a multi-module hub's eraser answers when module m did not erase the account.
 func moduleFailure(m string) error {
 	return &people.EraseError{Detail: map[string]string{"module": m}, Err: &people.APIError{
 		Status: http.StatusBadGateway, Code: httpsec.CodeUpstream,

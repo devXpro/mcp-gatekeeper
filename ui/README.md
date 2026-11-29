@@ -12,7 +12,7 @@ with its own Vite.
 ```jsonc
 // package.json of the application
 "dependencies": {
-  "@devxpro/mcp-gatekeeper-ui": "github:devXpro/mcp-gatekeeper#v0.1.0", // a tag or a commit
+  "@devxpro/mcp-gatekeeper-ui": "github:devXpro/mcp-gatekeeper#v0.4.0", // a tag or a commit
   // the peers, at these versions or newer within the major:
   "@simplewebauthn/browser": "14.0.0",
   "@tanstack/react-query": "5.107.1",
@@ -38,7 +38,7 @@ one TanStack Query client. npm installs only `ui/src` (no tests, no Go code).
 
 The sources import each other with relative paths, so the application's own `@/` alias is untouched. The
 application's `tsconfig` type-checks them like its own code and needs `"jsx": "react-jsx"`, `"moduleResolution":
-"bundler"`, `"resolveJsonModule": true` and `"types": ["vite/client"]` (Family Hub's `tsconfig.app.json` has all of
+"bundler"`, `"resolveJsonModule": true` and `"types": ["vite/client"]` (a default Vite React `tsconfig.app.json` has all of
 them). Vite needs nothing special: `@vitejs/plugin-react` and `@tailwindcss/vite` as usual.
 
 ## 3. Tailwind
@@ -73,7 +73,7 @@ import ru from './i18n/ru.json'
 
 configure({
   // core.Brand.CSRFHeader of the Go side; the localStorage prefix ("fh.theme", "fh.lang"); the app icon's glyph
-  brand: { csrfHeader: 'X-Family-Hub', storagePrefix: 'fh', icon: HouseHeart },
+  brand: { csrfHeader: 'X-Acme-Hub', storagePrefix: 'acme', icon: HouseHeart },
   // the application's strings: new keys and overrides of the package's (app.name, onboarding copy, …)
   strings: { ru, en },
 })
@@ -101,7 +101,7 @@ Hub's behaviour; the first two mirror `people.Options` of the Go side:
 | `coOwners: true` | `people.Options.CoOwners`: the superadmin's invite sheet offers a role, «Участник» or «Совладелец»; a co-owner's invite (`role: "owner"`) has no access pickers. | `false` |
 | `accountDelete: false` | Hides the owner's «Удалить всё»: its section on `/account` goes, and `/account/delete` is the not-found page. | `true` |
 
-A pre-paint script of the application (Family Hub: `public/theme.js`) should apply the same theme and language rule
+A pre-paint script of the application (e.g. `public/theme.js`) should apply the same theme and language rule
 before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang`.
 
 ### `GatekeeperApp` props
@@ -118,7 +118,7 @@ before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang`.
 | `connect` | Slots of each connect card, see below. | none |
 | `setupDoneTo` | Where the first-run setup link lands. | `/connect` |
 | `usePermissions` | The application's permission catalog (`people.Options.Permissions`), see below. | none: no access pickers |
-| `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (Homie: invites are off in quick mode). | invites on |
+| `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
 
@@ -167,7 +167,7 @@ With the prop set:
   - «Продлить» opens the editor with «Неделя» picked.
   - With `coOwners`, another owner is changed or removed only by the superadmin.
 
-Without the prop (Family Hub), none of this appears and every screen sends what it did before.
+Without the prop, none of this appears and every screen sends what it did before.
 
 The wording is generic. An application names its own things by overriding the `access.*` keys, e.g.
 `"access.what": "Устройства"`, `"access.all": "Все устройства"`. `PermissionPicker` and `TermPicker` are exported

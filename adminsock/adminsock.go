@@ -1,4 +1,4 @@
-// Package adminsock is an application's admin socket: its operator commands (Family Hub's `hub admin …`) run inside
+// Package adminsock is an application's admin socket: its operator commands (e.g. `hub admin …`) run inside
 // the application process and are reached over a unix socket. Packages and the application add commands to one
 // Registry; a Server serves them while the application runs, and CLI is the client side for the application's
 // command line.
@@ -6,7 +6,7 @@
 // # The registry
 //
 // A Registry holds the commands by name. Any package adds its own with Registry.Add — package auth adds setup-link
-// and reset-access when auth.Options.Admin is set, and an application adds its own (Family Hub: status, legacy keys,
+// and reset-access when auth.Options.Admin is set, and an application adds its own (a multi-module hub: status, legacy keys,
 // cloudflare connect, …):
 //
 //	reg := adminsock.NewRegistry()
@@ -43,7 +43,7 @@
 //	                     {"done":true} or {"error":"<code>","message":"…"} frame;
 //	                     400 or 404 {"error":"<code>","message":"…"} when it cannot start
 //
-// Output streams while the command runs, so a command can print a URL and wait for the operator (Family Hub's
+// Output streams while the command runs, so a command can print a URL and wait for the operator (e.g.
 // `cloudflare connect`). It goes to the operator's terminal only: the server never logs a command's arguments,
 // standard input or output, only its name, its result code and how long it took.
 package adminsock

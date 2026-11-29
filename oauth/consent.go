@@ -15,8 +15,8 @@ import (
 )
 
 // txnView is the answer of GET /api/oauth/txn/{txn}. started_from and client_kind are for the consent screen's
-// warnings (T2.R H1): a request opened from elsewhere than the assistant is suspicious, and the name of a DCR client
-// is whatever it registered with. Family Hub called the resource "module"; the rest is as it was.
+// warnings: a request opened from elsewhere than the assistant is suspicious, and the name of a DCR client
+// is whatever it registered with. The original code called the resource "module"; the rest is as it was.
 type txnView struct {
 	Assistant      core.Assistant  `json:"assistant"`
 	ClientName     string          `json:"client_name"`
@@ -112,7 +112,7 @@ func (s *Server) txnInfo(w http.ResponseWriter, r *http.Request) {
 // grant of (person, client, resource) or creates one, and answers with the client's redirect URI carrying a code that
 // is good once for 5 minutes, the state and iss.
 //
-// Unless ConsentStepUpOff is set, a new grant needs a fresh step-up (T2.R M4): 403 step_up_required otherwise, and
+// Unless ConsentStepUpOff is set, a new grant needs a fresh step-up: 403 step_up_required otherwise, and
 // the transaction stays for the retry after the SPA's step-up. A sign-in counts as one for its first 5 minutes.
 // Reusing the person's grant needs none, so reconnecting is one click.
 func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
@@ -217,7 +217,7 @@ func (s *Server) consentCall(w http.ResponseWriter, r *http.Request) (consentCal
 
 // boundTxn returns the live transaction of a consent API call made by a signed-in person in the browser that
 // started it. It answers 401 without a viewer, 404 when the transaction is gone, and 403 other_browser when the
-// browser's binding cookie is missing or another one (T2.R H1). other_browser is a code of its own, so the SPA never
+// browser's binding cookie is missing or another one. other_browser is a code of its own, so the SPA never
 // mistakes it for the 403 forbidden of a resource that is not available.
 func (s *Server) boundTxn(w http.ResponseWriter, r *http.Request) (txn, bool) {
 	v, ok := core.ViewerFrom(r.Context())
@@ -250,7 +250,7 @@ func (s *Server) sameBrowser(r *http.Request, binding []byte) bool {
 
 // consent stores the code of an approved transaction under the person's grant of (client, resource), all in one
 // store transaction. It reuses the active grant while it is younger than grantTTL; otherwise it creates and audits a
-// new one, first revoking the outlived one (T2.R L7). A new grant with needStepUp set is errStepUp, and nothing is
+// new one, first revoking the outlived one. A new grant with needStepUp set is errStepUp, and nothing is
 // written. Two approvals racing to create a grant meet at the store's unique index: the loser runs again and finds
 // the winner's grant.
 func (s *Server) consent(ctx context.Context, v core.Viewer, t txn, codeHash []byte, now time.Time, ip string,
@@ -303,7 +303,7 @@ func (s *Server) consent(ctx context.Context, v core.Viewer, t txn, codeHash []b
 	return err
 }
 
-// grantExpired reports whether g has outlived grantTTL (T2.R L7). Its tokens die with it, whatever their own expiry.
+// grantExpired reports whether g has outlived grantTTL. Its tokens die with it, whatever their own expiry.
 func grantExpired(g core.Grant, now time.Time) bool {
 	return !now.Before(grantEnd(g))
 }

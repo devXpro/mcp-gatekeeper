@@ -43,7 +43,7 @@ function breakable(value: string) {
   ))
 }
 
-/** CopyField is a monospace value in a --fill box with "Скопировать" (DESIGN.md §6). */
+/** CopyField is a monospace value in a --fill box with "Скопировать". */
 export function CopyField({
   value,
   label,

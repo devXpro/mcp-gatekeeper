@@ -1,14 +1,14 @@
 //go:build integration
 
 // This file is not built here (the go tool skips testdata). It generated the fixtures of this directory's parent from
-// Family Hub's own store code, on a throwaway copy of the Family Hub repository:
+// the original application's own store code, on a throwaway copy of that application's repository (<embedder>):
 //
-//	rsync -a --exclude node_modules --exclude .git --exclude web <family-hub>/ /tmp/g1-fh/
-//	cp dump_integration_test.go /tmp/g1-fh/internal/store/
-//	G1_FIXTURES_OUT=<this testdata/familyhub dir> go -C /tmp/g1-fh test -tags integration -count=1 \
-//	    -run TestDumpFixtures ./internal/store/
+//	rsync -a --exclude node_modules --exclude .git --exclude web <embedder>/ /tmp/embedder-copy/
+//	cp dump_integration_test.go /tmp/embedder-copy/<store package>/
+//	G1_FIXTURES_OUT=<this testdata/compat dir> go -C /tmp/embedder-copy test -tags integration -count=1 \
+//	    -run TestDumpFixtures ./<store package>/
 //
-// It writes known values through Family Hub's store.Store into a fresh database and dumps every collection the
+// It writes known values through that application's store.Store into a fresh database and dumps every collection the
 // gatekeeper owns (canonical extended JSON, sorted by _id) and every collection's index specifications. The values
 // must stay equal to the ones in compat_integration_test.go.
 
@@ -113,7 +113,7 @@ func TestDumpFixtures(t *testing.T) {
 		dump("indexes."+name+".json", specs)
 		switch name {
 		case "modules", "account_modules", "legacy_keys":
-			continue // Family Hub's own collections
+			continue // the application's own collections
 		}
 		cur, err = db.Collection(name).Find(ctx, bson.D{}, options.Find().SetSort(bson.D{{Key: "_id", Value: 1}}))
 		require.NoError(t, err)

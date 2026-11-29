@@ -29,18 +29,18 @@ type InFlightKey int
 
 // Holders of in-flight places.
 const (
-	// PerAccount: every person of an account shares the places (Family Hub, where many families share each
-	// resource).
+	// PerAccount: every person of an account shares the places (a multi-module hub, where many families share
+	// each resource).
 	PerAccount InFlightKey = iota
-	// PerPerson: each person has their own places (Homie, where one account is the whole household, guests included,
+	// PerPerson: each person has their own places (a home hub, where one account is the whole household, guests included,
 	// and one person's open event streams must not lock everyone else out).
 	PerPerson
 )
 
 // Admit takes a place for a call of account a in resource id among the Options.InFlightPerResource calls that may be
 // inside it at once, or answers 429 with Retry-After. The caller gives the place back with release when the call
-// ends (a second release does nothing). Every door into the same resource admits its calls here (Family Hub: its
-// legacy REST door too), so that they share the places.
+// ends (a second release does nothing). Every door into the same resource admits its calls here (a multi-module
+// hub: its legacy REST door too), so that they share the places.
 //
 // Admit counts by account whatever Options.InFlightKey says; a door that knows its caller uses AdmitAccess, which
 // follows it. An application with PerPerson admits every door through AdmitAccess, so that they share the places.
@@ -69,7 +69,7 @@ func (g *Guard) admit(w http.ResponseWriter, k placeKey) (release func(), ok boo
 // failureLimit counts the unknown credentials each client address presents, in a token bucket per address that
 // holds a minute's worth and refills continuously. It only ever turns a refusal into a 429: a valid credential
 // passes whatever its address spent, because the assistants call from shared egress addresses, and junk sent from
-// one of them must not stop every family's connector there (the lesson of Family Hub's T2.R H2).
+// one of them must not stop every family's connector there (a lesson of the original security review).
 type failureLimit struct {
 	rate float64 // failures a minute
 

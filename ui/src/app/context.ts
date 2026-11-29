@@ -1,11 +1,11 @@
-// What an application plugs into the shared screens: its tabs, its resources (Family Hub: modules) with their tile,
+// What an application plugs into the shared screens: its tabs, its resources (a multi-module hub: modules) with their tile,
 // and the slots of the connect page and the shell. GatekeeperApp provides it; screens read it with useApp().
 
 import type { LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
-/** A tab of the shell (DESIGN.md §2.1): the tab bar on phones, the sidebar on desktop. */
+/** A tab of the shell: the tab bar on phones, the sidebar on desktop. */
 export interface TabDef {
   id: string
   root: string
@@ -27,7 +27,7 @@ export function tabVisible(t: TabDef, me: Me): boolean {
   return t.visible ? t.visible(me) : true
 }
 
-/** A resource behind an MCP endpoint, as the connect page shows it (Family Hub: an AccountModule). */
+/** A resource behind an MCP endpoint, as the connect page shows it (a multi-module hub: an AccountModule). */
 export interface Resource {
   id: string
   name: string
@@ -50,30 +50,30 @@ export interface CardSlotProps {
 }
 
 export interface ConnectSlots {
-  /** the right of a card's title row (Family Hub: the status pill) */
+  /** the right of a card's title row (a multi-module hub: the status pill) */
   Badge?: ComponentType<CardSlotProps>
-  /** under the description (Family Hub: why a service is unwell) */
+  /** under the description (a multi-module hub: why a service is unwell) */
   Note?: ComponentType<CardSlotProps>
   /** the i18n key of the footnote under the assistant buttons; undefined keeps "connect.hint" */
   hintKey?: (resource: Resource, owner: boolean) => string | undefined
-  /** inside the card's body, after the connections (Family Hub: the owner's Setup row and its sheet) */
+  /** inside the card's body, after the connections (a multi-module hub: the owner's Setup row and its sheet) */
   BodyEnd?: ComponentType<CardSlotProps>
-  /** at the card's end, shown also when the resource is off (Family Hub: the owner's on/off switch) */
+  /** at the card's end, shown also when the resource is off (a multi-module hub: the owner's on/off switch) */
   End?: ComponentType<CardSlotProps>
-  /** the empty page: another text key and an action (Family Hub: the superadmin's "Install a module") */
+  /** the empty page: another text key and an action (a multi-module hub: the superadmin's "Install a module") */
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }
 
 export interface AppSlots {
   tabs: TabDef[]
-  /** the resources of the account, from GET /api/account (Family Hub: `account.modules`) */
+  /** the resources of the account, from GET /api/account (a multi-module hub: `account.modules`) */
   resources: (account: Account) => Resource[]
   /** a resource's icon tile: 30 px in rows, 44 px in lists, 64 px in headers */
   ResourceTile: ComponentType<ResourceTileProps>
   /** red dots on tabs, by tab id; called as a hook inside the signed-in shell */
   useBadges: (me: Me) => Partial<Record<string, boolean>>
   connect: ConnectSlots
-  /** where "Get started" leads after the first-run setup link (Family Hub: "/admin") */
+  /** where "Get started" leads after the first-run setup link (a multi-module hub: "/admin") */
   setupDoneTo: string
   /** the application gave a permission catalog: invites and the member detail offer access and a term */
   access: boolean

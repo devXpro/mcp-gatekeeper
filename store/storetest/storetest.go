@@ -5,7 +5,7 @@
 //		storetest.Run(t, func(t *testing.T, cascades ...store.Cascade) store.Store { ... })
 //	}
 //
-// The suite pins the semantics of Family Hub's MongoDB store (docs/PLAN.md §4.2), so the adapters are interchangeable:
+// The suite pins the semantics of the original MongoDB store, so the adapters are interchangeable:
 //   - times are kept at least to the millisecond and come back in UTC (the suite truncates to the millisecond);
 //   - a write to one entity that does not exist returns core.ErrNotFound, except deleting a session and the bulk
 //     operations (DeleteByPerson, RevokeKind, RevokeGrantsByResource, RevokeFamily, Delete*Expired*), which are

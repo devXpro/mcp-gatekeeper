@@ -1,4 +1,4 @@
-/** Rich renders copy where `backticks` mark a command (DESIGN.md copy such as `hub admin setup-link`). */
+/** Rich renders copy where `backticks` mark a command (copy such as `hub admin setup-link`). */
 export function Rich({ text }: { text: string }) {
   return (
     <>

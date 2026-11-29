@@ -46,7 +46,7 @@ var (
 	}
 )
 
-// metadataInvalidText is pageMetadataInvalid in b's words (review GK-18): Family Hub's text while b.AppNoun is empty;
+// metadataInvalidText is pageMetadataInvalid in b's words (review GK-18): the original text while b.AppNoun is empty;
 // otherwise the English names the application by b.AppNoun and the Russian by b.Product, since the brand's nouns are
 // English.
 func metadataInvalidText(b core.Brand) pageText {

@@ -1,5 +1,5 @@
-// Package mcpguard is the access check in front of an MCP endpoint (Family Hub docs/PLAN.md §5.6), taken from Family
-// Hub's internal/gateway:
+// Package mcpguard is the access check in front of an MCP endpoint, taken from the MCP gateway of the application it
+// was extracted from:
 //   - Guard.Middleware finds the resource of the request path (Guard.MiddlewareFor is told it), checks the bearer
 //     access token, the person behind it and the resource switch, answers 401 the way the MCP authorization spec
 //     wants it, and puts the caller's core.AccessInfo and core.Person in the request context (AccessFrom, PersonFrom);
@@ -46,7 +46,7 @@ type Options struct {
 	// Site gives PublicURL for resource_metadata and ClientIP for the failure limit; New checks it (Site.Validate).
 	// A header mode needs httpsec.PeerGuard trusting only the connector (see there).
 	Site      core.Site
-	Paths     core.ResourcePaths   // the resource of a request path (Family Hub: core.PerResource{Prefix: "/mcp/"})
+	Paths     core.ResourcePaths   // the resource of a request path (e.g. core.PerResource{Prefix: "/mcp/"})
 	Tokens    core.TokenValidator  // the access tokens (package oauth)
 	People    People               // a person who is gone, disabled, past their term or moved makes their tokens worthless
 	Resources core.ResourceCatalog // Available: whether the token's account may use the resource now (403)
@@ -189,7 +189,7 @@ func (g *Guard) Middleware(next http.Handler) http.Handler {
 // MiddlewareFor is Middleware for a handler that serves resource id alone, as the application's router decided: the
 // token must be for id, whatever the path says. A request whose path Paths does not find id in (another resource, or
 // none) is 404, so that a router that cleans or unescapes paths can never forward a token for one resource to
-// another (review GK-1). Homie mounts exactly "/mcp" with MiddlewareFor("home") over core.SingleResource.
+// another (review GK-1). A home hub mounts exactly "/mcp" with MiddlewareFor("home") over core.SingleResource.
 //
 // It panics when Paths cannot serve id (Paths.FromPath(Paths.Path(id)) is not id): a wiring mistake, like a bad
 // ServeMux pattern.
@@ -313,7 +313,7 @@ func (g *Guard) warnNoAddressHeader(r *http.Request) {
 
 // Refuse answers a credential the application does not know with refusal, unless the client's address has presented
 // FailuresPerAddress such credentials in the last minute: 429 with Retry-After then. Every door of an application
-// that takes credentials calls it on a refusal (Family Hub: its legacy REST door too), so that the failures of all
+// that takes credentials calls it on a refusal (a multi-module hub: its legacy REST door too), so that the failures of all
 // doors count together; a request without a credential is no failure. A valid credential is never limited: the
 // assistants call from shared egress addresses, and junk sent from one of them must not stop every family's
 // connector there.

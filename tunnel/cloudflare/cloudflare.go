@@ -1,6 +1,6 @@
-// Package cloudflare creates an application's Cloudflare Tunnel with the cloudflared CLI, the way findmy-mcp-bridge
-// does (src/tunnel.mjs), with no Cloudflare API token. Family Hub's `hub admin cloudflare connect` is a thin command
-// over Connector.Connect:
+// Package cloudflare creates an application's Cloudflare Tunnel with the cloudflared CLI, with no Cloudflare API
+// token. An application's admin command (e.g. `hub admin cloudflare connect`) is a thin command over
+// Connector.Connect:
 //
 //  1. `cloudflared tunnel login` prints an authorization link; the operator opens it and picks the zone. cloudflared
 //     then saves the account certificate (cert.pem) in a temporary HOME.
@@ -156,7 +156,7 @@ type Options struct {
 	Service string
 	// TempDir is where the temporary HOME is made; "" is os.TempDir.
 	TempDir string
-	// NamePrefix starts the tunnel's name (the prefix and the host with dashes, e.g. "family-hub-hub-example-com");
+	// NamePrefix starts the tunnel's name (the prefix and the host with dashes, e.g. "acme-hub-example-com");
 	// "" is DefaultNamePrefix. An application keeps its value: it is the name of tunnels already created.
 	NamePrefix string
 	// StartHint is printed last, how to start the tunnel (e.g. "docker compose restart cloudflared"); "" prints

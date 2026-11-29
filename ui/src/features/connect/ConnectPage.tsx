@@ -24,10 +24,10 @@ import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Connection } from '../../lib/types'
 
-// Сервисы (/connect, DESIGN.md §8.4): every resource of the account as a card: its connection address, one tap to add
+// Сервисы (/connect): every resource of the account as a card: its connection address, one tap to add
 // it to ChatGPT or Claude (the address is copied, the assistant's connector page opens) and the person's connections
-// with a revoke button (standing keys among them, e.g. Family Hub's ChatGPT Sites, revoked by the owner). The
-// application fills the rest through the connect slots (Family Hub: the status pill, the owner's setup form and the
+// with a revoke button (standing keys among them, e.g. legacy keys of ChatGPT Sites, revoked by the owner). The
+// application fills the rest through the connect slots (a multi-module hub: the status pill, the owner's setup form and the
 // switch).
 
 const CHATGPT_URL = 'https://chatgpt.com/plugins'
@@ -183,7 +183,7 @@ export function CardDivider() {
 /** connId is the id a connection is revoked by: a grant's id, or `lk_…` for a Site's legacy key. */
 const connId = (c: Connection) => c.grant_id || c.id || ''
 
-/** A legacy key of a ChatGPT Site (docs/reviews/T2.R.md L2): listed with the connections, revoked by the owner. */
+/** A legacy key of a ChatGPT Site: listed with the connections, revoked by the owner. */
 const isSite = (c: Connection) => c.assistant === 'site'
 
 function Connections({ resource: m, connections, loading, owner, meId }: { resource: Resource; connections: Connection[]; loading: boolean; owner: boolean; meId: string }) {
@@ -222,7 +222,7 @@ function Connections({ resource: m, connections, loading, owner, meId }: { resou
           {connections.map((c) => {
             const mine = c.person.id === meId
             const key = isSite(c)
-            // A grant: your own, or any as the owner. A Site's key: the owner only (T2.F5).
+            // A grant: your own, or any as the owner. A Site's key: the owner only.
             const canRevoke = key ? owner : mine || owner
             return (
               <motion.div

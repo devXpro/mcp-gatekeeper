@@ -1,4 +1,4 @@
-// Passkey ceremonies in the browser (docs/PLAN.md §5.9): a "begin" call answers {options}, the options go to
+// Passkey ceremonies in the browser: a "begin" call answers {options}, the options go to
 // @simplewebauthn/browser, and its JSON answer goes back unchanged as {credential}.
 
 import {
@@ -40,7 +40,7 @@ export function publicKeyOf<T>(options: unknown): T {
   return options as T
 }
 
-// An application's mock API (Family Hub: npm run dev:mock) answers with options no real authenticator should keep a
+// An application's mock API (e.g. `npm run dev:mock`) answers with options no real authenticator should keep a
 // passkey for, so mock mode fakes the browser prompt unless localStorage "<prefix>.mock.webauthn" is "real" (the
 // Playwright tests use Chrome's virtual authenticator with it). Production builds drop these branches: MODE is a
 // build-time constant.

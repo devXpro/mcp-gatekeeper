@@ -26,16 +26,16 @@ const (
 	safariMac  = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Safari/605.1.15"
 	safariIOS  = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1"
 
-	// Family Hub's names, as it passes them (docs/PLAN.md §4.2.2).
+	// The test application's names.
 	cookieName = "__Host-fh_session"
-	csrfHeader = "X-Family-Hub"
-	product    = "Family Hub"
+	csrfHeader = "X-Acme-Hub"
+	product    = "Acme Hub"
 )
 
 // testSite is a site with only what auth needs: the public URL and a client address mode (core.Site.Validate).
 var testSite = core.Site{PublicURL: testOrigin, ClientIP: core.ClientIPRemote}
 
-// testBrand is Family Hub's brand.
+// testBrand is the test application's brand.
 var testBrand = core.Brand{Product: product, SessionCookie: cookieName, TxnCookie: "__Host-fh_txn", CSRFHeader: csrfHeader}
 
 // clock is the fake time every test runs on.
@@ -80,7 +80,7 @@ func (e *env) secret(s string) {
 	e.secrets = append(e.secrets, s)
 }
 
-// newEnv sets up Family Hub's site; each of change may adjust the options first.
+// newEnv sets up the test site; each of change may adjust the options first.
 func newEnv(t *testing.T, change ...func(*Options)) *env {
 	t.Helper()
 	log, logs := testlog.New()
@@ -197,7 +197,7 @@ type browser struct {
 	origin string // the Origin header; "" sends none
 	ip     string // CF-Connecting-IP
 	ua     string
-	csrf   bool        // send X-Family-Hub: 1 on writes
+	csrf   bool        // send X-Acme-Hub: 1 on writes
 	header http.Header // extra headers
 }
 
@@ -387,7 +387,7 @@ func decodeAs[T any](t *testing.T, rec *httptest.ResponseRecorder) T {
 	return v
 }
 
-// The JSON objects of Family Hub's §5.9, as the SPA reads them.
+// The JSON objects of the auth API, as the SPA reads them.
 type personBody struct {
 	ID         string `json:"id"`
 	Name       string `json:"name"`

@@ -6,7 +6,7 @@ import { cn } from '../../lib/cn'
 import { spring } from '../../lib/motion'
 import { Spinner } from './spinner'
 
-// Buttons (DESIGN.md §6): one filled button per screen at most; everything else tinted, plain or a row.
+// Buttons: one filled button per screen at most; everything else tinted, plain or a row.
 const buttonVariants = cva(
   'relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap font-semibold transition-colors disabled:pointer-events-none disabled:opacity-40 aria-disabled:pointer-events-none aria-disabled:opacity-40',
   {
@@ -84,7 +84,7 @@ export function ButtonAnchor({
   )
 }
 
-/** IconButton has a 44 px hit area around a 22 px glyph (DESIGN.md §6). */
+/** IconButton has a 44 px hit area around a 22 px glyph. */
 export function IconButton({
   className,
   label,

@@ -25,7 +25,7 @@ func authErr(code, description string) error { return &authError{code: code, des
 // then sends the browser to /consent?txn=<id>. Until the client and its redirect URI are known to be valid, errors
 // are pages; after that they go back to the redirect URI.
 //
-// The transaction is bound to this browser by the binding cookie (T2.R H1): the consent API answers only the browser
+// The transaction is bound to this browser by the binding cookie: the consent API answers only the browser
 // that holds it, so a /consent link sent to somebody else is refused there. The transaction also notes where the
 // browser came from, for the consent screen's warning.
 func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
@@ -129,7 +129,7 @@ func (s *Server) setBindingCookie(w http.ResponseWriter, value string) {
 	})
 }
 
-// startedFrom says where the browser came from to authorize (T2.R H1): startedAssistant when the Referer is a host of
+// startedFrom says where the browser came from to authorize: startedAssistant when the Referer is a host of
 // the client's assistant, startedElsewhere when it is another site or the address was opened directly
 // (Sec-Fetch-Site: none, e.g. a link from a messenger), and startedUnknown without either. The live test of the
 // assistants' windows calibrates it.

@@ -3,7 +3,7 @@
 // when the person is gone, and never shows it as a detail.
 //
 // An application that wants every entry named, whichever package writes it, wraps its store's Audit().Append with
-// Stamp (Family Hub does).
+// Stamp (a multi-module hub does).
 package actorname
 
 import (

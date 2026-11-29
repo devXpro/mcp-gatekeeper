@@ -1,6 +1,6 @@
-// TanStack Query hooks for every GET of the gatekeeper's API (DESIGN.md §7): staleTime 10 s, refetch on focus,
+// TanStack Query hooks for every GET of the gatekeeper's API: staleTime 10 s, refetch on focus,
 // previous data kept while refetching. Errors that the API words (ApiError) are not retried. An application adds its
-// own keys next to `qk` (Family Hub: setup, status, the deployer's).
+// own keys next to `qk` (a multi-module hub: setup, status, the deployer's).
 
 import { keepPreviousData, QueryClient, useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { api, ApiError, OfflineError, seg } from './api'

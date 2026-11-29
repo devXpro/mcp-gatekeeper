@@ -7,7 +7,7 @@ import { Button } from './ui/button'
 import { CopyField } from './ui/copy'
 import { Skeleton } from './ui/feedback'
 
-// An invite link, shown once after it is made (DESIGN.md §8.5.1): a QR code to scan with the other phone, the link
+// An invite link, shown once after it is made: a QR code to scan with the other phone, the link
 // to copy, and the system share sheet where there is one. The QR library loads only here.
 
 const QRCodeView = lazy(() => import('./qrcode').then((m) => ({ default: m.QRCodeView })))

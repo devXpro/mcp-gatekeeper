@@ -1,6 +1,6 @@
 // Package auth signs people in with passkeys and keeps their browser sessions: setup links, invites, step-up and the
-// passkey list. It is Family Hub's internal/auth (Family Hub docs/PLAN.md §2 "Login", §5.9 "Auth", card T1.2, the
-// fixes of T2.F2) on plain net/http, log/slog and the gatekeeper's store.
+// passkey list. It is the sign-in code of the application it was extracted from, with the fixes of its security
+// review, on plain net/http, log/slog and the gatekeeper's store.
 //
 // # Passkeys
 //
@@ -15,7 +15,7 @@
 //
 // # Sessions
 //
-// A sign-in or a registration creates a core.Session and sets the cookie Brand.SessionCookie (Family Hub:
+// A sign-in or a registration creates a core.Session and sets the cookie Brand.SessionCookie (e.g.
 // __Host-fh_session; Path=/; Secure; HttpOnly; SameSite=Strict) to 32 random bytes; only their sha256 is stored. A
 // session ends 12 hours after its last request or 7 days after sign-in; LastSeenAt is written at most once a minute,
 // and an hourly sweep deletes dead sessions. Signing in counts as step-up; a step-up assertion is fresh for 5 minutes.
@@ -57,7 +57,7 @@
 // <public URL>/join#t=… (24 hours). Each works once; a new setup link revokes the older ones. The setup-link admin
 // command makes one only while no enabled superadmin has a passkey: with no superadmin, registering creates the first
 // account (named by account_name) and its owner with the superadmin flag; after reset-access, which wipes the
-// superadmin's passkeys and sessions, revokes their OAuth grants, runs the application's ResetSteps (Family Hub:
+// superadmin's passkeys and sessions, revokes their OAuth grants, runs the application's ResetSteps (a multi-module hub:
 // deletes their legacy keys) and revokes the open invites they made, it adds a new passkey to the same superadmin.
 // IssueSetupLink makes the same link under the same rule for a caller inside the process, IssueSetupLinkTTL a shorter
 // one, and SuperadminCanSignIn answers that rule's question.
@@ -68,10 +68,10 @@
 //
 // # Limits and checks
 //
-// Every mutating call needs Brand.CSRFHeader: 1 (Family Hub: X-Family-Hub), and an Origin and a Sec-Fetch-Site, when
+// Every mutating call needs Brand.CSRFHeader: 1 (e.g. X-Acme-Hub), and an Origin and a Sec-Fetch-Site, when
 // the browser sends them, of the public URL and same-origin. Rate limits have separate buckets per class: auth/token
 // and registration per client address (20 a minute); sign-in per client address, counting begins (30) and failed
-// finishes (10); step-up and a new passkey per session the same way. No bucket is shared by all clients (T2.R H2).
+// finishes (10); step-up and a new passkey per session the same way. No bucket is shared by all clients.
 // The client address is core.ClientIP; IPv6 counts per /64.
 //
 // # Audit and logs

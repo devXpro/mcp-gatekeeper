@@ -71,7 +71,7 @@ func TestInviteAccessIsCopied(t *testing.T) {
 	used, _ := e.st.Invites().(fakeInvites).get(hashToken(token))
 	assert.NotNil(t, used.UsedAt)
 
-	// Without access, nothing is set: Family Hub's invites.
+	// Without access, nothing is set: the original invites.
 	plain := e.invited(newDevice(), core.InviteMember, core.AccountID(admin.Account.ID), "Карл", core.PersonID(admin.Person.ID))
 	v := decodeAs[meBody](t, plain.do(http.MethodGet, "/api/me", nil))
 	p = e.person(v.Person.ID)
@@ -234,8 +234,8 @@ func TestCoOwnerInvite(t *testing.T) {
 	assert.Equal(t, "auth.join", e.lastAudit().Action)
 	wantStatus(t, owner.do(http.MethodGet, "/api/me", nil), http.StatusOK) // the first owner stays signed in
 
-	// An owner invite to an account without an owner yet (one the superadmin just made: the only kind Family Hub
-	// issues) has no co_owner, byte for byte as before, and still names the account.
+	// An owner invite to an account without an owner yet (one the superadmin just made: the only kind a multi-module
+	// hub issues) has no co_owner, byte for byte as before, and still names the account.
 	fresh := core.Account{ID: "acc_freshfreshfresh", Name: "Новая", CreatedAt: e.clock.Now()}
 	require.NoError(t, e.st.Accounts().Create(ctx, fresh))
 	inv, err = e.a.IssueInvite(ctx, core.InviteOwner, fresh.ID, "Карл", core.PersonID(admin.Person.ID))
@@ -398,11 +398,11 @@ func TestSweepPurges(t *testing.T) {
 	assert.False(t, plain.logged("auth: cannot purge expired records"))
 }
 
-// Review GK-18: the texts name the application by Brand.AppWord; the default keeps Family Hub's bytes.
+// Review GK-18: the texts name the application by Brand.AppWord; the default keeps the original bytes.
 func TestAppWord(t *testing.T) {
 	for _, tc := range []struct {
 		noun, word string
-	}{{"", "hub"}, {"Homie", "Homie"}} {
+	}{{"", "hub"}, {"HomeBox", "HomeBox"}} {
 		t.Run(tc.word, func(t *testing.T) {
 			e := newEnv(t, func(o *Options) { o.Brand.AppNoun = tc.noun })
 			out, err := e.command("reset-access")

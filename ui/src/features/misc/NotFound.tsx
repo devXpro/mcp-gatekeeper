@@ -3,7 +3,7 @@ import { Page } from '../../components/page'
 import { ButtonLink } from '../../components/ui/button'
 import { ErrorState } from '../../components/ui/feedback'
 
-// Unknown routes (DESIGN.md §8.10.4).
+// Unknown routes.
 
 export function NotFoundPage() {
   const { t } = useTranslation()

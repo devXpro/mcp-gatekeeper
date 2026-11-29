@@ -83,7 +83,7 @@ export function EmptyState({
   )
 }
 
-/** ErrorState is an EmptyState with the warning triangle, the error words and "Повторить" (DESIGN.md §6). */
+/** ErrorState is an EmptyState with the warning triangle, the error words and "Повторить". */
 export function ErrorState({
   title,
   text,
@@ -143,7 +143,7 @@ export interface StepItem {
   detail?: ReactNode
 }
 
-/** StepList shows the steps of a job: pending, running, done, failed (DESIGN.md §6). */
+/** StepList shows the steps of a job: pending, running, done, failed. */
 export function StepList({ steps }: { steps: StepItem[] }) {
   return (
     <ol className="flex flex-col gap-4">
@@ -174,7 +174,7 @@ export function StepList({ steps }: { steps: StepItem[] }) {
   )
 }
 
-/** SuccessCheck: a 56 px --success circle springs in, then the check draws (DESIGN.md §4). */
+/** SuccessCheck: a 56 px --success circle springs in, then the check draws. */
 export function SuccessCheck({ size = 56 }: { size?: number }) {
   return (
     <motion.span

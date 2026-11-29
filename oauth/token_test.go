@@ -34,7 +34,7 @@ func TestExchangeCode(t *testing.T) {
 	assert.Equal(t, int64(3600), tk.ExpiresIn)
 	assert.Equal(t, "mcp offline_access", tk.Scope)
 	assert.Equal(t, `{"access_token":"`+tk.AccessToken+`","token_type":"Bearer","expires_in":3600,"refresh_token":"`+
-		tk.RefreshToken+`","scope":"mcp offline_access"}`, w.Body.String(), "the bytes Family Hub sent")
+		tk.RefreshToken+`","scope":"mcp offline_access"}`, w.Body.String(), "the original bytes")
 
 	access, ok := h.store.token(tk.AccessToken)
 	require.True(t, ok, "tokens are stored by their sha256")
@@ -130,7 +130,7 @@ func TestCodeReuseRevokesItsTokens(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, w.Code)
 	assert.Equal(t, "invalid_grant", errorOf(t, w))
 	assert.Equal(t, `{"error":"invalid_grant","error_description":"the code is unknown, used or expired"}`,
-		w.Body.String(), "the bytes Family Hub sent")
+		w.Body.String(), "the original bytes")
 	assert.False(t, h.valid(first.AccessToken, "notes"), "the tokens the code got are revoked")
 	assert.Equal(t, http.StatusBadRequest, h.refresh(tc, first.RefreshToken).Code)
 	assert.True(t, h.valid(other.AccessToken, "notes"), "another sign-in stays")
@@ -154,7 +154,7 @@ func TestExchangeStoreFailureKeepsTheCode(t *testing.T) {
 	w := h.clientPost("/oauth/token", tc, exchangeForm(tc, code, verifier))
 	assert.Equal(t, http.StatusInternalServerError, w.Code)
 	assert.Equal(t, "server_error", errorOf(t, w))
-	assert.Equal(t, `{"error":"server_error"}`, w.Body.String(), "no description, as Family Hub sent it")
+	assert.Equal(t, `{"error":"server_error"}`, w.Body.String(), "no description, as the original code sent it")
 	assert.Equal(t, http.StatusOK, h.clientPost("/oauth/token", tc, exchangeForm(tc, code, verifier)).Code,
 		"the transaction rolled back, so a retry works")
 }
@@ -213,8 +213,8 @@ func TestClientAuthentication(t *testing.T) {
 				assert.Equal(t, tt.code, errorOf(t, w))
 			}
 			if tt.challenge {
-				assert.Equal(t, `Basic realm="family-hub"`, w.Header().Get("WWW-Authenticate"),
-					"the realm Family Hub sent, from the brand's product")
+				assert.Equal(t, `Basic realm="acme-hub"`, w.Header().Get("WWW-Authenticate"),
+					"the realm from the brand's product")
 			} else {
 				assert.Empty(t, w.Header().Get("WWW-Authenticate"))
 			}

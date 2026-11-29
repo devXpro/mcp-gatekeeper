@@ -14,7 +14,7 @@ import (
 )
 
 // ResetStep is an application's part of reset-access: it ends what one superadmin's identity left behind in the
-// application's own data (Family Hub: the superadmin's legacy Site keys). Run is called for every superadmin inside
+// application's own data (a multi-module hub: the superadmin's legacy Site keys). Run is called for every superadmin inside
 // reset-access's transaction (ctx carries it), after their passkeys, sessions and OAuth grants and before their open
 // invites; it returns how many things it ended, and an error rolls the whole reset back. Its count goes into the
 // audit detail under Key and into the printed summary as "<n> <Phrase>".
@@ -51,7 +51,7 @@ func checkSteps(steps []ResetStep) error {
 //	              first account and its superadmin owner; after reset-access it adds a passkey to the superadmin.
 //	              Refused while an enabled superadmin has a passkey.
 //	reset-access  wipes every passkey and session of the superadmin, revokes their OAuth grants, runs the
-//	              application's ResetSteps (Family Hub: deletes their legacy keys) and revokes the invites they made,
+//	              application's ResetSteps (a multi-module hub: deletes their legacy keys) and revokes the invites they made,
 //	              revokes the older setup links and prints a new one; then Options.OnAccessReset hears of it.
 //
 // The links are printed to the operator's terminal only, never logged. Both commands audit the socket's peer (its pid
@@ -201,7 +201,7 @@ func (r resetCounts) add(o resetCounts) resetCounts {
 	return out
 }
 
-// resetPerson ends everything an attacker who held p's passkey or session could have left behind (T2.R M3): p's
+// resetPerson ends everything an attacker who held p's passkey or session could have left behind: p's
 // passkeys and sessions, p's OAuth grants with their tokens, what the application's ResetSteps end, and the open
 // invites p made in any account. People who already joined through p's invites stay; the owner or the superadmin
 // removes them. ctx carries the transaction of reset-access.

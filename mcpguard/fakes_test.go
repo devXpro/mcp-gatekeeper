@@ -215,7 +215,7 @@ type harnessOptions struct {
 	ping     time.Duration
 	brand    core.Brand
 	inFlight int
-	key      InFlightKey // PerPerson: the proxy admits with AdmitAccess, as Homie does
+	key      InFlightKey // PerPerson: the proxy admits with AdmitAccess, as a home hub does
 }
 
 func newHarness(t *testing.T, o harnessOptions) *harness {

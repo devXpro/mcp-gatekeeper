@@ -59,7 +59,7 @@ func assertPage(t *testing.T, w *httptest.ResponseRecorder, status int, text pag
 	assert.Equal(t, "DENY", w.Header().Get("X-Frame-Options"))
 	assert.Equal(t, "no-referrer", w.Header().Get("Referrer-Policy"))
 	assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
-	assert.Contains(t, w.Body.String(), "<title>Family Hub</title>", "the title is the brand's product")
+	assert.Contains(t, w.Body.String(), "<title>Acme Hub</title>", "the title is the brand's product")
 	assert.Contains(t, w.Body.String(), template.HTMLEscapeString(text.EN))
 	assert.Contains(t, w.Body.String(), template.HTMLEscapeString(text.RU))
 	assert.NotContains(t, w.Body.String(), "<script")
@@ -79,7 +79,7 @@ func TestAuthorizeRedirectsErrors(t *testing.T) {
 		name        string
 		edit        func(url.Values)
 		code        string
-		description string // the error_description Family Hub sent, word for word
+		description string // the original error_description, word for word
 		withState   bool
 	}{
 		{"no response_type", del("response_type"), "invalid_request", "response_type is required", true},
@@ -211,7 +211,7 @@ func TestAuthorizeSetsTheBindingCookie(t *testing.T) {
 	assert.Equal(t, http.SameSiteLaxMode, c.SameSite, "Lax comes along on the assistant's cross-site navigation")
 	assert.Equal(t, 600, c.MaxAge, "as long as the transaction")
 	assert.Equal(t, "__Host-fh_txn="+c.Value+"; Path=/; Max-Age=600; HttpOnly; Secure; SameSite=Lax",
-		w.Header().Get("Set-Cookie"), "the header Family Hub sent")
+		w.Header().Get("Set-Cookie"), "the original header")
 
 	// The browser's value is kept for its next connector; a malformed one is replaced.
 	h.authorize(authorizeParams(tc, "photos", challenge))

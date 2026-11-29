@@ -30,7 +30,7 @@ var hostLabel = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 func NewClient(path string) *Client { return newClient(path, "") }
 
 // newClient is NewClient naming the application in its errors ("" says "server"). The requests' host is the
-// application's name when it can be one (Family Hub's errors have always quoted http://hub/v1/…), else "admin".
+// application's name when it can be one (an application called "hub" quotes http://hub/v1/…), else "admin".
 func newClient(path, app string) *Client {
 	base := "http://admin"
 	if hostLabel.MatchString(app) {
@@ -140,7 +140,7 @@ const (
 	ExitUsage  = 2
 )
 
-// CLI is the operator's side of the socket, for the application's command line (Family Hub: `hub admin <args…>`
+// CLI is the operator's side of the socket, for the application's command line (a multi-module hub: `hub admin <args…>`
 // is CLI{Socket: <data dir>/admin.sock, Prog: "hub admin", App: "hub",
 // Hint: "Is the hub running? Run this inside its container."}.Run(…)).
 type CLI struct {
