@@ -112,7 +112,7 @@ before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang`.
 | `routes` | The application's routes inside the signed-in shell. Give each a `handle: PageHandle` (`page`, `tab`, `depth`) for the tab highlight and the push/pop animation. | none |
 | `publicRoutes` | The application's routes outside the shell (no session). | none |
 | `indexRoute` | The application's page at `/` inside the shell (a react-router index route without `index`: `{ element \| Component \| lazy, handle }`). It is the shell's index route, so the order of `routes` and `publicRoutes` does not matter. | a redirect to `/connect` |
-| `resources` | The resources (MCP endpoints) of the account, from `GET /api/account`: `{id, name, description?, mcp_url, enabled}`. Used by connect and delete. | none |
+| `resources` | The resources (MCP endpoints) of the account, from `GET /api/account`: `{id, name, description?, mcp_url, enabled, listed?}`. A member sees the enabled ones, and an off one with `listed: true` (its card without the body, like every off resource). Used by connect and delete. | none |
 | `ResourceTile` | A resource's icon (`{id, size: 'sm' \| 'md' \| 'lg', className}`); build it on `ResourceTile` with your own `icon` and `color`. | `ResourceTile` |
 | `useBadges` | A hook `(me) => ({ [tabId]: true })`: red dots on tabs. | no dots |
 | `connect` | Slots of each connect card, see below. | none |

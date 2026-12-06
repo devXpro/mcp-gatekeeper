@@ -35,6 +35,11 @@ export interface Resource {
   mcp_url: string
   /** on for the account: a member sees only these; the card's body shows only for these */
   enabled: boolean
+  /**
+   * shown to a member too while off, still without the body: the application has something left for them on the card
+   * (a multi-module hub: signing out of a personal service switched off while they were signed in)
+   */
+  listed?: boolean
 }
 
 export interface ResourceTileProps {

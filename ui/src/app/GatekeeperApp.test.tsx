@@ -109,6 +109,28 @@ describe('GatekeeperApp', () => {
     expect(within(nav).getByRole('link', { name: 'Управление' })).toHaveAttribute('href', '/admin')
   })
 
+  it('shows a member the resources that are on, and one that is off only when the application lists it', async () => {
+    const member: Me = { ...me, person: { ...me.person, id: 'p_2', name: 'Боб', role: 'member', superadmin: false } }
+    const listed = { id: 'left', name: 'Остался', mcp_url: 'https://hub.example/mcp/left', enabled: false, listed: true, configured: true }
+    fetchMock.mockImplementation(async (url) => {
+      const u = String(url)
+      if (u === '/api/me') return json(200, member)
+      if (u === '/api/account') return json(200, { ...account, modules: [...account.modules, listed] })
+      if (u === '/api/account/connections') return json(200, [])
+      return json(404, { error: 'not_found' })
+    })
+    renderApp()
+
+    expect(await screen.findByRole('region', { name: 'Дневник' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Выключен' })).toBeNull()
+    // The listed one: its card without the body, with the badge and the end slot.
+    const left = screen.getByRole('region', { name: 'Остался' })
+    expect(within(left).getByText('badge:left')).toBeInTheDocument()
+    expect(within(left).getByText('end:left')).toBeInTheDocument()
+    expect(within(left).queryByText(/body-end/)).toBeNull()
+    expect(within(left).queryByLabelText('Адрес для подключения')).toBeNull()
+  })
+
   it('reads the consent transaction’s resource', async () => {
     const txn: ConsentTxn = {
       assistant: 'chatgpt',

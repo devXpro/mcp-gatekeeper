@@ -6,6 +6,12 @@ API).
 
 ## [Unreleased]
 
+### Added
+
+- **UI package:** `Resource.listed`: a member sees an off resource too when the application lists it, e.g. to leave
+  something on its card (`End`). Its card stays without the body, as for every off resource. Without the flag the
+  connect page is unchanged.
+
 ## [0.4.0] - 2026-11-28
 
 Everything new is optional: without a declared scheme, every answer is v0.3.0's, byte for byte, and toward

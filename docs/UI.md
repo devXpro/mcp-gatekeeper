@@ -134,8 +134,10 @@ Some Go options change what the screens may do. Keep both sides in step:
 | `people.Options.Fields` adds `resources` | `<GatekeeperApp resources={(a) => a.resources ?? []} />` feeds the connect page |
 | `oauth.Options.NativeApps` | nothing: the consent screen handles native apps by itself |
 
-A resource for the connect page is `{id, name, description?, mcp_url, enabled}`. Use
-`oauth.ResourceURL(site.PublicURL, paths, id)` for `mcp_url`.
+A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}`. Use
+`oauth.ResourceURL(site.PublicURL, paths, id)` for `mcp_url`. A member sees only the enabled resources, and an off
+one with `listed: true`; an off resource always shows its card without the body (no address, assistant buttons or
+connections), so only `Badge`, `Note` and `End` fill it.
 
 ## Theming
 

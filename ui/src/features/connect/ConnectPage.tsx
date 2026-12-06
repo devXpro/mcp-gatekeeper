@@ -47,8 +47,9 @@ export function ConnectPage() {
   const showSkeleton = useDelayed(account.isPending)
   const owner = me?.person.role === 'owner'
   const all = account.data ? app.resources(account.data) : []
-  // A member sees only what the owner switched on; the owner sees everything the hub offers the family.
-  const resources = [...all].filter((m) => owner || m.enabled).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
+  // A member sees only what the owner switched on, and what the application lists for them while off; the owner sees
+  // everything the hub offers the family.
+  const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
   const empty = app.connect.empty?.(me)
 
   return (
