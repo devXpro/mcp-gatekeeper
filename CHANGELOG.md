@@ -6,11 +6,14 @@ API).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-07
+
 ### Added
 
 - **UI package:** `Resource.listed`: a member sees an off resource too when the application lists it, e.g. to leave
   something on its card (`End`). Its card stays without the body, as for every off resource. Without the flag the
   connect page is unchanged.
+- **Docs:** a full README and a docs set: architecture, embedding guide, OAuth, security, UI, operations.
 
 ## [0.4.0] - 2026-11-28
 
@@ -166,7 +169,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.1.0...v0.2.0
