@@ -100,6 +100,9 @@ func TestGuardLetsAValidCallThroughWithItsCaller(t *testing.T) {
 	}
 }
 
+// sessionToken has the shape of a session token of package auth: 43 base64url characters.
+const sessionToken = "q3Xc9f0Lk2N7pZr5Tv8Wy1Ab4De6Gh0Jm3Np5Rs7Uw9" //nolint:gosec // G101: made up
+
 func TestGuardRefusals(t *testing.T) {
 	tests := []struct {
 		name, method, path, auth string
@@ -132,6 +135,12 @@ func TestGuardRefusals(t *testing.T) {
 		{"a path outside the resources", http.MethodPost, "/api/hello", "Bearer tok-alice", 404, httpsec.CodeNotFound,
 			""},
 		{"the bare prefix", http.MethodPost, "/mcp/", "Bearer tok-alice", 404, httpsec.CodeNotFound, ""},
+		// A native client's session token (docs/NATIVE.md): the guard reads only Bearer, and a session token is no
+		// access token.
+		{"a session token in the Session scheme", http.MethodPost, "/mcp/hello", "Session " + sessionToken, 401,
+			httpsec.CodeUnauthorized, "Bearer " + helloPRM},
+		{"a session token as a bearer", http.MethodPost, "/mcp/hello", "Bearer " + sessionToken, 401,
+			httpsec.CodeInvalidToken, `Bearer error="invalid_token", ` + helloPRM},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -145,7 +154,7 @@ func TestGuardRefusals(t *testing.T) {
 			assert.Equal(t, []string{"no-store"}, a.header.Values("Cache-Control"))
 			assert.Empty(t, h.passed(), "nothing reaches the application's handler")
 			assert.Empty(t, h.upstream.requests())
-			h.requireNoSecrets(t, "tok-alice", "tok-other", "tok-nope", "dXNlcjpwYXNz")
+			h.requireNoSecrets(t, "tok-alice", "tok-other", "tok-nope", "dXNlcjpwYXNz", sessionToken)
 		})
 	}
 }

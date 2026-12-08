@@ -295,6 +295,8 @@ func runVector(t *testing.T, v appVector) {
 	t.Helper()
 	e := newEnv(t, func(o *Options) {
 		o.Site = core.Site{PublicURL: vecOrigin, ClientIP: core.ClientIPCloudflare}
+		o.NativeSessions = true
+		o.Apps = []App{{Name: "Example App", AAGUID: vecAAGUID, Product: "FamilyHub"}}
 	})
 	ctx := context.Background()
 	now := e.clock.Now()
@@ -322,13 +324,19 @@ func runVector(t *testing.T, v appVector) {
 	assert.Equal(t, b64.EncodeToString([]byte(vecUserHandle)), o.User.ID)
 	assert.Equal(t, vecRPID, o.RP.ID)
 	e.fixChallenge(o.Challenge, v.Registration.Challenge)
-	rec := app.do(http.MethodPost, "/api/auth/register/finish", map[string]any{"credential": v.Registration.Credential})
+	rec := app.do(http.MethodPost, "/api/auth/register/finish", map[string]any{"credential": v.Registration.Credential,
+		"session_transport": "header"})
 	wantStatus(t, rec, http.StatusOK)
-	assert.Equal(t, "Alice", decodeAs[signedIn](t, rec).Person.Name)
+	reg := decodeAs[tokenBody](t, rec)
+	assert.Equal(t, "Alice", reg.Person.Name)
+	require.NotNil(t, reg.Session, "the app gets its session token")
+	app.useToken(reg.Session.Token)
+	wantStatus(t, app.do(http.MethodGet, "/api/me", nil), http.StatusOK)
 	pks, err := e.st.Passkeys().ListByPerson(ctx, vecUserHandle)
 	require.NoError(t, err)
 	require.Len(t, pks, 1)
 	assert.Equal(t, vecCredentialID(t), pks[0].CredentialID)
+	assert.Equal(t, "Example App", pks[0].Name, "named after the app by its AAGUID")
 	_, cred, err := decodeCredential(pks[0].Data)
 	require.NoError(t, err)
 	assert.Equal(t, mustHex(t, strings.ReplaceAll(vecAAGUID, "-", "")), cred.Authenticator.AAGUID,
@@ -344,15 +352,21 @@ func runVector(t *testing.T, v appVector) {
 	// A signature of other bytes is refused: the check below is a real one.
 	forged := bytes.Replace(v.Assertion.Credential, []byte(v.Assertion.Signature),
 		[]byte(b64.EncodeToString(forgedSignature(t))), 1)
-	rec = other.do(http.MethodPost, "/api/auth/login/finish", map[string]any{"credential": json.RawMessage(forged)})
+	rec = other.do(http.MethodPost, "/api/auth/login/finish", map[string]any{"credential": json.RawMessage(forged),
+		"session_transport": "header"})
 	wantError(t, rec, http.StatusBadRequest, "invalid")
 
 	opts = other.begin("/api/auth/login/begin", map[string]any{})
 	require.NoError(t, json.Unmarshal(opts, &o))
 	e.fixChallenge(o.Challenge, v.Assertion.Challenge)
-	rec = other.do(http.MethodPost, "/api/auth/login/finish", map[string]any{"credential": v.Assertion.Credential})
+	rec = other.do(http.MethodPost, "/api/auth/login/finish", map[string]any{"credential": v.Assertion.Credential,
+		"session_transport": "header"})
 	wantStatus(t, rec, http.StatusOK)
-	assert.Equal(t, vecUserHandle, decodeAs[signedIn](t, rec).Person.ID)
+	got := decodeAs[tokenBody](t, rec)
+	assert.Equal(t, vecUserHandle, got.Person.ID)
+	require.NotNil(t, got.Session)
+	other.useToken(got.Session.Token)
+	wantStatus(t, other.do(http.MethodGet, "/api/me", nil), http.StatusOK)
 }
 
 // forgedSignature is a valid signature of the key over other bytes.

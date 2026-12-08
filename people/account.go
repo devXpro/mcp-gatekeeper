@@ -149,7 +149,8 @@ type memberJSON struct {
 	// Only with Options.Permissions (without it the answer keeps its old bytes), and only to an owner or on the
 	// viewer's own row (memberRow).
 	*memberAccessJSON
-	// Only with Options.Recovery, and only to an owner (GET /api/account).
+	// Only with Options.Recovery, and only on the rows the viewer may recover now (core.MayRecover; GET
+	// /api/account): its presence is what offers "restore access".
 	*memberRecoveryJSON
 }
 
@@ -237,7 +238,7 @@ func (s *Service) getAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, p := range people {
 		row := s.memberRow(p, v)
-		if recs != nil {
+		if recs != nil && core.MayRecover(v.Person, p, recs.now) {
 			rec, err := recs.row(ctx, p)
 			if err != nil {
 				s.fail(w, r, err)

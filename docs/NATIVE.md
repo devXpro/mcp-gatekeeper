@@ -304,7 +304,7 @@ Session required. Ends one of the person's own sessions.
 | unknown, expired, or another person's | `404 not_found` |
 
 The step-up rule is the one of "sign out on other devices": a stolen session without the passkey cannot end the real
-person's sessions.
+person's sessions. The `404` is checked first: an id that is not one of the person's live sessions is `404` with or without a step-up.
 
 ### Relation to "sign out on other devices" and to deleting a passkey
 
@@ -360,7 +360,8 @@ Unchanged request `{"token": "<token>"}`, rate limit 20 per client address a min
 `POST /api/auth/register/finish` with `{"credential": …, "session_transport": "cookie" | "header"}`. In one
 transaction it consumes the link, re-checks its rules, stores the passkey and opens a session; `device` and `recovery`
 do more, below. Answers: `200` signed in ([transport](#getting-a-token)); `404 not_found` (the link or its rules);
-`409 conflict` (this credential is already registered); `400 invalid` (the ceremony expired or did not verify).
+`409 conflict` (this credential is already registered; for a recovery link, to someone other than the person it
+restores; the link stays unused); `400 invalid` (the ceremony expired or did not verify).
 
 ## Device links
 
@@ -382,7 +383,8 @@ or an app, to themselves. Routes exist only with `auth.Options.DeviceLinks`.
 ```
 
 - The URL is answered once and never stored, logged or audited.
-- At most 5 live device links per person: a sixth is `409 conflict` ("withdraw a pending device link first").
+- At most 5 live device links per person: a sixth is `409 conflict` ("withdraw a pending device link first"). Links
+  the operator issues (`issue-link`) do not count against it when they are made.
 - Stored as an invite: `Kind: device`, `AccountID` and `PersonID` and `CreatedBy` = the person, `Name` = their name,
   24 hours.
 - Audit: `auth.device-link.create` (target: the link id), `auth.device-link.revoke`.
@@ -446,12 +448,16 @@ Request body: none or `{}`. Answer of a `POST`:
 
 **Where a live link shows**, only with `Recovery` set:
 
-- `GET /api/account`, each member row, to an owner only: `"recovery": {"id", "created_at", "expires_at",
-  "created_by": {"id", "name"}}` or `null`.
+- `GET /api/account`, to an owner, on each member row **the viewer may recover now** (`MayRecover(viewer, row,
+  now)`): `"recovery": {"id", "created_at", "expires_at", "created_by": {"id", "name"}}`, or `null` when there is no
+  live link. Every other row (the viewer, the superadmin, an inactive person, a role the chain does not allow) has no
+  `recovery` key at all, and neither has any row for a member. The key's presence is what offers "Restore access".
 - `GET /api/admin/accounts`, each row: `"owners": [{"id", "name", "recovery": … or null}]`, the account's owners who
-  are not superadmins, oldest first. Without `Recovery` the row is v0.4.3's. With it, `owners` joins the keys an
-  application's `SummaryFields` may not use.
+  are not superadmins, oldest first; `recovery` by the same rule (present only on an owner the viewer may recover
+  now). Without `Recovery` the row is v0.4.3's. With it, `owners` joins the keys an application's `SummaryFields` may
+  not use.
 - A link whose rules no longer hold (the issuer or the person changed) is not listed: it cannot be redeemed.
+- A `DELETE` by someone who neither made the live link nor may recover the person now is `403 recovery_refused`.
 
 ```json
 {"id": "acc_carlos2222222222", "name": "The Carlos Family", "members": 3, "created_at": "2026-11-02T10:00:00.000Z",
@@ -678,7 +684,8 @@ auth.Options{ /* ... */
 | `Product` | optional; a `<Product>` of the [native User-Agent](#kind-and-label); unique | an app session with it is labelled `"<Name> on <model>"` |
 
 `New` refuses an entry with neither `AAGUID` nor `Product`. With `Apps` set, every row of `GET /api/me/passkeys` has
-`"app"`: the matching `Name` or `null`. Without `Apps`, the rows are v0.4.3's. An application may add other
+`"app"`: the matching `Name` or `null` (so does the passkey object that `POST /api/me/passkeys/finish` and `PATCH
+/api/me/passkeys/{id}` answer). Without `Apps`, the rows are v0.4.3's. An application may add other
 authenticators' AAGUIDs the same way (a password manager's), with `Name` only and `AAGUID`.
 
 ### Domains built into the app
@@ -698,6 +705,7 @@ without code changes:
 | form | `https://host[:port]`, lowercase, nothing after the authority |
 | host | the RP ID or a subdomain of it |
 | default | none: only the public URL |
+| repeats | an entry repeated, or equal to the public URL, is refused by `New` |
 
 ### The test vector
 
@@ -735,6 +743,11 @@ inputs (a test-only private key). Both sides build the same structures from the 
 - ECDSA signatures are randomized, so `signature` is not compared: each side verifies the other's.
 - The Go test runs the file's registration and assertion through the real `register/finish` and `login/finish`
   (with the ceremony's challenge fixed in the test), so the vector is accepted by the server, not only well formed.
+- `user_handle` holds the person id as plain text (`per_alice22222222222`); the credential's `response.userHandle` is
+  base64url of its bytes. Hex fields are lowercase.
+- `GK_APP_AUTH_VECTOR=<path> go test ./auth -run TestAppAuthenticatorVector` checks another file of this shape (an
+  app's own output, with its own signature) the same way: every deterministic field against the inputs, the signature
+  against the public key, and both ceremonies through the server.
 
 ## Discovery
 

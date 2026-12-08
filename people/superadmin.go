@@ -19,15 +19,17 @@ type adminAccountJSON struct {
 	Owners    *[]ownerJSON   `json:"owners,omitempty"` // only with Options.Recovery
 }
 
-// ownerJSON is an owner of an account who is not a superadmin, with their live recovery link or null.
+// ownerJSON is an owner of an account who is not a superadmin. recovery, their live recovery link or null, is there
+// only when the viewer may recover them now (core.MayRecover).
 type ownerJSON struct {
-	ID       core.PersonID    `json:"id"`
-	Name     string           `json:"name"`
-	Recovery *recoveryRowJSON `json:"recovery"`
+	ID   core.PersonID `json:"id"`
+	Name string        `json:"name"`
+	*memberRecoveryJSON
 }
 
-// ownersOf lists the owners of account a who are not superadmins, oldest first, with their recovery links.
-func (s *Service) ownersOf(ctx context.Context, a core.AccountID) (*[]ownerJSON, error) {
+// ownersOf lists the owners of account a who are not superadmins, oldest first, with their recovery links as v may
+// see them.
+func (s *Service) ownersOf(ctx context.Context, v core.Viewer, a core.AccountID) (*[]ownerJSON, error) {
 	people, err := s.Members(ctx, a)
 	if err != nil {
 		return nil, err
@@ -41,11 +43,15 @@ func (s *Service) ownersOf(ctx context.Context, a core.AccountID) (*[]ownerJSON,
 		if p.Role != core.RoleOwner || p.Superadmin {
 			continue
 		}
-		rec, err := recs.row(ctx, p)
-		if err != nil {
-			return nil, err
+		row := ownerJSON{ID: p.ID, Name: p.Name}
+		if core.MayRecover(v.Person, p, recs.now) {
+			rec, err := recs.row(ctx, p)
+			if err != nil {
+				return nil, err
+			}
+			row.memberRecoveryJSON = &memberRecoveryJSON{Recovery: rec}
 		}
-		out = append(out, ownerJSON{ID: p.ID, Name: p.Name, Recovery: rec})
+		out = append(out, row)
 	}
 	return &out, nil
 }
@@ -74,7 +80,7 @@ func (s *Service) listAccounts(w http.ResponseWriter, r *http.Request) {
 			CreatedAt: rfc3339(sum.Account.CreatedAt)}
 		var err error
 		if s.o.Recovery != nil {
-			out.Owners, err = s.ownersOf(ctx, sum.Account.ID)
+			out.Owners, err = s.ownersOf(ctx, viewer(r), sum.Account.ID)
 		}
 		var row []byte
 		if err == nil {
