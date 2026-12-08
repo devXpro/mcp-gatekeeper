@@ -1,8 +1,8 @@
 # Native clients, device links, recovery links and sessions
 
-**Status: the design of v0.5.0.** Until v0.5.0 is released, nothing in this document exists in the code. It is the
-contract that the backend, the UI package, an embedding application and a native app are built against, so every
-endpoint here is given with its method, path, JSON, status and error codes.
+**Status: implemented in v0.5.0.** This is the contract that the backend, the UI package, an embedding application
+and a native app are built against, so every endpoint here is given with its method, path, JSON, status and error
+codes.
 
 The example application is a multi-module hub ("Family Hub") with an iPhone app ("AI Family Hub"), served at
 `https://hub.example.org`. Its brand is `Product: "Family Hub"`, `SessionCookie: "__Host-fh_session"`,

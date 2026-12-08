@@ -9,7 +9,7 @@ You write the MCP server. The gatekeeper decides who may call it. It is a Go lib
 in two applications: a multi-module hub (one MCP endpoint per module, MongoDB) and a home hub (one endpoint for a
 household, SQLite).
 
-Current version: **v0.4.0** ([changelog](CHANGELOG.md)). MIT licensed.
+Current version: **v0.5.0** ([changelog](CHANGELOG.md)). MIT licensed.
 
 ## Why
 

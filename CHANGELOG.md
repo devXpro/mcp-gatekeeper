@@ -6,6 +6,8 @@ API).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-08
+
 Native clients of the account API, device links, recovery links and the sessions list (v0.5.0, the design in
 [docs/NATIVE.md](docs/NATIVE.md)). Everything that changes an answer is opt-in: with every new option off, every
 existing answer is v0.4.3's, byte for byte (`TestBrowserAnswersAreThoseOfV043` compares the bodies and headers of the
@@ -102,11 +104,16 @@ same strings and the same screens.
   - «Восстановить доступ» (`RecoverySheet`): from the person's sheet, which now exists without a permission catalog
     when member rows carry `recovery`, and from the superadmin's family sheet for its `owners`; the consequences first,
     then step-up and the link with «Отозвать»; a live link on the row with «Отозвать»; `error.recovery_refused`.
-  - `/join` words device and recovery links; the shell shows the recovery notice once and acknowledges it.
-  - `appLinks` (`{ scheme?, appStoreUrl? }`, each optional): «Открыть в приложении» (copies the link, then opens
-    `<scheme>://open?hub=…&kind=…`, never with a token) and «Скачать в App Store» on `/join` and in the device-link
-    sheet.
-  - Words for the new audit actions; every new string in English and Russian (the other 12 empty for now).
+  - `/join` words device and recovery links; the shell shows the recovery notice once, with the person's AI
+    connections and «Отключить все», and acknowledges it; a read-only banner on the account and passkeys pages while
+    a recovery link for the signed-in person is pending (`pending_recovery`).
+  - `appLinks` (`{ scheme?, appStoreUrl?, name? }`, each optional): «Открыть в приложении» only opens
+    `<scheme>://open?hub=…&kind=…` (never a token, never touching the clipboard; never offered for a recovery link),
+    «Копировать ссылку» copies it explicitly with a hint naming the one app to paste it into (`name`), and «Скачать в
+    App Store» on `/join` and in the device-link sheet.
+  - Passkey rows that only claim the application (a known AAGUID) show its name with the generic key icon: an AAGUID
+    is a hint, not proof.
+  - Words for the new audit actions; every string in all 14 languages.
   - New exports: `SessionsPage`, `SignOutOthers`, `DeviceLinkSheet`, `PendingDeviceLinks`, `RecoverySheet`,
     `AppLinkButtons`, `TimedLink`, `useSessions`, `useDeviceLinks`, `absent`, `mayRecover`, `fmtDuration`,
     `appLinkUrl`, `validAppLinks`, `openAppLink`, and the wire types `Session`, `DeviceLink`, `CreatedDeviceLink`,
@@ -332,7 +339,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.0...v0.4.1
