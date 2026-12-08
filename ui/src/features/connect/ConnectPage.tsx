@@ -25,15 +25,13 @@ import { spring } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Connection } from '../../lib/types'
+import { CHATGPT_URL, claudeConnectorLink } from './links'
 
-// Сервисы (/connect): every resource of the account as a card: its connection address, one tap to add
-// it to ChatGPT or Claude (the address is copied, the assistant's connector page opens) and the person's connections
-// with a revoke button (standing keys among them, e.g. legacy keys of ChatGPT Sites, revoked by the owner). The
-// application fills the rest through the connect slots (a multi-module hub: the status pill, the owner's setup form and the
-// switch).
-
-const CHATGPT_URL = 'https://chatgpt.com/plugins'
-const CLAUDE_URL = 'https://claude.ai/customize/connectors'
+// Сервисы (/connect): every resource of the account as a card: its connection address, one tap to add it to ChatGPT
+// or Claude (Claude's add dialog opens with the address filled in; for ChatGPT the address is copied and its Plugins
+// page opens) and the person's connections with a revoke button (standing keys among them, e.g. legacy keys of ChatGPT
+// Sites, revoked by the owner). The application fills the rest through the connect slots (a multi-module hub: the
+// status pill, the owner's setup form and the switch).
 
 /** resourceOf reads a connection's resource id (the API sends the id; an object with one is accepted too). */
 function resourceOf(c: Connection) {
@@ -183,9 +181,10 @@ function ServiceCard({
   const collapsible = open !== undefined
 
   const copyAndOpen = (assistant: 'chatgpt' | 'claude') => {
-    // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab.
+    // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab. Claude's
+    // link fills the address in by itself, so there the copy is only a fallback and needs no toast.
     void copyText(m.mcp_url).then((ok) => {
-      if (ok) toast(t('connect.copied', { assistant: assistantName(assistant) }))
+      if (ok && assistant === 'chatgpt') toast(t('connect.copied', { assistant: assistantName(assistant) }))
     })
   }
 
@@ -263,7 +262,7 @@ function ServiceCard({
                     {t('connect.chatgpt')}
                   </ButtonAnchor>
                   <ButtonAnchor
-                    href={CLAUDE_URL}
+                    href={claudeConnectorLink(m.name, m.mcp_url)}
                     variant="tinted"
                     size="md"
                     onClick={() => copyAndOpen('claude')}

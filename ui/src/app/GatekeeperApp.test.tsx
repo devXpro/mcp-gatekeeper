@@ -99,7 +99,13 @@ describe('GatekeeperApp', () => {
     expect(within(card).getByLabelText('Адрес для подключения')).toHaveTextContent('https://hub.example/mcp/notes')
     expect(await within(card).findByRole('button', { name: 'Отключить ChatGPT (Алиса)' })).toBeInTheDocument()
     // hintKey replaced the footnote of the unconfigured resource.
-    expect(within(card).queryByText('Адрес скопируется сам: вставьте его в новый коннектор, потом подтвердите вход здесь.')).toBeNull()
+    expect(within(card).queryByText(/Claude откроет окно добавления/)).toBeNull()
+    // Claude's button is its install link, the name and the address filled in; ChatGPT's opens the Plugins page.
+    expect(within(card).getByRole('link', { name: /Подключить в Claude/ })).toHaveAttribute(
+      'href',
+      'https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=%D0%94%D0%BD%D0%B5%D0%B2%D0%BD%D0%B8%D0%BA&connectorUrl=https%3A%2F%2Fhub.example%2Fmcp%2Fnotes',
+    )
+    expect(within(card).getByRole('link', { name: /Подключить в ChatGPT/ })).toHaveAttribute('href', 'https://chatgpt.com/plugins')
 
     // The owner sees a resource that is off: its card, without the body, with the end slot.
     const off = screen.getByRole('region', { name: 'Выключен' })

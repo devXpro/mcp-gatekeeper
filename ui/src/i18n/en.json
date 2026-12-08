@@ -143,7 +143,7 @@
   "connect.empty.member": "Your family's owner hasn't switched on any services yet.",
   "connect.empty.text": "The hub's administrator hasn't opened any services to your family yet.",
   "connect.empty.title": "No services yet",
-  "connect.hint": "The address is copied for you: paste it into a new connector, then confirm here.",
+  "connect.hint": "Claude opens its add dialog with the address filled in. For ChatGPT the address is copied for you: press “+”, add a custom MCP server and paste the address. Then confirm the sign-in here.",
   "connect.intro": "Connect them to ChatGPT or Claude — every service has its own address.",
   "connect.revoke": "Disconnect",
   "connect.revoke.confirm": "Disconnect {{assistant}} from {{module}}?",
