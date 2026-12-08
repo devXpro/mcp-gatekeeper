@@ -6,6 +6,18 @@ API).
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-08
+
+### Changed
+
+- **UI package:** the connect page's Claude button is Anthropic's custom-connector install link
+  (`claude.ai/customize/connectors?modal=add-custom-connector&connectorName=…&connectorUrl=…`).
+  - Claude's "Add custom connector" dialog opens with the resource's name and MCP address filled in, and the person
+    confirms there.
+  - The address is still copied, silently, as a fallback.
+- ChatGPT has no such link yet, so its button still copies the address (with the toast) and opens the Plugins page.
+- The footnote under the buttons (`connect.hint`, EN and RU) says what each assistant does.
+
 ## [0.4.2] - 2026-12-08
 
 ### Added
@@ -179,7 +191,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.3.0...v0.4.0
