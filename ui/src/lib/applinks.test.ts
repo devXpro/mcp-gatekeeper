@@ -25,4 +25,12 @@ describe('app links', () => {
     expect(validAppLinks({})).toBeNull()
     expect(validAppLinks({ scheme: 'javascript', appStoreUrl: 'http://example.com' })).toBeNull()
   })
+
+  it('keeps a short plain app name, and drops one that could pass for a link', () => {
+    expect(validAppLinks({ scheme: 'familyhub', name: ' AI Family Hub ' })).toEqual({ scheme: 'familyhub', appStoreUrl: undefined, name: 'AI Family Hub' })
+    expect(validAppLinks({ scheme: 'familyhub', name: 'evil.example/app' })).toEqual({ scheme: 'familyhub', appStoreUrl: undefined })
+    expect(validAppLinks({ scheme: 'familyhub', name: 'x'.repeat(41) })).toEqual({ scheme: 'familyhub', appStoreUrl: undefined })
+    // A name alone is not an app.
+    expect(validAppLinks({ name: 'AI Family Hub' })).toBeNull()
+  })
 })

@@ -80,6 +80,18 @@ describe('recovery links', () => {
     expect(hub.state.account.members?.find((m) => m.id === bella.id)?.recovery).toBeNull()
   })
 
+  it('the recovery link of the issuer\'s sheet is never offered to «Открыть в приложении», even with an app', async () => {
+    mockHub({ account: account([alice, bella]), stepUp: true })
+    renderAccount({ appLinks: { scheme: 'familyhub' } })
+    await userEvent.click(await screen.findByRole('button', { name: /^Bella/ }))
+    await userEvent.click(within(await screen.findByRole('dialog', { name: 'Bella' })).getByRole('button', { name: 'Восстановить доступ' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Восстановить доступ' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Создать ссылку восстановления' }))
+    expect(await within(sheet).findByLabelText('Ссылка восстановления')).toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+    expect(within(sheet).queryByText(/Откроет приложение/)).toBeNull()
+  })
+
   it('a live link shows on the row, with «Отозвать»', async () => {
     const live = { id: 'inv_recover222222222', created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 5 * 3_600_000).toISOString(), created_by: { id: ALICE.person.id, name: 'Alice' } }
     const hub = mockHub({ account: account([alice, { ...bella, recovery: live }]) })

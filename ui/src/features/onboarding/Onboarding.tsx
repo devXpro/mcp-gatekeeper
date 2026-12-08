@@ -195,7 +195,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             info={info}
             kind={kind}
             family={quote(info?.account_name ?? '', lang)}
-            appLink={token && <AppLinkButtons url={joinUrl(token)} kind={kind} />}
+            appLink={token && <AppLinkButtons url={joinUrl(token)} kind={kind} withCopy />}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center pt-12 text-center">
@@ -214,7 +214,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             </Rise>
             {token && appLinkKind(kind) && (
               <Rise delay={0.24} className="mt-8 w-full">
-                <AppLinkButtons url={joinUrl(token)} kind={appLinkKind(kind) ?? 'invite'} />
+                <AppLinkButtons url={joinUrl(token)} kind={appLinkKind(kind) ?? 'invite'} withCopy />
               </Rise>
             )}
           </div>
@@ -404,7 +404,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   )
 }
 
-/** joinUrl is the link this page was opened with, for «Открыть в приложении» to copy (the address bar lost it). */
+/** joinUrl is the link this page was opened with, for the explicit «Копировать ссылку» button (the address bar lost it). */
 function joinUrl(token: string) {
   return `${window.location.origin}/join#t=${encodeURIComponent(token)}`
 }

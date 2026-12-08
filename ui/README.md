@@ -128,7 +128,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
-| `appLinks` | The application's native app, `{ scheme?, appStoreUrl? }`, each part optional ([below](#device-links-sessions-and-recovery)). | none: nothing about an app shows |
+| `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name? }`, each part optional ([below](#device-links-sessions-and-recovery)). | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
@@ -194,7 +194,8 @@ without the Go options sees the screens it saw before.
   (`POST /api/me/device-links`) and shows the QR code, the link with copy and share, and the time left; an expired
   link dims and offers «Создать новую». The pending links are listed under the button, each with «Отозвать»
   (`DELETE /api/me/device-links/{id}`); the sixth pending link (`409 conflict`) is explained. Passkey rows with
-  `"app"` (`auth.Options.Apps`) show the app's name and the brand's glyph.
+  `"app"` (`auth.Options.Apps`) show the app's name, with the generic key glyph: a claimed app id is a hint, not proof,
+  so such a row never gets the application's own icon.
 - **«Где выполнен вход»** (`/account/sessions`, a row on `/account` with the count): `GET /api/me/sessions`, each row
   worded from `client`, `platform` and `kind` (`sessions.label`, `sessions.kind.*`; the server's English `label` is
   never shown), this device marked. «Выйти» on this device signs out; on another one it asks for a step-up, then
@@ -213,12 +214,25 @@ without the Go options sees the screens it saw before.
 - **`/join`** words a `device` link («Подключить это устройство», whose it is) and a `recovery` link (whose, who made
   it, the consequences) before the passkey step; neither asks for a name, and `register/begin` gets the token alone.
 - **The recovery notice:** when `GET /api/me` has `recovery_notice`, the shell shows «Доступ восстановлен» with who and
-  when, once, and acknowledges it with `DELETE /api/me/recovery-notice`.
-- **App links:** with `appLinks.scheme`, `/join` and the device-link sheet offer «Открыть в приложении»: on a tap it
-  copies the whole `https://…/join#t=…` link, then opens `<scheme>://open?hub=<origin>&kind=<invite|device|recovery>`,
-  which never carries the token (any app may claim a scheme). With `appLinks.appStoreUrl` (an `https` URL) they
-  offer «Скачать в App Store». Each part shows on its own (a TestFlight-only app passes a scheme alone); a scheme
-  that is not a custom one (`http`, `https`, `javascript`, …) is ignored.
+  when, once, and acknowledges it with `DELETE /api/me/recovery-notice`. A recovery keeps the person's AI connections,
+  including any made by whoever held the access before, so under who and when the notice lists the person's own
+  connections (from `GET /api/account/connections`: assistant, resource, connected date), says they stay until ended,
+  and offers «Отключить все» (after a question, each one through `DELETE /api/account/connections/{id}`, with a
+  step-up if the hub asks for one). Without connections nothing is added.
+- **A pending recovery link for the signed-in person:** while `GET /api/me` carries `pending_recovery`
+  (`{ created_by: { id, name }, expires_at }`, absent otherwise), the account and passkeys pages show a read-only
+  banner: who made the link, until when, and to tell them if the person did not ask for it. There is no button: the
+  person cannot withdraw it.
+- **App links:** with `appLinks.scheme`, `/join` (invites and device links) and the device-link sheet offer «Открыть в
+  приложении». A tap only navigates to `<scheme>://open?hub=<origin>&kind=<invite|device>`, which never carries the
+  token (any app may claim a scheme); it **never touches the clipboard**. Copying the `https://…/join#t=…` link is
+  the person's own tap: the link field's «Скопировать» in the device-link sheet, «Копировать ссылку» on `/join`. A
+  hint under the button says to paste the link only into the application's app: by name with `appLinks.name`
+  («…только в приложение AI Family Hub»; a short plain label, no `/ : @ < >`), otherwise "the app". **A recovery link
+  is never offered «Открыть в приложении»** (nor a copy button or the hint), on `/join` or anywhere else: it is the
+  most valuable token, and its QR code or a universal link reaches the app. With `appLinks.appStoreUrl` (an `https`
+  URL) the pages offer «Скачать в App Store», recovery links included. Each part shows on its own (a TestFlight-only
+  app passes a scheme alone); a scheme that is not a custom one (`http`, `https`, `javascript`, …) is ignored.
 
 ### Sign-in and join with these options
 

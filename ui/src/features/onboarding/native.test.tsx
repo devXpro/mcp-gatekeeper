@@ -11,7 +11,8 @@ import { mockHub, token } from '../../test/hub'
 
 // /join for the links of docs/NATIVE.md: a device link («Подключить это устройство») and a recovery link (whose, who
 // made it, and the consequences before the passkey prompt). Neither asks for a name or sends one. With `appLinks`,
-// «Открыть в приложении» copies the page's link and opens `<scheme>://open?hub=…&kind=…` without the token.
+// «Открыть в приложении» only opens `<scheme>://open?hub=…&kind=…` (no token, nothing copied; a recovery link gets none),
+// and the page's link is copied by its own explicit button.
 
 vi.mock('../../lib/passkeys', async (importOriginal) => ({
   ...(await importOriginal<typeof Passkeys>()),
@@ -88,22 +89,52 @@ describe('join: device and recovery links', () => {
     expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
   })
 
+  const appLinks = { scheme: 'familyhub', appStoreUrl: 'https://apps.apple.com/app/id0000000000' }
+
   it.each([
     ['member', 'invite'],
     ['device', 'device'],
-    ['recovery', 'recovery'],
-  ] as const)('with appLinks, a %s link opens the app with kind=%s and never the token', async (kind, hint) => {
+  ] as const)('with appLinks, a %s link opens the app with kind=%s: never the token, never the clipboard', async (kind, hint) => {
     mockHub({ tokens: { [T]: { kind, name: 'Bella', account_name: 'Home', issued_by: 'Alice' } } })
-    openJoin({ appLinks: { scheme: 'familyhub', appStoreUrl: 'https://apps.apple.com/app/id0000000000' } })
+    openJoin({ appLinks })
     await userEvent.click(await screen.findByRole('button', { name: 'Открыть в приложении' }))
 
-    expect(copyText).toHaveBeenCalledWith(`${window.location.origin}/join#t=${T}`)
+    expect(copyText).not.toHaveBeenCalled()
     const url = String(vi.mocked(openAppLink).mock.calls[0][0])
     expect(url).toBe(`familyhub://open?hub=${encodeURIComponent(window.location.origin)}&kind=${hint}`)
     expect(url).not.toContain(T)
     expect(url).not.toMatch(/[?&]t=/)
-    expect(vi.mocked(copyText).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(openAppLink).mock.invocationCallOrder[0])
     expect(screen.getByRole('link', { name: 'Скачать в App Store' })).toHaveAttribute('href', 'https://apps.apple.com/app/id0000000000')
+  })
+
+  it.each(['member', 'device'] as const)('a %s link is copied only with its own explicit button, and the hint names the app', async (kind) => {
+    mockHub({ tokens: { [T]: { kind, name: 'Bella', account_name: 'Home' } } })
+    openJoin({ appLinks: { ...appLinks, name: 'AI Family Hub' } })
+    await userEvent.click(await screen.findByRole('button', { name: 'Копировать ссылку' }))
+    expect(copyText).toHaveBeenCalledWith(`${window.location.origin}/join#t=${T}`)
+    expect(openAppLink).not.toHaveBeenCalled()
+    expect(screen.getByText('Откроет приложение на этом хабе. Чтобы продолжить в нём, скопируйте ссылку и вставьте её только в приложение AI Family Hub.')).toBeInTheDocument()
+    expect((await screen.findAllByText('Ссылка скопирована: вставляйте её только в приложение'))[0]).toBeInTheDocument()
+  })
+
+  it('a recovery link has no «Открыть в приложении», no copy button and no hint; the App Store page stays', async () => {
+    mockHub({ tokens: { [T]: { kind: 'recovery', name: 'Bella', account_name: 'Home', issued_by: 'Alice' } } })
+    openJoin({ appLinks })
+    expect(await screen.findByRole('heading', { name: 'Восстановление доступа' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Скачать в App Store' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Копировать ссылку' })).toBeNull()
+    expect(screen.queryByText(/Откроет приложение/)).toBeNull()
+    expect(openAppLink).not.toHaveBeenCalled()
+    expect(copyText).not.toHaveBeenCalled()
+  })
+
+  it('a recovery link with only a scheme shows nothing about an app', async () => {
+    mockHub({ tokens: { [T]: { kind: 'recovery', name: 'Bella', account_name: 'Home', issued_by: 'Alice' } } })
+    openJoin({ appLinks: { scheme: 'familyhub' } })
+    expect(await screen.findByRole('heading', { name: 'Восстановление доступа' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
   })
 
   it.each([

@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import type {
   Account,
   AdminAccount,
+  Connection,
   CreatedDeviceLink,
   CreatedRecovery,
   DeviceLink,
@@ -33,6 +34,10 @@ export interface HubState {
   /** null: auth.Options.DeviceLinks is off (the routes answer 404) */
   deviceLinks: DeviceLink[] | null
   adminAccounts: AdminAccount[]
+  /** GET /api/account/connections; DELETE /api/account/connections/{id} takes one away */
+  connections: Connection[]
+  /** DELETE /api/account/connections/{id} answers 403 step_up_required until the step-up is done */
+  connectionsStepUp: boolean
   /** the people core.MayRecover refuses besides yourself (the superadmin, an inactive person) */
   unrecoverable: string[]
   /** a step-up is fresh */
@@ -91,6 +96,8 @@ export function defaultState(): HubState {
     ],
     deviceLinks: [],
     adminAccounts: [],
+    connections: [],
+    connectionsStepUp: false,
     unrecoverable: [],
     stepUp: false,
     linkTtlMs: 24 * 3_600_000,
@@ -221,7 +228,17 @@ function handle(s: HubState, method: string, url: string, body: Record<string, u
 
   // ---------------------------------------------------------------- account
   if (route === 'GET /api/account') return json(200, s.account)
-  if (route === 'GET /api/account/connections') return json(200, [])
+  if (route === 'GET /api/account/connections') return json(200, s.connections)
+  if ((m = /^DELETE \/api\/account\/connections\/([^/]+)$/.exec(route))) {
+    const id = decodeURIComponent(m[1])
+    if (!s.connections.some((c) => c.grant_id === id)) return error(404, 'not_found')
+    if (s.connectionsStepUp) {
+      const refused = needStepUp(s)
+      if (refused) return refused
+    }
+    s.connections = s.connections.filter((c) => c.grant_id !== id)
+    return noContent()
+  }
   if ((m = /^(POST|DELETE) \/api\/account\/members\/([^/]+)\/recovery$/.exec(route))) {
     const id = decodeURIComponent(m[2])
     const p = (s.account.members ?? []).find((x) => x.id === id)

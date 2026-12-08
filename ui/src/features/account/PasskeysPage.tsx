@@ -9,7 +9,6 @@ import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet, Sheet, SheetFooter } from '../../components/ui/sheet'
 import { IconTile } from '../../components/ui/tile'
-import { brand } from '../../config'
 import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
@@ -21,6 +20,7 @@ import { absent, qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/
 import { toast } from '../../lib/toast'
 import type { Begin, Passkey } from '../../lib/types'
 import { DeviceLinkSheet, PendingDeviceLinks } from './DeviceLinks'
+import { PendingRecoveryBanner } from './PendingRecovery'
 import { SignOutOthers } from './SessionsPage'
 
 // Ключи входа: rename, remove (step-up, never the last one), add one more for another device, «Подключить устройство»
@@ -73,6 +73,7 @@ export function PasskeysPage() {
 
   return (
     <Page title={t('passkeys.title')} back={{ to: '/account', label: t('tab.account') }}>
+      <PendingRecoveryBanner />
       {passkeys.error && !passkeys.data ? (
         <ErrorState text={errorText(passkeys.error, t)} onRetry={() => void passkeys.refetch()} />
       ) : !passkeys.data ? (
@@ -85,7 +86,9 @@ export function PasskeysPage() {
                 key={pk.id}
                 onClick={() => setOpen(pk)}
                 iconInset
-                leading={pk.app ? <IconTile icon={brand().icon} color="blue" /> : <IconTile icon={glyphFor(pk.name)} color="gray" />}
+                // A passkey that only claims the app (its authenticator reported the app's id) is a hint, not proof: it gets the
+                // generic key glyph, never the application's own icon; the app's name stays in the subtitle.
+                leading={<IconTile icon={pk.app ? KeyRound : glyphFor(pk.name)} color="gray" />}
                 title={pk.name}
                 subtitle={[
                   // The application's app (auth.Options.Apps), unless the passkey still carries its name.

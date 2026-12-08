@@ -1,4 +1,4 @@
-import { Share, Smartphone } from 'lucide-react'
+import { Copy, Share, Smartphone } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../app/context'
@@ -6,7 +6,7 @@ import { useLang } from '../i18n'
 import { appLinkUrl, openAppLink, type AppLinkKind } from '../lib/applinks'
 import { copyText } from '../lib/clipboard'
 import { cn } from '../lib/cn'
-import { fmtDateTime, fmtDuration } from '../lib/format'
+import { fmtDateTime, fmtDuration, ltr } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { toast } from '../lib/toast'
 import { Button, ButtonAnchor } from './ui/button'
@@ -108,24 +108,44 @@ export function TimedLink({
 /**
  * AppLinkButtons are «Открыть в приложении» (with `appLinks.scheme`) and «Скачать в App Store» (with
  * `appLinks.appStoreUrl`); nothing without `appLinks`.
- * Opening copies the whole https link (the app offers to paste it) and then opens `<scheme>://open?hub=…&kind=…`,
- * which never carries the token: another app may own the same scheme.
+ * Opening only navigates to `<scheme>://open?hub=…&kind=…`: it never touches the clipboard and never carries the token
+ * (any app may claim the scheme). Copying the https link is the person's own, explicit tap: beside the button
+ * (`withCopy`, on the join page, which has no other copy control) or at the link field above it. The hint under the
+ * button names the one app to paste it into.
+ * A recovery link is the most valuable token: it gets no «Открыть в приложении» at all, only the App Store page.
  */
-export function AppLinkButtons({ url, kind, className }: { url: string; kind: AppLinkKind; className?: string }) {
+export function AppLinkButtons({ url, kind, withCopy, className }: { url: string; kind: AppLinkKind; withCopy?: boolean; className?: string }) {
   const { t } = useTranslation()
+  const lang = useLang()
   const { appLinks } = useApp()
-  if (!appLinks) return null
-  const { scheme } = appLinks
-  const open = async (scheme: string) => {
+  // A recovery link is never offered to «Открыть в приложении»: scan its QR code from another screen instead.
+  const scheme = kind === 'recovery' ? undefined : appLinks?.scheme
+  if (!appLinks || (!scheme && !appLinks.appStoreUrl)) return null
+  const copy = async () => {
     if (await copyText(url)) toast(t('applinks.copied'), 'info')
-    openAppLink(appLinkUrl(scheme, url, kind))
   }
   return (
     <div className={cn('flex w-full flex-col gap-2', className)}>
       {scheme && (
-        <Button variant="tinted" size="md" className="w-full" icon={<Smartphone aria-hidden className="size-5" />} onClick={() => void open(scheme)}>
-          {t('applinks.open')}
-        </Button>
+        <>
+          <Button
+            variant="tinted"
+            size="md"
+            className="w-full"
+            icon={<Smartphone aria-hidden className="size-5" />}
+            onClick={() => openAppLink(appLinkUrl(scheme, url, kind))}
+          >
+            {t('applinks.open')}
+          </Button>
+          {withCopy && (
+            <Button variant="tinted" size="md" className="w-full" icon={<Copy aria-hidden className="size-5" />} onClick={() => void copy()}>
+              {t('applinks.copy')}
+            </Button>
+          )}
+          <p className="px-1 text-center type-footnote text-label-2">
+            {appLinks.name ? t('applinks.hint.named', { app: ltr(appLinks.name, lang) }) : t('applinks.hint')}
+          </p>
+        </>
       )}
       {appLinks.appStoreUrl && (
         <ButtonAnchor href={appLinks.appStoreUrl} variant="plain" size="md" className="w-full">

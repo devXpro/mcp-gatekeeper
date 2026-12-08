@@ -29,6 +29,12 @@ export interface RecoveryNotice {
   by: { id: string; name: string }
 }
 
+/** A recovery link made for the signed-in person that still waits (docs/NATIVE.md, The notice); read only. */
+export interface PendingRecovery {
+  created_by: { id: string; name: string }
+  expires_at: string
+}
+
 /** GET /api/me */
 export interface Me {
   person: MePerson
@@ -36,6 +42,8 @@ export interface Me {
   step_up_until?: string | null
   /** present once after a recovery link of the person was redeemed, until DELETE /api/me/recovery-notice */
   recovery_notice?: RecoveryNotice | null
+  /** present while a recovery link made for this person waits to be opened, absent otherwise */
+  pending_recovery?: PendingRecovery | null
 }
 
 /** The kind of a one-time link; `device` and `recovery` come with docs/NATIVE.md (v0.5.0). */

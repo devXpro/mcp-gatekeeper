@@ -135,10 +135,10 @@ Some Go options change what the screens may do. Keep both sides in step:
 | `people.Options.Fields` adds `resources` | `<GatekeeperApp resources={(a) => a.resources ?? []} />` feeds the connect page |
 | `oauth.Options.NativeApps` | nothing: the consent screen handles native apps by itself |
 | `auth.Options.DeviceLinks` | nothing: «Подключить устройство» shows when `GET /api/me/device-links` answers |
-| `auth.Options.Apps` | nothing: passkey rows with `app` show the app's name |
+| `auth.Options.Apps` | nothing: passkey rows with `app` show the app's name (and the generic key glyph, never the application's icon) |
 | `people.Options.Recovery` | nothing: «Восстановить доступ» shows when member rows carry `recovery` and admin rows `owners` |
 | the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
-| an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl }} />`, either part optional |
+| an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link |
 
 A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}`. Use
 `oauth.ResourceURL(site.PublicURL, paths, id)` for `mcp_url`. A member sees only the enabled resources, and an off

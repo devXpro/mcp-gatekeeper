@@ -25,6 +25,7 @@ import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
 import { InviteSheet } from './InviteSheet'
 import { LanguageName } from './ChoicePages'
+import { PendingRecoveryBanner } from './PendingRecovery'
 import { MemberSheet, type MemberOpen } from './MemberSheet'
 import { RecoverySheet, RevokeRecoveryButton, type RecoveryTarget } from './RecoverySheet'
 
@@ -97,6 +98,7 @@ export function AccountPage() {
 
   return (
     <Page title={a?.name ?? me?.account.name ?? t('account.title')}>
+      <PendingRecoveryBanner />
       {me && (
         <Section>
           <Row
