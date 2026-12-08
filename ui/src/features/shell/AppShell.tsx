@@ -142,10 +142,10 @@ function Frame({ me }: { me: Me }) {
   }, [navType, location.key, location.pathname, tab])
 
   return (
-    <div className="min-h-dvh lg:pl-[var(--sidebar-w)]">
+    <div className="min-h-dvh lg:ps-[var(--sidebar-w)]">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-dialog focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-dialog focus:px-3 focus:py-2"
       >
         {t('nav.skip')}
       </a>
@@ -224,7 +224,7 @@ function OfflineBanner({ offline }: { offline: boolean }) {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -16, opacity: 0 }}
           transition={fade.fast}
-          className="fixed inset-x-0 top-[calc(44px+env(safe-area-inset-top))] z-20 gutter-x pt-2 lg:left-[var(--sidebar-w)]"
+          className="fixed inset-x-0 top-[calc(44px+env(safe-area-inset-top))] z-20 gutter-x pt-2 lg:start-[var(--sidebar-w)]"
         >
           <div className="mx-auto flex max-w-[720px] items-start gap-3 rounded-lg bg-surface-2 p-3.5 shadow-[var(--shadow-toast)] ring-[0.5px] ring-separator">
             <CloudOff aria-hidden className="mt-0.5 size-5 shrink-0 text-warning" />

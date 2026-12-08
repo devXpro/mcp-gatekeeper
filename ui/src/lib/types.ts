@@ -2,7 +2,11 @@
 // API). Times are RFC 3339 strings. Go encodes empty slices as null, so every list a Go struct sends may be null. An
 // application extends these with its own fields (a multi-module hub: `modules` on GET /api/account).
 
-export type Lang = 'ru' | 'en'
+/**
+ * A UI language the package knows (i18n/languages.ts lists them with their names). An application offers a subset,
+ * configure({ languages }); the default is ru and en.
+ */
+export type Lang = 'en' | 'ru' | 'uk' | 'de' | 'pl' | 'es' | 'fr' | 'it' | 'pt-BR' | 'nl' | 'tr' | 'ar' | 'zh-Hans' | 'zh-Hant'
 export type Role = 'owner' | 'member'
 
 // ---------------------------------------------------------------- auth

@@ -44,7 +44,7 @@ export function Toaster() {
         aria-hidden
         className={cn(
           'pointer-events-none fixed m-0 flex w-max max-w-[calc(100vw-32px)] flex-col gap-2 overflow-visible border-0 bg-transparent p-0',
-          desktop ? 'top-auto right-6 bottom-6 left-auto items-end' : 'inset-x-0 top-[max(12px,env(safe-area-inset-top))] mx-auto items-center',
+          desktop ? 'top-auto end-6 bottom-6 start-auto items-end' : 'inset-x-0 top-[max(12px,env(safe-area-inset-top))] mx-auto items-center',
         )}
       >
         <AnimatePresence initial={false}>
@@ -58,7 +58,7 @@ export function Toaster() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.98 }}
                 transition={spring.snappy}
-                className="flex items-center gap-2 rounded-full bg-dialog py-2.5 pr-4 pl-3 shadow-[var(--shadow-toast)] ring-[0.5px] ring-separator"
+                className="flex items-center gap-2 rounded-full bg-dialog py-2.5 pe-4 ps-3 shadow-[var(--shadow-toast)] ring-[0.5px] ring-separator"
               >
                 <Icon aria-hidden className={cn('size-5 shrink-0', className)} />
                 <span className="truncate type-subheadline font-medium text-label">{t.text}</span>

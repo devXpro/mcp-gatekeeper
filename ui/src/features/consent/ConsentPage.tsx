@@ -19,8 +19,8 @@ import { api, isApiError, isOffline, seg } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { isForeignTxn, returnable } from '../../lib/consent'
 import { errorText } from '../../lib/errors'
-import { quote } from '../../lib/format'
-import { spring } from '../../lib/motion'
+import { ltr, quote } from '../../lib/format'
+import { inlineSign, spring } from '../../lib/motion'
 import { qk, useMe, useTxn } from '../../lib/queries'
 import type { ConsentTool, ConsentTxn, Redirect } from '../../lib/types'
 
@@ -263,7 +263,7 @@ function Consent({
         <div className={cn('transition-opacity duration-200', done && 'pointer-events-none opacity-40')} aria-hidden={done || undefined}>
           {elsewhere && (
             <Rise delay={0.2}>
-              <div role="alert" className="mt-6 flex gap-3 rounded-lg bg-danger/12 px-4 py-3.5 text-left ring-1 ring-danger/40 ring-inset">
+              <div role="alert" className="mt-6 flex gap-3 rounded-lg bg-danger/12 px-4 py-3.5 text-start ring-1 ring-danger/40 ring-inset">
                 <span aria-hidden className="mt-0.5 inline-flex size-[30px] shrink-0 items-center justify-center rounded-sm bg-danger text-white">
                   <ShieldAlert className="size-[18px]" strokeWidth={2.2} />
                 </span>
@@ -305,7 +305,7 @@ function Consent({
                 trailing={<span className="truncate">{txn.client_name || who}</span>}
               />
               <Row title={t('consent.family')} trailing={<span className="truncate">{txn.account.name}</span>} />
-              <Row title={t('consent.return_to')} trailing={<span className="truncate font-mono text-[15px]">{scheme ? `${scheme}:` : txn.redirect_host}</span>} />
+              <Row title={t('consent.return_to')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{scheme ? `${scheme}:` : txn.redirect_host}</span>} />
             </Section>
           </Rise>
         </div>
@@ -321,7 +321,7 @@ function Consent({
           {/* A native app's answer goes to a loopback port or its scheme: it is said where the finger is (review SR M1). */}
           {txn.app && (
             <p id="consent-return" className="px-2 pb-1 text-center type-footnote text-balance text-label-2">
-              {scheme ? t('consent.native.scheme', { app: txn.app.name }) : t('consent.native.return', { address: txn.redirect_host })}
+              {scheme ? t('consent.native.scheme', { app: txn.app.name }) : t('consent.native.return', { address: ltr(txn.redirect_host, lang) })}
             </p>
           )}
           {/* Always said, right where the finger is: a phished link is the one Allow that was not asked for (H1). */}
@@ -389,11 +389,11 @@ function Hero({ assistant, resourceId, state }: { assistant: string; resourceId:
   return (
     <Halo tone={state === 'approved' ? 'success' : 'accent'}>
       <span className="flex items-center">
-        <motion.span initial={{ x: 18, opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
+        <motion.span initial={{ x: 18 * inlineSign(), opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
           <AssistantTile assistant={assistant} size="lg" />
         </motion.span>
         <span className="relative mx-1 inline-flex h-16 w-[76px] items-center justify-center">
-          <svg aria-hidden viewBox="0 0 76 4" className="absolute inset-x-0 top-1/2 h-1 w-full -translate-y-1/2 overflow-visible">
+          <svg aria-hidden viewBox="0 0 76 4" className="absolute inset-x-0 top-1/2 h-1 w-full -translate-y-1/2 overflow-visible rtl:-scale-x-100">
             <motion.path
               d="M4 2 H72"
               stroke="currentColor"
@@ -432,7 +432,7 @@ function Hero({ assistant, resourceId, state }: { assistant: string; resourceId:
           </AnimatePresence>
           </span>
         </span>
-        <motion.span initial={{ x: -18, opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
+        <motion.span initial={{ x: -18 * inlineSign(), opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
           <ResourceTile id={resourceId} size="lg" />
         </motion.span>
       </span>

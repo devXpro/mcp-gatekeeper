@@ -1,11 +1,13 @@
-// Dates, times and quotes: Intl in the UI language, 24 h times in both languages.
+// Dates, times and quotes: Intl in the UI language (each language's BCP 47 locale, i18n/languages.ts), 24 h times
+// in every language.
 
+import { languageInfo } from '../i18n/languages'
 import type { Lang } from './types'
 
-const LOCALE: Record<Lang, string> = { ru: 'ru-RU', en: 'en-GB' }
+const locale = (lang: Lang) => languageInfo(lang).locale
 
 export function fmtTime(iso: string, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
+  return new Intl.DateTimeFormat(locale(lang), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
     new Date(iso),
   )
 }
@@ -15,11 +17,11 @@ export function fmtDate(iso: string, lang: Lang, now = new Date()) {
   const d = new Date(iso)
   const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric'
-  return new Intl.DateTimeFormat(LOCALE[lang], opts).format(d)
+  return new Intl.DateTimeFormat(locale(lang), opts).format(d)
 }
 
 export function fmtDateTime(iso: string, lang: Lang) {
-  return new Intl.DateTimeFormat(LOCALE[lang], {
+  return new Intl.DateTimeFormat(locale(lang), {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
@@ -33,7 +35,7 @@ export function fmtDateTime(iso: string, lang: Lang) {
 export function fmtRelative(iso: string, lang: Lang, now = Date.now()) {
   const diff = (new Date(iso).getTime() - now) / 1000
   const abs = Math.abs(diff)
-  const rtf = new Intl.RelativeTimeFormat(LOCALE[lang], { numeric: 'auto', style: 'short' })
+  const rtf = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto', style: 'short' })
   if (abs < 45) return rtf.format(0, 'second')
   if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute')
   if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour')
@@ -48,9 +50,22 @@ export function dayDiff(d: Date, now: Date) {
   return Math.round((a - b) / 86400000)
 }
 
-/** quote wraps a name the way the language does: «ёлочки» or “curly”. */
+/**
+ * quote wraps a name the way the language does: «ёлочки», “curly”, „Gänsefüßchen“… In a right-to-left language the
+ * name is also isolated (FSI … PDI, the plain-text <bdi>), so a Latin name or one ending in digits keeps its order.
+ */
 export function quote(text: string, lang: Lang) {
-  return lang === 'ru' ? `«${text}»` : `“${text}”`
+  const { quotes, dir } = languageInfo(lang)
+  const inner = dir === 'rtl' ? `⁨${text}⁩` : text
+  return `${quotes[0]}${inner}${quotes[1]}`
+}
+
+/**
+ * ltr isolates a left-to-right value put into a sentence (an address, a host, a code) when the language is right to
+ * left (LRI … PDI), so its dots, colons and digits keep their order; in a left-to-right language it is the text as is.
+ */
+export function ltr(text: string, lang: Lang) {
+  return languageInfo(lang).dir === 'rtl' ? `⁦${text}⁩` : text
 }
 
 /** count turns "a count or the list itself" (some admin fields) into a number. */

@@ -6,6 +6,52 @@ API).
 
 ## [Unreleased]
 
+Everything new in the UI package is opt-in: an application that does not pass `languages` to `configure()` keeps
+Russian and English, the same detection rule, the same strings and the same screens. The Go side is unchanged.
+
+### Added
+
+- **UI package: 14 languages, opt-in per application.** `configure({ languages })` names the languages the
+  application offers, in the language page's order: en, ru, uk, de, pl, es, fr, it, pt-BR, nl, tr, ar, zh-Hans,
+  zh-Hant (`LANGUAGES`, each with its own name, Intl locale, direction, quotation marks and plural forms). The default
+  is `DEFAULT_LANGUAGES` = `['ru', 'en']` with the old rule.
+  - With its own list, the starting language is the saved choice when offered, else the first of
+    `navigator.languages` that matches (`matchLang`: zh-CN/SG → zh-Hans, zh-TW/HK/MO → zh-Hant, any pt → pt-BR, uk → ru
+    only when uk is not offered, be → ru), else English.
+  - The language page lists only the offered languages, by their own names (`LanguageName`), the current one ticked.
+  - English and Russian stay bundled; every other language is a lazily imported JSON chunk. i18next switches only
+    once the chunk is loaded (for `setLanguage` and for the application's own `i18n.changeLanguage`), and the
+    application's strings for that language go on top. `configure()` resolves when the starting language is loaded,
+    and react-i18next suspends until then, so there is no first paint in the wrong language.
+  - A missing or empty string falls back to English, then Russian (`returnEmptyString: false`); Russian stands on its
+    own and English still falls back to Russian.
+  - The 12 new locale files (`ui/src/i18n/<code>.json`, exported as `./i18n/<code>.json`) hold every key of
+    `en.json` with empty values: the texts come in a later release. `npm run i18n:sync` keeps them in line with
+    `en.json`; `ui/src/i18n/locales.test.ts` checks keys, placeholders and plural forms of every locale.
+- **UI package: right to left.** Arabic sets `<html dir="rtl">` together with `<html lang>` (and `ltr` again for the
+  others). The package's classes and CSS are logical (`ms-`/`me-`/`ps-`/`pe-`/`start-`/`end-`/`text-start`,
+  `inset-inline`), so layouts mirror; chevrons, the back arrow and the sign-out arrow flip; page slides, the switch
+  and a segmented control's arrow keys follow the reading direction; URLs, codes, the MCP address, IPs and audit
+  actions stay left to right (`dir="ltr"`, Unicode isolates via `ltr()` and `quote()`). New: `useDir()`,
+  `inlineSign()`, the `hairline-e` utility. An application's pre-paint script must set `dir` too (`ui/README.md`).
+- **UI package: formatting per language.** Dates, times and relative times use each language's BCP 47 locale (24 h
+  everywhere); Arabic uses Latin digits (`ar-u-nu-latn`, the Gregorian calendar), matching the digits i18next puts
+  into strings. `quote()` uses each language's quotation marks. Counts use i18next plural keys with each language's
+  forms (`ui/README.md`, Counts).
+
+### Changed
+
+- **UI package API** (compile-time only for an application on the default languages):
+  - `Lang` has the 14 codes. A `Record<Lang, …>` of the application's needs every code: make it `Partial<…>` with a
+    fallback, or use `languageInfo(lang).locale`.
+  - `packageStrings` is typed `Record<'ru' | 'en', …>`; `loadPackageStrings(lang)` returns any language's map.
+  - `detectLang(saved, languages, enabled?)` takes the offered languages (default: the configured ones).
+  - `configure()` and `setLanguage()` return promises (resolved at once for English and Russian).
+  - `configure()` now also sets `<html lang>` and `<html dir="ltr">` for the starting language, the values a
+    pre-paint script following the old rule has set already.
+  - New exports: `LANGUAGES`, `DEFAULT_LANGUAGES`, `LanguageInfo`, `PluralForm`, `isLang`, `langDir`, `languageInfo`,
+    `matchLang`, `enabledLanguages`, `loadPackageStrings`, `useDir`, `LanguageName`, `ltr`, `inlineSign`.
+
 ## [0.4.3] - 2026-12-08
 
 ### Changed

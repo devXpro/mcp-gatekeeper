@@ -2,6 +2,7 @@ import { Check, ChevronDown, Eye, EyeOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useId, useRef, useState, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useDir } from '../../i18n'
 import { cn } from '../../lib/cn'
 import { spring } from '../../lib/motion'
 
@@ -33,7 +34,7 @@ function FieldFrame({
             {label}
           </label>
           {badge}
-          {aside && <span className="ml-auto">{aside}</span>}
+          {aside && <span className="ms-auto">{aside}</span>}
         </div>
       )}
       {children}
@@ -85,7 +86,8 @@ export function TextField({ label, hint, error, badge, hideLabel, mono, secret, 
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           data-autofocus={autoFocusOnOpen || undefined}
-          className={cn(inputClass, 'h-11 type-body', mono && 'font-mono text-[15px]', secret && 'pr-12', className)}
+          className={cn(inputClass, 'h-11 type-body', mono && 'font-mono text-[15px]', secret && 'pe-12', className)}
+          dir={mono ? 'ltr' : undefined}
           {...props}
         />
         {secret && (
@@ -94,7 +96,7 @@ export function TextField({ label, hint, error, badge, hideLabel, mono, secret, 
             onClick={() => setShown((s) => !s)}
             aria-label={shown ? t('common.hide') : t('common.show')}
             aria-pressed={shown}
-            className="absolute top-0 right-0 inline-flex size-11 items-center justify-center text-label-2 hover:text-label"
+            className="absolute top-0 end-0 inline-flex size-11 items-center justify-center text-label-2 hover:text-label"
           >
             {shown ? <EyeOff aria-hidden className="size-5" /> : <Eye aria-hidden className="size-5" />}
           </button>
@@ -116,6 +118,8 @@ export interface SwitchProps {
 
 /** Switch is the iOS toggle: 51 × 31, green when on. */
 export function Switch({ checked, onChange, disabled, ...aria }: SwitchProps) {
+  // Mirrored in a right-to-left language, as iOS does: the thumb slides to the left when on.
+  const rtl = useDir() === 'rtl'
   return (
     <button
       type="button"
@@ -133,7 +137,7 @@ export function Switch({ checked, onChange, disabled, ...aria }: SwitchProps) {
         aria-hidden
         className="block size-[27px] rounded-full bg-white shadow-[0_3px_8px_rgba(0,0,0,0.15),0_1px_1px_rgba(0,0,0,0.16)]"
         initial={false}
-        animate={{ x: checked ? 20 : 0 }}
+        animate={{ x: checked ? (rtl ? -20 : 20) : 0 }}
         transition={spring.snappy}
       />
     </button>
@@ -203,8 +207,11 @@ export function SegmentedControl<V extends string>({
 }) {
   const id = useId()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
+  // The segments run in the reading direction, so in a right-to-left language the left arrow moves forward.
+  const flip = useDir() === 'rtl' ? -1 : 1
   const onKey = (e: KeyboardEvent, i: number) => {
-    const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+    const dir =
+      e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' ? flip : e.key === 'ArrowLeft' ? -flip : 0
     if (!dir) return
     e.preventDefault()
     const next = (i + dir + options.length) % options.length
@@ -270,7 +277,7 @@ export function CheckList<V extends string>({
             role={multiple ? 'checkbox' : 'radio'}
             aria-checked={on}
             onClick={() => onToggle(o.value)}
-            className="fh-row flex min-h-11 w-full items-center gap-3 px-4 py-[11px] text-left transition-colors duration-75 active:bg-[var(--row-pressed)]"
+            className="fh-row flex min-h-11 w-full items-center gap-3 px-4 py-[11px] text-start transition-colors duration-75 active:bg-[var(--row-pressed)]"
           >
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="type-body">{o.label}</span>
@@ -295,7 +302,7 @@ export function Disclosure({ label, children, defaultOpen = false }: { label: Re
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 w-full items-center gap-2 px-1 text-left type-body text-accent-text"
+        className="flex min-h-11 w-full items-center gap-2 px-1 text-start type-body text-accent-text"
       >
         <span className="flex-1">{label}</span>
         <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring.snappy} className="inline-flex">

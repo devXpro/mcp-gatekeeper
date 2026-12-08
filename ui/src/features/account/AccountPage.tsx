@@ -24,6 +24,7 @@ import { useThemePref } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
 import { InviteSheet } from './InviteSheet'
+import { LanguageName } from './ChoicePages'
 import { MemberSheet, type MemberOpen } from './MemberSheet'
 
 // Семья (/account): you, the family's people and open invites, then sign-in and appearance, the
@@ -148,7 +149,7 @@ export function AccountPage() {
                         type="button"
                         onClick={() => setDetail({ member: m, extend: true })}
                         aria-label={t('access.extend.label', { name: m.name })}
-                        className="mr-4 inline-flex h-8 shrink-0 items-center rounded-full bg-accent-tint px-3 text-[14px] font-semibold text-accent-tinted hover:brightness-110"
+                        className="me-4 inline-flex h-8 shrink-0 items-center rounded-full bg-accent-tint px-3 text-[14px] font-semibold text-accent-tinted hover:brightness-110"
                       >
                         {t('access.extend')}
                       </button>
@@ -204,7 +205,7 @@ export function AccountPage() {
           iconInset
           leading={<IconTile icon={Languages} color="indigo" />}
           title={t('language.title')}
-          trailing={<RowValue>{lang === 'en' ? 'English' : 'Русский'}</RowValue>}
+          trailing={<RowValue><LanguageName lang={lang} /></RowValue>}
           chevron
         />
         <Row

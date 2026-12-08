@@ -58,8 +58,8 @@ export function CopyField({
   const { t } = useTranslation()
   const { copied, copy } = useCopy()
   return (
-    <div className={cn('flex items-center gap-2 rounded-md bg-fill py-1.5 pr-1.5 pl-3.5', className)}>
-      <code aria-label={label} className="min-w-0 flex-1 font-mono text-[14px] leading-5 [overflow-wrap:anywhere] text-label select-all">
+    <div className={cn('flex items-center gap-2 rounded-md bg-fill py-1.5 pe-1.5 ps-3.5', className)}>
+      <code aria-label={label} dir="ltr" className="min-w-0 flex-1 text-start font-mono text-[14px] leading-5 [overflow-wrap:anywhere] text-label select-all">
         {breakable(value)}
       </code>
       <button

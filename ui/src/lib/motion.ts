@@ -16,9 +16,17 @@ export const fade = {
 /** How the page changed: deeper in a tab, back up, or another tab. */
 export type Direction = 'push' | 'pop' | 'tab'
 
-/** pageVariants slide a page's content 24 px on push and pop; the shell's wrapper does the fade. */
+/**
+ * inlineSign is 1 in a left-to-right document and -1 in a right-to-left one (<html dir="rtl">): the sign of a
+ * horizontal motion offset that follows the reading direction. Read when the animation starts.
+ */
+export function inlineSign() {
+  return typeof document !== 'undefined' && document.documentElement.dir === 'rtl' ? -1 : 1
+}
+
+/** pageVariants slide a page's content 24 px on push and pop, from the reading direction's end; the shell's wrapper does the fade. */
 export const pageVariants = {
-  enter: (dir: Direction) => ({ x: dir === 'push' ? 24 : dir === 'pop' ? -24 : 0 }),
+  enter: (dir: Direction) => ({ x: (dir === 'push' ? 24 : dir === 'pop' ? -24 : 0) * inlineSign() }),
   center: { x: 0, transition: spring.smooth },
   exit: { x: 0 },
 }

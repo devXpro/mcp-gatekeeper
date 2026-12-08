@@ -21,6 +21,18 @@
     "./tokens.css": "./ui/src/styles/tokens.css",
     "./i18n/ru.json": "./ui/src/i18n/ru.json",
     "./i18n/en.json": "./ui/src/i18n/en.json",
+    "./i18n/uk.json": "./ui/src/i18n/uk.json",
+    "./i18n/de.json": "./ui/src/i18n/de.json",
+    "./i18n/pl.json": "./ui/src/i18n/pl.json",
+    "./i18n/es.json": "./ui/src/i18n/es.json",
+    "./i18n/fr.json": "./ui/src/i18n/fr.json",
+    "./i18n/it.json": "./ui/src/i18n/it.json",
+    "./i18n/pt-BR.json": "./ui/src/i18n/pt-BR.json",
+    "./i18n/nl.json": "./ui/src/i18n/nl.json",
+    "./i18n/tr.json": "./ui/src/i18n/tr.json",
+    "./i18n/ar.json": "./ui/src/i18n/ar.json",
+    "./i18n/zh-Hans.json": "./ui/src/i18n/zh-Hans.json",
+    "./i18n/zh-Hant.json": "./ui/src/i18n/zh-Hant.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -34,7 +46,8 @@
     "typecheck": "tsc -b --noEmit",
     "lint": "eslint --max-warnings 0 .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "i18n:sync": "node ui/scripts/sync-locales.ts"
   },
   "peerDependencies": {
     "@simplewebauthn/browser": "^14.0.0",

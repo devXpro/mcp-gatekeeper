@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import en from './en.json'
 import { detectLang, label } from './index'
+import { LANGUAGES, matchLang } from './languages'
 import ru from './ru.json'
 
 // Plural forms differ by language (RU _one/_few/_many/_other, EN _one/_other; both may have _zero), so keys are
@@ -51,6 +52,73 @@ describe('detectLang', () => {
     expect(detectLang(null, ['be'])).toBe('ru')
     expect(detectLang(null, ['pl-PL', 'en'])).toBe('en')
     expect(detectLang('fr', [])).toBe('en')
+  })
+
+  it('keeps that rule for the default languages in any order, and ignores a saved language not offered', () => {
+    expect(detectLang(null, ['en-US', 'ru'], ['en', 'ru'])).toBe('ru')
+    expect(detectLang('de', ['de-DE'], ['ru', 'en'])).toBe('en')
+    expect(detectLang('ar', ['ar-EG', 'ru'])).toBe('ru')
+  })
+})
+
+describe('detectLang with more languages', () => {
+  const all = LANGUAGES.map((l) => l.code)
+
+  it('picks the first browser language that matches, else English', () => {
+    expect(detectLang(null, ['en-US', 'ru'], all)).toBe('en')
+    expect(detectLang(null, ['ru-RU', 'en'], all)).toBe('ru')
+    expect(detectLang(null, ['ja-JP', 'de-AT', 'fr'], all)).toBe('de')
+    expect(detectLang(null, ['ja-JP'], all)).toBe('en')
+    expect(detectLang(null, [], all)).toBe('en')
+    expect(detectLang(null, ['ar-EG'], all)).toBe('ar')
+    expect(detectLang(null, ['tr-TR'], all)).toBe('tr')
+  })
+
+  it('maps Chinese by script and region, every Portuguese to pt-BR', () => {
+    expect(detectLang(null, ['zh-CN'], all)).toBe('zh-Hans')
+    expect(detectLang(null, ['zh-SG'], all)).toBe('zh-Hans')
+    expect(detectLang(null, ['zh'], all)).toBe('zh-Hans')
+    expect(detectLang(null, ['zh-Hans-HK'], all)).toBe('zh-Hans')
+    expect(detectLang(null, ['zh-TW'], all)).toBe('zh-Hant')
+    expect(detectLang(null, ['zh-HK'], all)).toBe('zh-Hant')
+    expect(detectLang(null, ['zh-MO'], all)).toBe('zh-Hant')
+    expect(detectLang(null, ['zh-Hant'], all)).toBe('zh-Hant')
+    expect(detectLang(null, ['pt-PT'], all)).toBe('pt-BR')
+    expect(detectLang(null, ['pt'], all)).toBe('pt-BR')
+    expect(detectLang(null, ['pt_BR'], all)).toBe('pt-BR')
+  })
+
+  it('gives Ukrainian and Belarusian Russian only when Ukrainian is not offered', () => {
+    expect(detectLang(null, ['uk-UA'], all)).toBe('uk')
+    expect(detectLang(null, ['uk-UA'], ['en', 'ru', 'de'])).toBe('ru')
+    expect(detectLang(null, ['be-BY'], all)).toBe('ru')
+    expect(detectLang(null, ['uk-UA'], ['en', 'de'])).toBe('en')
+  })
+
+  it('skips languages the application does not offer', () => {
+    expect(detectLang(null, ['zh-TW', 'fr-FR'], ['en', 'fr', 'zh-Hans'])).toBe('fr')
+    expect(detectLang(null, ['ar'], ['en', 'de'])).toBe('en')
+  })
+
+  it('lets a saved choice win when it is offered', () => {
+    expect(detectLang('ar', ['de-DE'], all)).toBe('ar')
+    expect(detectLang('zh-Hant', ['de-DE'], all)).toBe('zh-Hant')
+    expect(detectLang('ar', ['de-DE'], ['en', 'de'])).toBe('de')
+    expect(detectLang('xx', ['de-DE'], all)).toBe('de')
+  })
+
+  it('falls back to the first language of an application without English', () => {
+    expect(detectLang(null, ['ja'], ['de', 'fr'])).toBe('de')
+  })
+})
+
+describe('matchLang', () => {
+  it('maps one browser tag to an enabled language', () => {
+    expect(matchLang('DE-de', ['de'])).toBe('de')
+    expect(matchLang('nl-BE', ['nl'])).toBe('nl')
+    expect(matchLang('es-419', ['es'])).toBe('es')
+    expect(matchLang('fr-CA', ['en'])).toBeUndefined()
+    expect(matchLang('', ['en'])).toBeUndefined()
   })
 })
 

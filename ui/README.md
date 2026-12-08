@@ -100,9 +100,16 @@ Hub's behaviour; the first two mirror `people.Options` of the Go side:
 | `singleAccount: true` | `people.Options.SingleAccount`: `FamiliesSection` renders nothing and fetches nothing. | `false` |
 | `coOwners: true` | `people.Options.CoOwners`: the superadmin's invite sheet offers a role, «Участник» or «Совладелец»; a co-owner's invite (`role: "owner"`) has no access pickers. | `false` |
 | `accountDelete: false` | Hides the owner's «Удалить всё»: its section on `/account` goes, and `/account/delete` is the not-found page. | `true` |
+| `languages` | The UI languages the application offers, in the language page's order (codes of `LANGUAGES`, see [Strings and languages](#strings-and-languages)). Offer a language only when the application's own strings exist in it or may fall back to English there. | `['ru', 'en']` |
 
 A pre-paint script of the application (e.g. `public/theme.js`) should apply the same theme and language rule
-before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang`.
+before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang` and sets `data-theme`, `lang` and `dir` on
+`<html>` (see [Strings and languages](#strings-and-languages)).
+
+`configure()` returns a promise that resolves once the starting language is loaded: at once for English and Russian.
+An application that offers other languages renders after it (`await configure({...})` in the entry module), so the
+first paint is already in the person's language. The package's screens wait as well (react-i18next suspends until
+the language is there), so without the `await` the page stays blank for that moment instead of flashing English.
 
 ### `GatekeeperApp` props
 
@@ -202,12 +209,122 @@ Everything is exported from the package root: the design system (`Page`, `Sectio
 (`api`, `seg`, `ApiError`, `isApiError`), the queries (`qk`, `useMe`, `useAccount<T>()`, …), `errorText`, the
 formatters, `toast`, `useLang`/`label`, and the wire types.
 
-## Strings
+## Strings and languages
 
-`ru.json` and `en.json` in `ui/src/i18n` are flat key maps (no key separator; plurals `_one/_few/_many/_other` in
-Russian, `_one/_other` in English). The application's strings override the package's key by key, so an application
-can rename anything (`app.name`, the family wording, …). `packageStrings` exposes the package's own maps for an
-application test that checks the merged copy.
+### The languages
+
+| Code | Name | Code | Name |
+|---|---|---|---|
+| `en` | English | `es` | Español |
+| `ru` | Русский | `fr` | Français |
+| `uk` | Українська | `it` | Italiano |
+| `de` | Deutsch | `pt-BR` | Português (Brasil) |
+| `pl` | Polski | `nl` | Nederlands |
+| `tr` | Türkçe | `ar` | العربية (right to left) |
+| `zh-Hans` | 简体中文 | `zh-Hant` | 繁體中文 |
+
+`LANGUAGES` lists them with each one's own name, Intl locale, direction, quotation marks and plural forms.
+
+- **Opt-in.** `configure({ languages })` names the application's languages, in the language page's order. Without it
+  the application offers `DEFAULT_LANGUAGES` (`['ru', 'en']`), and everything works as before this option existed.
+- **The starting language.** The saved choice (`<prefix>.lang`) when the application offers it. Otherwise:
+  - with the default two: Russian for a browser that lists `ru`, `uk` or `be` anywhere in `navigator.languages`,
+    English otherwise (the old rule);
+  - with the application's own list: the first entry of `navigator.languages` that matches an offered language
+    (`matchLang`: zh-Hans, zh-CN, zh-SG and bare zh → `zh-Hans`; zh-Hant, zh-TW, zh-HK, zh-MO → `zh-Hant`; every
+    pt → `pt-BR`; uk → `uk`, or `ru` when uk is not offered; be → `ru`; otherwise the primary subtag), else
+    English (else the application's first language when it offers no English).
+
+  `detectLang(saved, navigator.languages, languages?)` is that rule, for the application's own start code and tests.
+- **The language page** (`/account/language`, `LanguagePage`) lists the offered languages by their own names
+  (`LanguageName`, marked with `lang` and `dir`), the current one ticked. `setLanguage(lang)` saves the choice and
+  switches; its promise resolves once the language is loaded and shown.
+- **Loading.** English and Russian are bundled. Every other language is a dynamic import of its own JSON, so the
+  application's Vite makes it a separate chunk: a Russian browser never downloads Arabic. i18next switches only when
+  the chunk is there, whether `setLanguage` or the application's own `i18n.changeLanguage` asked for it. The
+  application's strings for that language go on top when it loads. `loadPackageStrings(lang)` returns the package's
+  map of any language (`packageStrings` holds the two bundled ones).
+- **Fallback.** A missing or empty string (`""` = not translated yet) shows in English, then Russian. Russian stands on
+  its own; English falls back to Russian, as before.
+
+### The files and the keys
+
+`ui/src/i18n/<code>.json` are flat key maps (no key separator), one per language, each also exported as
+`@devxpro/mcp-gatekeeper-ui/i18n/<code>.json`. The application's strings (`configure({ strings: { en, ru, de, … } })`)
+override the package's key by key, so an application can rename anything (`app.name`, the family wording, …).
+
+Adding a key:
+
+1. Add it to `en.json` and `ru.json` (both always complete).
+2. Run `npm run i18n:sync`: every other locale file gets the key, empty, with its own plural forms.
+3. `npm test` (`ui/src/i18n/locales.test.ts`) checks every locale: exactly the keys of `en.json`, the same
+   `{{placeholders}}`, the right plural forms, no straight double quotes. While `ALLOW_EMPTY_TRANSLATIONS` is on, the
+   12 other languages may hold `""`; English and Russian never.
+
+### Counts (plurals)
+
+A counted string is one key per plural form, `<key>_<form>`, and is called with `count`:
+`t('admin.family.people', { count })`. i18next picks the form with `Intl.PluralRules` of the UI language. Each file
+carries its own language's forms (`LANGUAGES[].plurals`):
+
+| Languages | Forms |
+|---|---|
+| ru, uk, pl | `_one`, `_few`, `_many`, `_other` |
+| ar | `_zero`, `_one`, `_two`, `_few`, `_many`, `_other` |
+| zh-Hans, zh-Hant | `_other` |
+| en, de, es, fr, it, pt-BR, nl, tr | `_one`, `_other` |
+
+- `_other` is always there: it is i18next's fallback (fractions in ru, uk and pl; millions, the `many` of es, fr, it
+  and pt).
+- `_zero` may be added in any language as a special text for 0 ("no services"); when `en.json` has one, every file
+  has one.
+- A form may leave `{{count}}` out (Arabic says "one day" and "two days" without the digit); every other placeholder
+  of the English text stays.
+- Never glue a number to a word in code, and never put a number in a key (`access.term.3days` is a fixed label, not a
+  count).
+
+### Formatting
+
+`fmtDate`, `fmtTime`, `fmtDateTime` and `fmtRelative` use `Intl` with the language's locale (`en-GB`, `ru-RU`,
+`de-DE`, …, `zh-Hans-CN`, `zh-Hant-TW`), 24-hour times everywhere. `quote(name, lang)` uses the language's quotation
+marks («», “”, „“, 「」…).
+
+Arabic uses **Latin digits** (`ar-u-nu-latn`). The numbers i18next puts into strings (`{{count}}`, «Step 2 of 4») are
+Latin, and so are the codes, ports, IP addresses and MCP addresses on the screens; Arabic-Indic digits in dates would
+mix two digit systems on one screen. Latin digits are the everyday ones in the Maghreb and widely read across the
+Arab world. The plain `ar` locale (not `ar-SA`) keeps the Gregorian calendar.
+
+### Right to left
+
+For Arabic, `<html dir="rtl">` is set together with `<html lang="ar">` whenever the language changes (and `ltr`
+again for the others); `useDir()` returns the direction. The package's layouts use logical classes (`ms-`, `me-`,
+`ps-`, `pe-`, `start-`, `end-`, `text-start`, `border-inline-end`), so they mirror. Chevrons and the back arrow flip
+(`rtl:-scale-x-100`); page slides, the switch and the arrow keys of a segmented control follow the reading
+direction. URLs, codes, the MCP address, IPs and audit actions are isolated left to right (`dir="ltr"`;
+`ltr(text, lang)` and `quote()` wrap a value inside a sentence in Unicode isolates).
+
+What an application does for its own pages:
+
+- **The pre-paint script** sets `dir` with `lang`, by the same rule as the package, or the first paint of an Arabic
+  page is left to right:
+  ```js
+  root.setAttribute('lang', lang)
+  root.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr')
+  ```
+- **Logical classes** in its own components: `ms-4` not `ml-4`, `pe-2` not `pr-2`, `start-0` not `left-0`,
+  `text-start` not `text-left`, `rounded-s-*`, `border-s`; `rtl:-scale-x-100` on a chevron or arrow; `dir="ltr"`
+  on an address, code or number that must not mirror; and `useDir()` or `inlineSign()` (from `lib/motion`) for a
+  horizontal motion offset.
+
+### Migrating from ru/en only
+
+`Lang` now has the 14 codes. An application that keeps the default languages needs no change at run time; at compile
+time:
+
+- a `Record<Lang, …>` of its own needs every code: make it `Partial<Record<Lang, …>>` with a fallback, or read
+  `languageInfo(lang).locale` instead of a locale table;
+- `packageStrings` is typed `Record<'ru' | 'en', …>`; other languages come from `loadPackageStrings(lang)`;
+- `setLanguage` and `configure` return promises (ignoring them is fine with ru and en).
 
 ## Developing the package
 

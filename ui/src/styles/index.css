@@ -177,6 +177,10 @@
 @utility hairline-r {
   border-right: var(--hairline) solid var(--separator);
 }
+/* The inline end: the right in a left-to-right language, the left in Arabic (the sidebar's edge). */
+@utility hairline-e {
+  border-inline-end: var(--hairline) solid var(--separator);
+}
 @utility gutter-x {
   padding-left: max(var(--gutter), env(safe-area-inset-left));
   padding-right: max(var(--gutter), env(safe-area-inset-right));
@@ -264,8 +268,8 @@
   content: '';
   position: absolute;
   top: 0;
-  right: 0;
-  left: var(--row-inset, 16px);
+  inset-inline-end: 0;
+  inset-inline-start: var(--row-inset, 16px);
   border-top: var(--hairline) solid var(--separator);
   pointer-events: none;
 }

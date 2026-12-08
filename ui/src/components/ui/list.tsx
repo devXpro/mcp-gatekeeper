@@ -113,11 +113,11 @@ export function Row({
         {subtitle && <span className={cn('type-subheadline text-label-2', subtitleLines === 1 ? 'truncate' : 'line-clamp-2')}>{subtitle}</span>}
       </span>
       {trailing && <span className="flex max-w-[62%] min-w-0 shrink-0 items-center justify-end gap-2 type-body text-label-2">{trailing}</span>}
-      {chevron && <ChevronRight aria-hidden className="size-4 shrink-0 text-label-3" strokeWidth={2.5} />}
+      {chevron && <ChevronRight aria-hidden className="size-4 shrink-0 text-label-3 rtl:-scale-x-100" strokeWidth={2.5} />}
     </>
   )
   const classes = cn(
-    'fh-row flex w-full items-center gap-3 px-4 text-left outline-offset-[-2px]',
+    'fh-row flex w-full items-center gap-3 px-4 text-start outline-offset-[-2px]',
     subtitle ? 'min-h-[60px] py-2.5' : 'min-h-11 py-[11px]',
     iconInset && '[--row-inset:60px]',
     interactive && !disabled && 'transition-colors duration-75 active:bg-[var(--row-pressed)] hover:bg-[color-mix(in_srgb,var(--row-pressed)_45%,transparent)]',

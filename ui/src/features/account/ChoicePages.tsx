@@ -2,12 +2,24 @@ import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
 import { CheckList } from '../../components/ui/controls'
 import { Section } from '../../components/ui/list'
-import { setLanguage, useLang } from '../../i18n'
+import { enabledLanguages, setLanguage, useLang } from '../../i18n'
+import { languageInfo } from '../../i18n/languages'
 import { setThemePref, useThemePref, type ThemePref } from '../../lib/theme'
 import type { Lang } from '../../lib/types'
 
 // Язык and Оформление: checkmarked lists that apply at once and stay in this browser.
 
+/** LanguageName is a language's own name, marked with that language and its direction (Arabic in a left-to-right page). */
+export function LanguageName({ lang }: { lang: Lang }) {
+  const info = languageInfo(lang)
+  return (
+    <span lang={info.code} dir={info.dir}>
+      {info.name}
+    </span>
+  )
+}
+
+/** LanguagePage lists the application's languages (configure({ languages })) by their own names. */
 export function LanguagePage() {
   const { t } = useTranslation()
   const lang = useLang()
@@ -16,12 +28,9 @@ export function LanguagePage() {
       <Section footer={t('language.footer')}>
         <CheckList<Lang>
           label={t('language.title')}
-          options={[
-            { value: 'ru', label: 'Русский' },
-            { value: 'en', label: 'English' },
-          ]}
+          options={enabledLanguages().map((code) => ({ value: code, label: <LanguageName lang={code} /> }))}
           selected={[lang]}
-          onToggle={setLanguage}
+          onToggle={(code) => void setLanguage(code)}
         />
       </Section>
     </Page>

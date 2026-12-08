@@ -128,9 +128,9 @@ function EntrySheet({ entry, who, words, onClose }: { entry: AuditEntry | null; 
           <Section>
             <Row title={t('audit.who')} trailing={<span className="truncate">{who}</span>} />
             <Row title={t('audit.when')} trailing={<span className="truncate tabular-nums">{fmtDateTime(shown.at, lang)}</span>} />
-            {shown.target && <Row title={t('audit.target')} trailing={<span className="truncate font-mono text-[15px]">{shown.target}</span>} />}
-            {shown.ip && <Row title={t('audit.ip')} trailing={<span className="truncate font-mono text-[15px]">{shown.ip}</span>} />}
-            <Row title={t('audit.action')} trailing={<span className="truncate font-mono text-[15px]">{shown.action}</span>} />
+            {shown.target && <Row title={t('audit.target')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{shown.target}</span>} />}
+            {shown.ip && <Row title={t('audit.ip')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{shown.ip}</span>} />}
+            <Row title={t('audit.action')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{shown.action}</span>} />
           </Section>
           {detail.length > 0 && (
             <Section header={t('audit.detail')}>

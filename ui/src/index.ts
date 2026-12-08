@@ -41,7 +41,7 @@ export * from './components/rich'
 
 // The shared screens
 export { AccountPage } from './features/account/AccountPage'
-export { AppearancePage, LanguagePage } from './features/account/ChoicePages'
+export { AppearancePage, LanguageName, LanguagePage } from './features/account/ChoicePages'
 export { DeletePage } from './features/account/DeletePage'
 export { Farewell } from './features/account/Farewell'
 export { InviteSheet } from './features/account/InviteSheet'
@@ -62,8 +62,30 @@ export { DirectionContext } from './features/shell/direction'
 export { canGoBack, previousIs, tabPath, type TabId } from './features/shell/navstack'
 export { ACCOUNT_TAB, CONNECT_TAB, DEFAULT_TABS } from './features/shell/tabdefs'
 
-// Strings
-export { currentLang, default as i18n, detectLang, label, packageStrings, setLanguage, useLang, type Strings } from './i18n'
+// Strings and languages
+export {
+  currentLang,
+  default as i18n,
+  detectLang,
+  enabledLanguages,
+  label,
+  loadPackageStrings,
+  packageStrings,
+  setLanguage,
+  useDir,
+  useLang,
+  type Strings,
+} from './i18n'
+export {
+  DEFAULT_LANGUAGES,
+  isLang,
+  langDir,
+  languageInfo,
+  LANGUAGES,
+  matchLang,
+  type LanguageInfo,
+  type PluralForm,
+} from './i18n/languages'
 
 // Helpers
 export * from './lib/access'

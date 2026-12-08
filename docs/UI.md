@@ -158,10 +158,23 @@ connections), so only `Badge`, `Note` and `End` fill it.
 
 ## Strings and languages
 
-- Languages: Russian and English. The saved choice is `<storagePrefix>.lang`. Without one, Russian is picked for
-  browsers that prefer `ru`, `uk` or `be`, English otherwise.
-- `ui/src/i18n/en.json` and `ru.json` are flat key maps. Your `strings` override the package's key by key, so you can
-  rename anything (`app.name`, the account wording, the `access.*` keys).
+- **Languages.** The package knows 14: en, ru, uk, de, pl, es, fr, it, pt-BR, nl, tr, ar (right to left),
+  zh-Hans, zh-Hant (`LANGUAGES`, each with its own name). Your app offers a subset with
+  `configure({ languages: [...] })`, in the picker's order. Without the option it offers Russian and English, as
+  before, so an app whose own strings exist only in those two sees no change.
+- **The starting language.** The saved choice (`<storagePrefix>.lang`) when your app offers it. Otherwise, with the
+  default two, Russian for browsers that list `ru`, `uk` or `be` anywhere, English otherwise. With your own list,
+  the first entry of `navigator.languages` that matches one of your languages (zh-CN/SG → zh-Hans, zh-TW/HK/MO →
+  zh-Hant, any pt → pt-BR, uk → ru when you offer no uk, be → ru), else English.
+- **Loading.** English and Russian are bundled; every other language is a chunk of its own, loaded when it is chosen.
+  If you offer more languages, render after `await configure(...)` so the first paint is already in the person's
+  language. (The screens also wait: react-i18next suspends until the language is loaded.)
+- **Fallback.** An empty or missing string falls back to English, then Russian. Russian stands on its own.
+- **Your strings.** `ui/src/i18n/<code>.json` are flat key maps. Your `strings` (per language code) override the
+  package's key by key, so you can rename anything (`app.name`, the account wording, the `access.*` keys).
+- **Right to left.** For Arabic the package sets `<html dir="rtl">` with `<html lang>` and its layouts mirror. Your
+  pre-paint script must set `dir` too, and your own pages should use logical classes (`ms-`, `pe-`, `start-`,
+  `text-start`). See `ui/README.md`, Strings and languages.
 - `errorText(err, t)` words an `ApiError` by its code (`error.<code>`). Add keys for your own error codes.
 
 ## Your own pages

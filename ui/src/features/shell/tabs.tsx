@@ -25,7 +25,7 @@ function useTabClick(current: TabId | undefined) {
 }
 
 function Dot() {
-  return <span aria-hidden className="absolute -top-0.5 -right-1 size-2 rounded-full bg-danger ring-2 ring-[var(--bg)]" />
+  return <span aria-hidden className="absolute -top-0.5 -end-1 size-2 rounded-full bg-danger ring-2 ring-[var(--bg)]" />
 }
 
 /** TabBar: the phone and tablet navigation, fixed at the bottom over the content. */
@@ -84,7 +84,7 @@ export function Sidebar({
   const { t } = useTranslation()
   const onClick = useTabClick(current)
   return (
-    <aside className="material hairline-r fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex">
+    <aside className="material hairline-e fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex">
       <div className="flex items-center gap-2.5 px-2 pb-6">
         <AppIcon size={30} />
         <span className="truncate type-headline">{familyName}</span>
@@ -124,7 +124,7 @@ export function Sidebar({
           transition={fade.fast}
           className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-label-2 hover:bg-fill hover:text-label"
         >
-          <LogOut aria-hidden className="size-4" />
+          <LogOut aria-hidden className="size-4 rtl:-scale-x-100" />
           {t('account.logout')}
         </motion.button>
       </div>

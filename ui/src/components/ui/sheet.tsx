@@ -155,7 +155,7 @@ function SheetDialog({
           aria-label={t('common.close')}
           className={cn(
             'inline-flex size-[30px] shrink-0 items-center justify-center rounded-full bg-fill text-label-2 transition-opacity hover:opacity-80 disabled:opacity-30',
-            titleVariant === 'small' || hiddenTitle ? 'absolute top-auto right-4' : 'mt-0.5',
+            titleVariant === 'small' || hiddenTitle ? 'absolute top-auto end-4' : 'mt-0.5',
           )}
         >
           <X className="size-[18px]" strokeWidth={2.5} aria-hidden />

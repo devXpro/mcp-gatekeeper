@@ -18,7 +18,7 @@ import { api, isApiError, isOffline } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { quote } from '../../lib/format'
-import { spring } from '../../lib/motion'
+import { inlineSign, spring } from '../../lib/motion'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
 import { qk } from '../../lib/queries'
@@ -315,7 +315,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             aria-label={t('nav.back')}
             className="inline-flex size-11 items-center justify-center rounded-full text-accent-text"
           >
-            <ChevronLeft aria-hidden className="size-7" strokeWidth={2.2} />
+            <ChevronLeft aria-hidden className="size-7 rtl:-scale-x-100" strokeWidth={2.2} />
           </button>
         )}
         {index >= 0 && (
@@ -345,7 +345,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
               custom={dir}
               className="flex flex-1 flex-col"
               variants={{
-                enter: (d: number) => ({ x: 24 * d, opacity: 0 }),
+                enter: (d: number) => ({ x: 24 * d * inlineSign(), opacity: 0 }),
                 center: { x: 0, opacity: 1, transition: spring.smooth },
                 exit: { opacity: 0, transition: { duration: 0.12 } },
               }}

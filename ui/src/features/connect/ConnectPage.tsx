@@ -216,7 +216,7 @@ function ServiceCard({
                   aria-expanded={open}
                   aria-controls={panelId}
                   aria-label={t('connect.toggle', { name: m.name })}
-                  className="text-left focus-visible:outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
+                  className="text-start focus-visible:outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
                 >
                   {m.name}
                 </button>
@@ -313,7 +313,7 @@ function Collapse({ open, id, onOpened, children }: { open: boolean | undefined;
 
 /** CardDivider is the hairline between the blocks of a card, inset like a row's. */
 export function CardDivider() {
-  return <div aria-hidden className="ml-4 hairline-t" />
+  return <div aria-hidden className="ms-4 hairline-t" />
 }
 
 /** connId is the id a connection is revoked by: a grant's id, or `lk_…` for a Site's legacy key. */

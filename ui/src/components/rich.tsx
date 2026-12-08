@@ -4,7 +4,7 @@ export function Rich({ text }: { text: string }) {
     <>
       {text.split('`').map((part, i) =>
         i % 2 === 1 ? (
-          <code key={i} className="rounded-xs bg-fill px-1 py-px font-mono text-[0.9em] whitespace-nowrap">
+          <code key={i} dir="ltr" className="rounded-xs bg-fill px-1 py-px font-mono text-[0.9em] whitespace-nowrap">
             {part}
           </code>
         ) : (

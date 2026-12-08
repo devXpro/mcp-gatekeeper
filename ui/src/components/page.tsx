@@ -31,10 +31,10 @@ export function BackButton({ back, labelOpacity }: { back: BackTo; labelOpacity?
     <button
       type="button"
       onClick={() => (previousIs(back.to) ? navigate(-1) : navigate(back.to))}
-      className="-ml-2 inline-flex h-11 max-w-[42vw] min-w-11 items-center gap-0.5 rounded-md pr-2 text-accent-text hover:opacity-75 lg:max-w-[16rem]"
+      className="-ms-2 inline-flex h-11 max-w-[42vw] min-w-11 items-center gap-0.5 rounded-md pe-2 text-accent-text hover:opacity-75 lg:max-w-[16rem]"
       aria-label={`${t('nav.back')}: ${back.label}`}
     >
-      <ChevronLeft aria-hidden className="size-7 shrink-0" strokeWidth={2.2} />
+      <ChevronLeft aria-hidden className="size-7 shrink-0 rtl:-scale-x-100" strokeWidth={2.2} />
       <motion.span style={{ opacity: labelOpacity }} className="truncate type-body">
         {back.label}
       </motion.span>
@@ -92,7 +92,7 @@ export function Page({
 
   return (
     <TitleRefContext.Provider value={titleRef}>
-      <header className="fixed inset-x-0 top-0 z-30 lg:left-[var(--sidebar-w)]">
+      <header className="fixed inset-x-0 top-0 z-30 lg:start-[var(--sidebar-w)]">
         {/* Transparent at rest, material once content scrolls under it (iOS scroll-edge appearance). */}
         <motion.div aria-hidden style={{ opacity: hairline }} className="material absolute inset-0" />
         <div ref={barRef} className="relative pt-[env(safe-area-inset-top)]">
