@@ -25,7 +25,7 @@ comes from the embedding application's options.
 - [Errors](#errors)
 - [Threats](#threats)
 - [Versioning and upgrade notes](#versioning-and-upgrade-notes)
-- [Open questions](#open-questions)
+- [Decisions on the open points](#decisions-on-the-open-points)
 
 ## What is new
 
@@ -207,8 +207,8 @@ Two separate stores, two schemes, and each side reads only its own scheme. A tes
 ### Lifetimes and rate limits
 
 - Unchanged for both kinds: 12 hours idle, 7 days absolute, step-up fresh for 5 minutes. An app signs in again with
-  the system Face ID prompt when it gets `401 no_session`. App-specific lifetimes are an
-  [open question](#open-questions).
+  the system Face ID prompt when it gets `401 no_session`. App-specific lifetimes: none
+  ([decision](#decisions-on-the-open-points)).
 - Rate limits are unchanged: sign-in per client address, step-up and passkey ceremonies per session.
 
 ### The application's own routes
@@ -1056,7 +1056,7 @@ harmless, the scheme need not be unique, though a reverse-DNS scheme is still th
 | `POST /api/me/device-links` with a stolen session | a session thief | add a device | needs a step-up, so the passkey; at most 5 pending; audited |
 | A recovery link sent to the wrong person | whoever redeems it | become the person: their family, connections and personal services | the join page names who is restored and by whom; 24 hours; one live link per person; withdraw; the real person's keys stop working, they ask, and a new recovery wipes the impostor's key; every step audited in the account |
 | An owner recovers a member to act as them | an owner | read the member's personal services as that member | accepted in a family by design (an owner can already remove and re-invite); opt-in per application; the member is signed out everywhere at once, and the audit names the owner |
-| An owner recovers a co-owner | an owner of the same account | take over the other owner | allowed: the chain says a co-owner recovers an owner, and the data has no "first owner", so it is symmetric ([open question](#open-questions)); never the superadmin |
+| An owner recovers a co-owner | an owner of the same account | take over the other owner | allowed: the chain says a co-owner recovers an owner, and the data has no "first owner", so it is symmetric ([decision](#decisions-on-the-open-points)); never the superadmin |
 | The superadmin recovers an owner of another account | the superadmin | enter that family's data, which the superadmin otherwise never sees | the decided chain; opt-in; the account's audit names the superadmin; the owner is signed out everywhere; documented as the cost of turning recovery on |
 | A recovery made before a role change | a former owner | restore someone they may no longer recover | the chain is checked again with today's roles at redemption |
 | Recovery of the superadmin | anyone | | refused by the chain; only `reset-access` on the admin socket |
@@ -1126,27 +1126,18 @@ present after a recovery), and the session kind.
 - The new routes in its route table, and its per-person write limit over them (the `DELETE`s are remedies).
 - `appLinks` for the UI package from its scheme and App Store settings.
 
-## Open questions
+## Decisions on the open points
 
-For the coordinator, before the backend and the app are built:
+Settled before the backend and the app were built:
 
-1. **Device link lifetime.** 24 hours as decided. A QR on a screen is the most exposed channel; 1 hour would shrink the
-   window while still covering "set up the laptop later today". Keep 24 hours?
-2. **App session lifetimes.** Same as the web (12 h idle, 7 days): the app asks for Face ID after half a day unused.
-   Proposed alternative, opt-in: `auth.Options.AppIdleTimeout` and `AppAbsoluteTimeout` (say 30 and 90 days) for
-   `app` sessions only. Not in this spec unless approved.
-3. **Owner recovers owner.** Implemented as symmetric between the non-superadmin owners of one account, because "a
-   co-owner recovers an owner" is decided and the data has no "first owner". With `people.Options.CoOwners`, removing
-   another owner is the superadmin's alone; a co-owner can now take another over instead. Keep, or allow owner targets
-   to the superadmin only?
-4. **The superadmin and other families.** Recovering an owner of another account lets the superadmin become that
-   owner, which the gatekeeper otherwise never allows. Decided; confirm it is meant for every application that turns
-   recovery on, and that the SECURITY.md text above is enough.
-5. **Connections kept.** A recovery keeps the person's AI connections (decided), so an impostor who redeems a
-   forwarded link inherits them. Revoking them on recovery would cost the real person a reconnect.
-6. **BE = BS = 0 for a synced key** (decided). BE = BS = 1 would be the honest flags; the server checks only that BE
-   never changes. Keep 0?
-7. **Operator links** for the demo server: approve the `issue-link` command, or prefer an ops-only alternative (a
-   review page on the demo domain that lists fresh links every night)?
-8. **The native origin of the platform passkey API** on built-in domains is assumed to be `https://<rp id>`.
-   `ExtraOrigins` covers a surprise without code; it needs a real check on the first test build.
+1. **Device link lifetime:** 24 hours, as decided. Single use, withdrawable, at most 5 pending.
+2. **App session lifetimes:** the same as the web's (12 h idle, 7 days). The app signs in again with one system prompt.
+   No app-specific timeouts in v0.5.0.
+3. **Owner recovers owner:** symmetric between the non-superadmin owners of one account, as specified.
+4. **The superadmin and other families:** intended. Recovery is opt-in, and turning it on accepts that the superadmin
+   can become an owner of another account; the audit and the notice make it visible.
+5. **Connections kept:** a recovery keeps the person's AI connections.
+6. **BE = BS = 0** for the app authenticator's keys, constant for the life of a key.
+7. **Operator links:** the `issue-link` admin command, opt-in, as specified.
+8. **The native origin** of the platform passkey API is checked on the first test build; `ExtraOrigins` covers a
+   surprise.
