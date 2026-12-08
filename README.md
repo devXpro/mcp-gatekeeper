@@ -41,8 +41,9 @@ extracted from a live deployment and reviewed.
   gatekeeper's transactions and deletes.
 - **Operations.** An admin unix socket (`setup-link`, `reset-access`, your own commands), HTTP security plumbing,
   and optional Cloudflare Tunnel setup and supervision without an API token.
-- **Admin UI.** Sign-in, setup, join, consent, connect, account and people, passkeys, audit, in Russian and English,
-  as TSX sources you compile with your own Vite.
+- **Admin UI.** Sign-in, setup, join, consent, connect, account and people, passkeys, audit, in 14 languages
+  (Russian and English by default, the rest opt-in; Arabic right to left), as TSX sources you compile with your own
+  Vite.
 
 ## Architecture
 

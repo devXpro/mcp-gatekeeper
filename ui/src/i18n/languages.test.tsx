@@ -9,6 +9,7 @@ import { configure } from '../setup'
 import { TEST_BRAND } from '../test/brand'
 import i18n, { currentLang, enabledLanguages, setLanguage } from './index'
 import { LANGUAGES } from './languages'
+import pl from './pl.json'
 
 // The application's languages (configure({ languages })): opt-in, lazy chunks, the fallback to English, and the
 // direction of <html> for Arabic.
@@ -64,7 +65,11 @@ describe('configure({ languages })', () => {
   })
 
   it('switches to a lazy language only once its strings are loaded, with the application strings on top', async () => {
-    configure({ brand: TEST_BRAND, languages: ALL, strings: { de: { 'app.hello': 'Hallo' }, en: { 'app.hello': 'Hello' } } })
+    configure({
+      brand: TEST_BRAND,
+      languages: ALL,
+      strings: { de: { 'app.hello': 'Hallo', 'app.later': '' }, en: { 'app.hello': 'Hello', 'app.later': 'Later' } },
+    })
     await setLanguage('en')
     const switching = setLanguage('de')
     // Nothing changes before the chunk is there: no English flash under a German <html lang>.
@@ -76,7 +81,7 @@ describe('configure({ languages })', () => {
     expect(localStorage.getItem('gk-test.lang')).toBe('de')
     expect(i18n.t('app.hello')).toBe('Hallo')
     // Not translated yet (""): English shows.
-    expect(i18n.t('login.button')).toBe('Sign in')
+    expect(i18n.t('app.later')).toBe('Later')
   })
 
   it('loads a lazy language for an application that calls i18n.changeLanguage itself', async () => {
@@ -84,7 +89,7 @@ describe('configure({ languages })', () => {
     await i18n.changeLanguage('pl')
     expect(i18n.hasResourceBundle('pl', 'translation')).toBe(true)
     expect(document.documentElement.lang).toBe('pl')
-    expect(i18n.t('login.button')).toBe('Sign in')
+    expect(i18n.t('login.button')).toBe(pl['login.button'])
   })
 
   it('keeps Russian on its own: a key missing in Russian is not filled from English', () => {
