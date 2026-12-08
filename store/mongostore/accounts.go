@@ -89,14 +89,33 @@ type personDoc struct {
 	// Hub's own store writes.
 	AccessUntil *time.Time `bson:"access_until,omitempty"`
 	Permissions []string   `bson:"permissions,omitempty"`
+	// Only after a recovery, until the person acknowledges it.
+	RecoveryNotice *recoveryNoticeDoc `bson:"recovery_notice,omitempty"`
+}
+
+type recoveryNoticeDoc struct {
+	At     time.Time `bson:"at"`
+	By     string    `bson:"by"`
+	ByName string    `bson:"by_name"`
+}
+
+func noticeDoc(n *core.RecoveryNotice) *recoveryNoticeDoc {
+	if n == nil {
+		return nil
+	}
+	return &recoveryNoticeDoc{At: n.At.UTC(), By: string(n.By), ByName: n.ByName}
 }
 
 func (d personDoc) toCore() core.Person {
-	return core.Person{
+	p := core.Person{
 		ID: core.PersonID(d.ID), AccountID: core.AccountID(d.AccountID), Name: d.Name, Role: core.Role(d.Role),
 		Superadmin: d.Superadmin, CreatedAt: utc(d.CreatedAt), DisabledAt: optTime(d.DisabledAt),
 		AccessUntil: optTime(d.AccessUntil), Permissions: d.Permissions,
 	}
+	if n := d.RecoveryNotice; n != nil {
+		p.RecoveryNotice = &core.RecoveryNotice{At: utc(n.At), By: core.PersonID(n.By), ByName: n.ByName}
+	}
+	return p
 }
 
 type personStore struct{ s *Store }
@@ -106,6 +125,7 @@ func (p personStore) Create(ctx context.Context, person core.Person) error {
 		ID: string(person.ID), AccountID: string(person.AccountID), Name: person.Name, Role: string(person.Role),
 		Superadmin: person.Superadmin, CreatedAt: person.CreatedAt, DisabledAt: optTime(person.DisabledAt),
 		AccessUntil: optTime(person.AccessUntil), Permissions: person.Permissions,
+		RecoveryNotice: noticeDoc(person.RecoveryNotice),
 	})
 }
 
@@ -167,6 +187,15 @@ func (p personStore) SetAccess(ctx context.Context, id core.PersonID, until *tim
 		update = append(update, bson.E{Key: "$unset", Value: unsets})
 	}
 	return p.s.c(colPeople).update(ctx, idIs(string(id)), update)
+}
+
+// SetRecoveryNotice sets the person's recovery notice or, with nil, removes the field ($unset), so the document reads
+// like one that never had it.
+func (p personStore) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error {
+	if n == nil {
+		return p.s.c(colPeople).update(ctx, idIs(string(id)), bson.D{{Key: "$unset", Value: kv("recovery_notice", "")}})
+	}
+	return p.s.c(colPeople).update(ctx, idIs(string(id)), set(kv("recovery_notice", noticeDoc(n))))
 }
 
 // Delete removes the person with their passkeys, sessions and grants (and the tokens and codes of those), in one

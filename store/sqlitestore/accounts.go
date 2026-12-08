@@ -93,7 +93,8 @@ func scanString(r scanner) (string, error) {
 	return v, err
 }
 
-const personCols = `id, account_id, name, role, superadmin, created_at, disabled_at, access_until, permissions`
+const personCols = `id, account_id, name, role, superadmin, created_at, disabled_at, access_until, permissions, ` +
+	`recovered_at, recovered_by, recovered_by_name`
 
 func scanPerson(r scanner) (core.Person, error) {
 	var (
@@ -103,9 +104,16 @@ func scanPerson(r scanner) (core.Person, error) {
 		created           int64
 		disabled, until   sql.NullInt64
 		perms             sql.NullString
+		recAt             sql.NullInt64
+		recBy, recByName  sql.NullString
 	)
-	if err := r.Scan(&id, &account, &p.Name, &role, &superadmin, &created, &disabled, &until, &perms); err != nil {
+	if err := r.Scan(&id, &account, &p.Name, &role, &superadmin, &created, &disabled, &until, &perms, &recAt, &recBy,
+		&recByName); err != nil {
 		return core.Person{}, err
+	}
+	if recAt.Valid {
+		p.RecoveryNotice = &core.RecoveryNotice{At: fromMS(recAt.Int64), By: core.PersonID(recBy.String),
+			ByName: recByName.String}
 	}
 	p.ID, p.AccountID, p.Role = core.PersonID(id), core.AccountID(account), core.Role(role)
 	p.Superadmin, p.CreatedAt, p.DisabledAt = superadmin != 0, fromMS(created), optTime(disabled)
@@ -124,10 +132,19 @@ func (p people) Create(ctx context.Context, person core.Person) error {
 	if err != nil {
 		return wrap("create person", err)
 	}
-	_, err = p.s.exec(ctx, "create person", `INSERT INTO gk_people (`+personCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	recAt, recBy, recByName := noticeCols(person.RecoveryNotice)
+	_, err = p.s.exec(ctx, "create person", `INSERT INTO gk_people (`+personCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		string(person.ID), string(person.AccountID), person.Name, string(person.Role), boolInt(person.Superadmin),
-		ms(person.CreatedAt), optMS(person.DisabledAt), optMS(person.AccessUntil), perms)
+		ms(person.CreatedAt), optMS(person.DisabledAt), optMS(person.AccessUntil), perms, recAt, recBy, recByName)
 	return err
+}
+
+// noticeCols stores a recovery notice in its three columns; none is three NULLs.
+func noticeCols(n *core.RecoveryNotice) (at, by, byName any) {
+	if n == nil {
+		return nil, nil, nil
+	}
+	return ms(n.At), string(n.By), n.ByName
 }
 
 func (p people) Get(ctx context.Context, id core.PersonID) (core.Person, error) {
@@ -165,6 +182,14 @@ func (p people) SetAccess(ctx context.Context, id core.PersonID, until *time.Tim
 	}
 	return p.s.execOne(ctx, "set access", `UPDATE gk_people SET access_until = ?, permissions = ? WHERE id = ?`,
 		optMS(until), raw, string(id))
+}
+
+// SetRecoveryNotice sets or, with nil, clears the person's recovery notice.
+func (p people) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error {
+	at, by, byName := noticeCols(n)
+	return p.s.execOne(ctx, "set recovery notice",
+		`UPDATE gk_people SET recovered_at = ?, recovered_by = ?, recovered_by_name = ? WHERE id = ?`,
+		at, by, byName, string(id))
 }
 
 // Delete removes the person with their passkeys, sessions, grants (and the tokens and codes of those), then runs the

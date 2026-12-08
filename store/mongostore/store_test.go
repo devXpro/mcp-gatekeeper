@@ -97,11 +97,43 @@ func TestDocRoundTrips(t *testing.T) {
 	later := at.Add(time.Hour)
 
 	t.Run("session without step-up", func(t *testing.T) {
-		s := core.Session{IDHash: []byte{1}, PersonID: "per_a", CreatedAt: at, LastSeenAt: at, ExpiresAt: later}
+		s := core.Session{IDHash: []byte{1}, PersonID: "per_a", CreatedAt: at, LastSeenAt: at, ExpiresAt: later,
+			Kind: core.SessionBrowser}
 		d := sessionDoc{IDHash: s.IDHash, PersonID: "per_a", CreatedAt: at, LastSeenAt: at, ExpiresAt: later}
-		assert.Equal(t, s, d.toCore())
+		assert.Equal(t, s, d.toCore(), "a document without a kind is a browser's session")
 		d.StepUpUntil = &later
 		assert.Equal(t, later, d.toCore().StepUpUntil)
+		d.Kind = "app"
+		assert.Equal(t, core.SessionApp, d.toCore().Kind)
+	})
+	t.Run("only an app session's document has a kind", func(t *testing.T) {
+		for kind, want := range map[core.SessionKind]bool{"": false, core.SessionBrowser: false, core.SessionApp: true} {
+			d := sessionDoc{IDHash: []byte{1}}
+			if kind != "" && kind != core.SessionBrowser {
+				d.Kind = string(kind)
+			}
+			raw, err := bson.Marshal(d)
+			require.NoError(t, err)
+			_, err = bson.Raw(raw).LookupErr("kind")
+			assert.Equal(t, want, err == nil, "kind %q", kind)
+		}
+	})
+	t.Run("an invite has person_id and a person recovery_notice only when set", func(t *testing.T) {
+		raw, err := bson.Marshal(inviteDoc{ID: "inv_1"})
+		require.NoError(t, err)
+		_, err = bson.Raw(raw).LookupErr("person_id")
+		require.Error(t, err)
+		raw, err = bson.Marshal(personDoc{ID: "per_1"})
+		require.NoError(t, err)
+		_, err = bson.Raw(raw).LookupErr("recovery_notice")
+		require.Error(t, err)
+		raw, err = bson.Marshal(personDoc{ID: "per_1", RecoveryNotice: noticeDoc(&core.RecoveryNotice{At: at, By: "per_a",
+			ByName: "Alice"})})
+		require.NoError(t, err)
+		n := bson.Raw(raw).Lookup("recovery_notice").Document()
+		assert.Equal(t, "per_a", n.Lookup("by").StringValue())
+		assert.Equal(t, "Alice", n.Lookup("by_name").StringValue())
+		assert.Equal(t, at, n.Lookup("at").Time().UTC())
 	})
 	t.Run("grant", func(t *testing.T) {
 		d := grantDoc{ID: "grt_1", PersonID: "per_a", AccountID: "acc_a", ClientID: "cli_a", ResourceID: "m", CreatedAt: at, RevokedAt: &later}

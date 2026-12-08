@@ -265,7 +265,8 @@ func testSessions(t *testing.T, open Open) {
 	s := open(t)
 	now := ms()
 	mk := func(id string, person core.PersonID, seen, expires time.Time) core.Session {
-		return core.Session{IDHash: hash(id), PersonID: person, CreatedAt: now, LastSeenAt: seen, ExpiresAt: expires, UserAgent: "ua"}
+		return core.Session{IDHash: hash(id), PersonID: person, CreatedAt: now, LastSeenAt: seen, ExpiresAt: expires, UserAgent: "ua",
+			Kind: core.SessionBrowser}
 	}
 	fresh := mk("fresh", "per_a", now, now.Add(7*24*time.Hour))
 	require.NoError(t, s.Sessions().Create(ctx, fresh))

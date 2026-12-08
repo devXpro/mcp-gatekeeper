@@ -1,6 +1,7 @@
 package people
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -15,10 +16,43 @@ type adminAccountJSON struct {
 	Name      string         `json:"name"`
 	Members   int            `json:"members"`
 	CreatedAt string         `json:"created_at"`
+	Owners    *[]ownerJSON   `json:"owners,omitempty"` // only with Options.Recovery
+}
+
+// ownerJSON is an owner of an account who is not a superadmin, with their live recovery link or null.
+type ownerJSON struct {
+	ID       core.PersonID    `json:"id"`
+	Name     string           `json:"name"`
+	Recovery *recoveryRowJSON `json:"recovery"`
+}
+
+// ownersOf lists the owners of account a who are not superadmins, oldest first, with their recovery links.
+func (s *Service) ownersOf(ctx context.Context, a core.AccountID) (*[]ownerJSON, error) {
+	people, err := s.Members(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	recs, err := s.recoveriesOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	out := []ownerJSON{}
+	for _, p := range people {
+		if p.Role != core.RoleOwner || p.Superadmin {
+			continue
+		}
+		rec, err := recs.row(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, ownerJSON{ID: p.ID, Name: p.Name, Recovery: rec})
+	}
+	return &out, nil
 }
 
 // listAccounts is GET /api/admin/accounts: every account with counts, never its members or data. With
-// Options.SingleAccount, the superadmin's own account only.
+// Options.SingleAccount, the superadmin's own account only. With Options.Recovery, each row also lists the account's
+// owners who are not superadmins (owners), whom the superadmin may recover.
 func (s *Service) listAccounts(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	list, err := s.Summaries(ctx)
@@ -30,14 +64,26 @@ func (s *Service) listAccounts(w http.ResponseWriter, r *http.Request) {
 		mine := viewer(r).Account.ID
 		list = slices.DeleteFunc(list, func(sum Summary) bool { return sum.Account.ID != mine })
 	}
+	reserved := []string{"id", "name", "members", "created_at"}
+	if s.o.Recovery != nil {
+		reserved = append(reserved, "owners")
+	}
 	rows := make([]json.RawMessage, 0, len(list))
 	for _, sum := range list {
-		row, err := json.Marshal(adminAccountJSON{ID: sum.Account.ID, Name: sum.Account.Name, Members: sum.Members,
-			CreatedAt: rfc3339(sum.Account.CreatedAt)})
+		out := adminAccountJSON{ID: sum.Account.ID, Name: sum.Account.Name, Members: sum.Members,
+			CreatedAt: rfc3339(sum.Account.CreatedAt)}
+		var err error
+		if s.o.Recovery != nil {
+			out.Owners, err = s.ownersOf(ctx, sum.Account.ID)
+		}
+		var row []byte
+		if err == nil {
+			row, err = json.Marshal(out)
+		}
 		if err == nil && s.o.Summaries != nil {
 			var extra map[string]any
 			if extra, err = s.o.Summaries.SummaryFields(ctx, sum.Account.ID); err == nil {
-				row, err = withFields(row, extra, "id", "name", "members", "created_at")
+				row, err = withFields(row, extra, reserved...)
 			}
 		}
 		if err != nil {

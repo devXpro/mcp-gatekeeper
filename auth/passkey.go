@@ -18,15 +18,15 @@ import (
 )
 
 // newWebAuthn configures go-webauthn: discoverable credentials and user verification required, no attestation, the RP
-// ID and the one origin from the site, the relying party's name (a browser may show it next to the domain) from the
+// ID and the origin from the site (and Options.ExtraOrigins), the relying party's name (a browser may show it next to the domain) from the
 // product. Ceremony expiry is ours (CeremonyTTL, on the injected clock), not the
 // library's.
-func newWebAuthn(site core.Site, product string) (*webauthn.WebAuthn, error) {
+func newWebAuthn(site core.Site, product string, extraOrigins []string) (*webauthn.WebAuthn, error) {
 	ttl := webauthn.TimeoutConfig{Timeout: CeremonyTTL, TimeoutUVD: CeremonyTTL}
 	wa, err := webauthn.New(&webauthn.Config{
 		RPID:                  site.RPID,
 		RPDisplayName:         product,
-		RPOrigins:             []string{site.PublicURL},
+		RPOrigins:             append([]string{site.PublicURL}, extraOrigins...),
 		AttestationPreference: protocol.PreferNoAttestation,
 		AuthenticatorSelection: protocol.AuthenticatorSelection{
 			ResidentKey:        protocol.ResidentKeyRequirementRequired,

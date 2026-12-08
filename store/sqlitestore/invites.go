@@ -10,21 +10,23 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-const inviteCols = `id, token_hash, kind, account_id, name, created_by, created_at, expires_at, used_at, revoked_at, access_until, permissions`
+const inviteCols = `id, token_hash, kind, account_id, name, created_by, created_at, expires_at, used_at, revoked_at, access_until, permissions, person_id`
 
 func scanInvite(r scanner) (core.Invite, error) {
 	var (
 		inv                    core.Invite
 		kind, account, creator string
+		person                 string
 		created, expires       int64
 		used, revoked, until   sql.NullInt64
 		perms                  sql.NullString
 	)
 	if err := r.Scan(&inv.ID, &inv.TokenHash, &kind, &account, &inv.Name, &creator, &created, &expires, &used, &revoked,
-		&until, &perms); err != nil {
+		&until, &perms, &person); err != nil {
 		return core.Invite{}, err
 	}
 	inv.Kind, inv.AccountID, inv.CreatedBy = core.InviteKind(kind), core.AccountID(account), core.PersonID(creator)
+	inv.PersonID = core.PersonID(person)
 	inv.CreatedAt, inv.ExpiresAt, inv.UsedAt, inv.RevokedAt = fromMS(created), fromMS(expires), optTime(used), optTime(revoked)
 	inv.AccessUntil = optTime(until)
 	var err error
@@ -41,9 +43,10 @@ func (i invites) Create(ctx context.Context, inv core.Invite) error {
 	if err != nil {
 		return wrap("create invite", err)
 	}
-	_, err = i.s.exec(ctx, "create invite", `INSERT INTO gk_invites (`+inviteCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err = i.s.exec(ctx, "create invite", `INSERT INTO gk_invites (`+inviteCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		inv.ID, blob(inv.TokenHash), string(inv.Kind), string(inv.AccountID), inv.Name, string(inv.CreatedBy),
-		ms(inv.CreatedAt), ms(inv.ExpiresAt), optMS(inv.UsedAt), optMS(inv.RevokedAt), optMS(inv.AccessUntil), perms)
+		ms(inv.CreatedAt), ms(inv.ExpiresAt), optMS(inv.UsedAt), optMS(inv.RevokedAt), optMS(inv.AccessUntil), perms,
+		string(inv.PersonID))
 	return err
 }
 

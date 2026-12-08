@@ -21,6 +21,10 @@
 //     from one rolls the whole delete back;
 //   - a person and an invite keep an access term (AccessUntil) and permission ids; no permissions (nil or empty) read
 //     back as nil, and SetAccess replaces both, clearing what it is given nothing for;
+//   - a session keeps its Kind, and one stored without a kind reads as core.SessionBrowser; ListByPerson returns a
+//     person's sessions, expired ones included, in any order;
+//   - an invite keeps its PersonID (device and recovery links); a person keeps a RecoveryNotice, which
+//     SetRecoveryNotice sets and, with nil, clears;
 //   - an adapter that implements store.Purger (it has no TTL indexes) deletes with Purge what the TTL indexes of the
 //     MongoDB adapter would: see the Purge test for the retention. Adapters without a Purger skip that test;
 //   - Tx: commit, rollback on an error from fn, a Tx inside a Tx joins the outer one, and a write inside an open
@@ -60,9 +64,13 @@ func Run(t *testing.T, open Open) {
 		{"PersonAccess", testPersonAccess},
 		{"Passkeys", testPasskeys},
 		{"Sessions", testSessions},
+		{"SessionKinds", testSessionKinds},
+		{"SessionsByPerson", testSessionsByPerson},
 		{"Invites", testInvites},
 		{"InviteAccess", testInviteAccess},
 		{"InviteConsumeConcurrent", testInviteConsumeConcurrent},
+		{"InvitePerson", testInvitePerson},
+		{"RecoveryNotice", testRecoveryNotice},
 		{"OAuthClients", testOAuthClients},
 		{"OAuthCodes", testOAuthCodes},
 		{"ConsumeCodeConcurrent", testConsumeCodeConcurrent},

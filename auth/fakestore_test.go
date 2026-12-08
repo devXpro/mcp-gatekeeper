@@ -262,7 +262,31 @@ func (r fakePeople) Create(ctx context.Context, p core.Person) error {
 	}
 	p.CreatedAt, p.DisabledAt = ms(p.CreatedAt), msPtr(p.DisabledAt)
 	p.AccessUntil, p.Permissions = msPtr(p.AccessUntil), slices.Clone(p.Permissions)
+	p.RecoveryNotice = cloneNotice(p.RecoveryNotice)
 	r.s.d.people[p.ID] = p
+	return nil
+}
+
+func cloneNotice(n *core.RecoveryNotice) *core.RecoveryNotice {
+	if n == nil {
+		return nil
+	}
+	c := *n
+	c.At = ms(c.At)
+	return &c
+}
+
+func (r fakePeople) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error {
+	if err := r.s.failure("People.SetRecoveryNotice"); err != nil {
+		return err
+	}
+	defer r.s.lock(ctx)()
+	p, ok := r.s.d.people[id]
+	if !ok {
+		return notFound("person")
+	}
+	p.RecoveryNotice = cloneNotice(n)
+	r.s.d.people[id] = p
 	return nil
 }
 
@@ -495,8 +519,26 @@ func (r fakeSessions) Create(ctx context.Context, s core.Session) error {
 	}
 	s.IDHash = bytes.Clone(s.IDHash)
 	s.CreatedAt, s.LastSeenAt, s.ExpiresAt, s.StepUpUntil = ms(s.CreatedAt), ms(s.LastSeenAt), ms(s.ExpiresAt), ms(s.StepUpUntil)
+	if s.Kind == "" {
+		s.Kind = core.SessionBrowser
+	}
 	r.s.d.sessions[key] = s
 	return nil
+}
+
+func (r fakeSessions) ListByPerson(ctx context.Context, p core.PersonID) ([]core.Session, error) {
+	if err := r.s.failure("Sessions.ListByPerson"); err != nil {
+		return nil, err
+	}
+	defer r.s.lock(ctx)()
+	var out []core.Session
+	for _, s := range r.s.d.sessions {
+		if s.PersonID == p {
+			s.IDHash = bytes.Clone(s.IDHash)
+			out = append(out, s)
+		}
+	}
+	return out, nil
 }
 
 func (r fakeSessions) Get(ctx context.Context, idHash []byte) (core.Session, error) {

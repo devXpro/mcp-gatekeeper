@@ -29,11 +29,17 @@ func (a *Auth) loginBegin(w http.ResponseWriter, r *http.Request) {
 }
 
 // loginFinish verifies a discoverable assertion (the user handle names a person, the credential is one of theirs,
-// and challenge, origin, RP ID, user verification and signature hold) and opens a session. Every client-side failure
-// is the same 400 invalid and counts towards an auth.login.fail audit entry (loginfail.go).
+// and challenge, origin, RP ID, user verification and signature hold) and opens a session of the transport the body
+// asks for (session_transport, checked before the ceremony is taken). Every client-side failure of the passkey is the
+// same 400 invalid and counts towards an auth.login.fail audit entry (loginfail.go).
 func (a *Auth) loginFinish(w http.ResponseWriter, r *http.Request) {
 	var body finishBody
 	if err := decode(w, r, &body); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	kind, err := a.transport(body.SessionTransport)
+	if err != nil {
 		a.fail(w, r, err)
 		return
 	}
@@ -112,15 +118,14 @@ func (a *Auth) loginFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	token, sess := a.newSession(person.ID, r.UserAgent(), now)
+	token, sess := a.newSession(person.ID, r.UserAgent(), now, kind)
 	if err := a.st.Sessions().Create(ctx, sess); err != nil {
 		a.fail(w, r, err)
 		return
 	}
 	a.audit(ctx, core.AuditEntry{At: now, AccountID: account.ID, Actor: person.ID, Action: "auth.login",
 		Target: string(person.ID), IP: a.clientIP(r)})
-	a.setSessionCookie(w, token)
-	writeJSON(w, http.StatusOK, signedInJSON{Person: personOf(person), Account: accountOf(account)})
+	a.signedIn(w, token, sess, person, account)
 }
 
 // --- step-up ---

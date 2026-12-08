@@ -54,14 +54,23 @@ func checkSteps(steps []ResetStep) error {
 //	              application's ResetSteps (a multi-module hub: deletes their legacy keys) and revokes the invites they made,
 //	              revokes the older setup links and prints a new one; then Options.OnAccessReset hears of it.
 //
-// The links are printed to the operator's terminal only, never logged. Both commands audit the socket's peer (its pid
+//	issue-link    (Options.OperatorLinks only) "issue-link device <person-id>": a device link for that person with the
+//	              token read from standard input (a demo server's stored tokens), or a random one.
+//
+// The links are printed to the operator's terminal only, never logged. The commands audit the socket's peer (its pid
 // and executable, and who started it: adminsock.Peer) when the socket knew it.
 func (a *Auth) AdminCommands() []adminsock.Command {
-	return []adminsock.Command{
+	cmds := []adminsock.Command{
 		{Name: "setup-link", Summary: "print a one-time link that registers the superadmin's passkey", Run: a.cmdSetupLink},
 		{Name: "reset-access", Summary: "wipe the superadmin's passkeys, sessions, connectors and invites and print a new setup link",
 			Run: a.cmdResetAccess},
 	}
+	if a.operatorLinks {
+		cmds = append(cmds, adminsock.Command{Name: "issue-link", Usage: "device <person-id>", Stdin: true,
+			Summary: "print a device link for a person, with the token on standard input (empty: a random one)",
+			Run:     a.cmdIssueLink})
+	}
+	return cmds
 }
 
 func noArgs(name string, inv adminsock.Invocation) error {

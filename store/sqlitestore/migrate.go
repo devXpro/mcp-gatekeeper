@@ -161,6 +161,17 @@ ALTER TABLE gk_invites ADD COLUMN permissions TEXT;
 -- Purge deletes the audit by age.
 CREATE INDEX gk_audit_at ON gk_audit (at);
 `},
+	{Version: 3, Name: "native clients and one-time links", SQL: `
+-- How a session's token travels: the cookie ('browser') or a native client's Authorization header ('app'). Every
+-- existing session is a browser's and stays valid.
+ALTER TABLE gk_sessions ADD COLUMN kind TEXT NOT NULL DEFAULT 'browser';
+-- The person a device link or a recovery link is for; '' for the other kinds.
+ALTER TABLE gk_invites ADD COLUMN person_id TEXT NOT NULL DEFAULT '';
+-- The recovery notice: when, by whom and the issuer's name then; all NULL when there is none.
+ALTER TABLE gk_people ADD COLUMN recovered_at INTEGER;
+ALTER TABLE gk_people ADD COLUMN recovered_by TEXT;
+ALTER TABLE gk_people ADD COLUMN recovered_by_name TEXT;
+`},
 }
 
 // validateMigrations checks an application's list.

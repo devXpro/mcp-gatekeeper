@@ -100,6 +100,12 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 		mux.Handle("DELETE /api/admin/accounts/{id}", view(s.adminDeleteAccount, super, step))
 	}
 	mux.Handle("GET /api/admin/audit", view(s.systemAudit, super))
+	if s.o.Recovery != nil {
+		mux.Handle("POST /api/account/members/{id}/recovery", view(s.issueRecovery(s.memberTarget), owner, step))
+		mux.Handle("DELETE /api/account/members/{id}/recovery", view(s.revokeRecovery(s.memberTarget), owner))
+		mux.Handle("POST /api/admin/owners/{id}/recovery", view(s.issueRecovery(s.ownerTarget), super, step))
+		mux.Handle("DELETE /api/admin/owners/{id}/recovery", view(s.revokeRecovery(s.ownerTarget), super))
+	}
 }
 
 func (s *Service) ip(r *http.Request) string {
@@ -143,6 +149,13 @@ type memberJSON struct {
 	// Only with Options.Permissions (without it the answer keeps its old bytes), and only to an owner or on the
 	// viewer's own row (memberRow).
 	*memberAccessJSON
+	// Only with Options.Recovery, and only to an owner (GET /api/account).
+	*memberRecoveryJSON
+}
+
+// memberRecoveryJSON is the member's live recovery link, or null.
+type memberRecoveryJSON struct {
+	Recovery *recoveryRowJSON `json:"recovery"`
 }
 
 // memberAccessJSON is a member's term and permissions: access_until is null for no end, permissions is ["all"] for
@@ -215,8 +228,24 @@ func (s *Service) getAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := accountJSON{ID: v.Account.ID, Name: v.Account.Name, Members: []memberJSON{}, Invites: []inviteJSON{}}
+	var recs *recoveries
+	if s.o.Recovery != nil && v.Person.Role == core.RoleOwner {
+		if recs, err = s.recoveriesOf(ctx, v.Account.ID); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
 	for _, p := range people {
-		out.Members = append(out.Members, s.memberRow(p, v))
+		row := s.memberRow(p, v)
+		if recs != nil {
+			rec, err := recs.row(ctx, p)
+			if err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			row.memberRecoveryJSON = &memberRecoveryJSON{Recovery: rec}
+		}
+		out.Members = append(out.Members, row)
 	}
 	if v.Person.Role == core.RoleOwner {
 		invites, err := s.Invites(ctx, v.Account.ID)

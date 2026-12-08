@@ -168,18 +168,25 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 
 // writeJSON answers 200 with v.
 func (s *Service) writeJSON(w http.ResponseWriter, r *http.Request, v any) {
+	s.writeJSONStatus(w, r, http.StatusOK, v)
+}
+
+// writeJSONStatus answers status with v.
+func (s *Service) writeJSONStatus(w http.ResponseWriter, r *http.Request, status int, v any) {
 	raw, err := json.Marshal(v)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeRaw(w, raw)
+	writeRawStatus(w, status, raw)
 }
 
 // writeRaw answers 200 with the JSON document raw.
-func writeRaw(w http.ResponseWriter, raw []byte) {
+func writeRaw(w http.ResponseWriter, raw []byte) { writeRawStatus(w, http.StatusOK, raw) }
+
+func writeRawStatus(w http.ResponseWriter, status int, raw []byte) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(status)
 	_, _ = w.Write(raw) //nolint:gosec // G705: JSON marshalled here, sent as application/json with nosniff
 }
 

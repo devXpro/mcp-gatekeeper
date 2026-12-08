@@ -283,6 +283,10 @@ func (p fakePeople) SetAccess(ctx context.Context, id core.PersonID, until *time
 	return p.update(ctx, id, func(person *core.Person) { person.AccessUntil, person.Permissions = until, perms })
 }
 
+func (p fakePeople) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error {
+	return p.update(ctx, id, func(person *core.Person) { person.RecoveryNotice = n })
+}
+
 // Delete removes the person with their grants and those grants' tokens, as the stores do.
 func (p fakePeople) Delete(ctx context.Context, id core.PersonID) error {
 	defer p.s.lock(ctx)()

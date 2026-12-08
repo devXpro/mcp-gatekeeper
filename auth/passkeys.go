@@ -12,16 +12,30 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// passkeyJSON is one passkey of the auth API; last_used_at is null for a passkey never used to sign in.
+// passkeyJSON is one passkey of the auth API; last_used_at is null for a passkey never used to sign in. With
+// Options.Apps, app names the app whose authenticator made it (by AAGUID), or is null; without, it is left out.
 type passkeyJSON struct {
 	ID         string  `json:"id"`
 	Name       string  `json:"name"`
 	CreatedAt  string  `json:"created_at"`
 	LastUsedAt *string `json:"last_used_at"`
+	*passkeyAppJSON
 }
 
-func passkeyOf(pk core.Passkey) passkeyJSON {
-	return passkeyJSON{ID: pk.ID, Name: pk.Name, CreatedAt: rfc3339(pk.CreatedAt), LastUsedAt: optTimePtr(pk.LastUsedAt)}
+type passkeyAppJSON struct {
+	App *string `json:"app"`
+}
+
+// passkeyOf is pk as the API shows it.
+func (a *Auth) passkeyOf(pk core.Passkey) passkeyJSON {
+	out := passkeyJSON{ID: pk.ID, Name: pk.Name, CreatedAt: rfc3339(pk.CreatedAt), LastUsedAt: optTimePtr(pk.LastUsedAt)}
+	if len(a.apps) > 0 {
+		out.passkeyAppJSON = &passkeyAppJSON{}
+		if _, cred, err := decodeCredential(pk.Data); err == nil {
+			out.App = optString(a.appByAAGUID(cred.Authenticator.AAGUID))
+		}
+	}
+	return out
 }
 
 // listPasskeys answers the signed-in person's own passkeys, oldest first.
@@ -33,7 +47,7 @@ func (a *Auth) listPasskeys(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]passkeyJSON, 0, len(pks))
 	for _, pk := range pks {
-		out = append(out, passkeyOf(pk))
+		out = append(out, a.passkeyOf(pk))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -69,7 +83,7 @@ func (a *Auth) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	name := defaultPasskeyName(r.UserAgent())
+	name := ""
 	if body.Name != "" {
 		var err error
 		if name, err = requiredName("name", body.Name); err != nil {
@@ -102,6 +116,9 @@ func (a *Auth) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if name == "" {
+		name = a.newPasskeyName(cred.Authenticator.AAGUID, r.UserAgent())
+	}
 	ctx := r.Context()
 	// A credential id that is already known, the person's own or anybody's, is refused (WebAuthn §7.1).
 	if _, err := a.st.Passkeys().GetByCredentialID(ctx, cred.ID); err == nil {
@@ -122,7 +139,7 @@ func (a *Auth) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(ctx, core.AuditEntry{At: now, AccountID: v.Account.ID, Actor: v.Person.ID, Action: "auth.passkey.add",
 		Target: pk.ID, Detail: map[string]string{"name": pk.Name}, IP: a.clientIP(r)})
-	writeJSON(w, http.StatusCreated, passkeyOf(pk))
+	writeJSON(w, http.StatusCreated, a.passkeyOf(pk))
 }
 
 // ownPasskey is the signed-in person's passkey with the id of the path; somebody else's is not found.
@@ -166,7 +183,7 @@ func (a *Auth) renamePasskey(w http.ResponseWriter, r *http.Request) {
 			Target: pk.ID, Detail: map[string]string{"name": name}, IP: a.clientIP(r)})
 		pk.Name = name
 	}
-	writeJSON(w, http.StatusOK, passkeyOf(pk))
+	writeJSON(w, http.StatusOK, a.passkeyOf(pk))
 }
 
 // deletePasskey removes one of the signed-in person's passkeys, never the last one that can sign in to this site
@@ -220,6 +237,5 @@ func (a *Auth) deletePasskey(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: v.Account.ID, Actor: v.Person.ID,
 		Action: "auth.passkey.delete", Target: pk.ID, Detail: map[string]string{"name": pk.Name}, IP: a.clientIP(r)})
-	a.setSessionCookieFor(w, token, s.ExpiresAt.Sub(now))
-	w.WriteHeader(http.StatusNoContent)
+	a.rotated(w, token, s, now)
 }

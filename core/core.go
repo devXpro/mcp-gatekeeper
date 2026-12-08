@@ -8,6 +8,7 @@ package core
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base32"
 	"errors"
 	"fmt"
@@ -41,6 +42,7 @@ const (
 	PrefixGrant   = "grt"
 	PrefixClient  = "cli"
 	PrefixTxn     = "txn"
+	PrefixSession = "ses" // the public id of a session (SessionID); never stored
 )
 
 var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
@@ -84,6 +86,35 @@ type Person struct {
 	// the application's default. The gatekeeper checks them against the application's PermissionCatalog and stores
 	// them; it never interprets them.
 	Permissions []string
+	// RecoveryNotice tells the person, once, who restored their access with a recovery link and when; nil: none.
+	RecoveryNotice *RecoveryNotice
+}
+
+// RecoveryNotice is shown to a person once after a recovery link of theirs was redeemed.
+type RecoveryNotice struct {
+	At     time.Time
+	By     PersonID
+	ByName string // the issuer's name at redemption, so it outlives a rename or removal
+}
+
+// MayRecover reports whether issuer may make a recovery link for target at now (the recovery chain): never for
+// yourself or a superadmin, and only between active people; then an owner recovers a member or another owner of the
+// same account, and the superadmin recovers the owners of any account. The superadmin is recovered only by the admin
+// command reset-access.
+func MayRecover(issuer, target Person, now time.Time) bool {
+	if issuer.ID == target.ID || target.Superadmin || !issuer.Active(now) || !target.Active(now) {
+		return false
+	}
+	sameAccount := issuer.AccountID == target.AccountID
+	switch {
+	case issuer.Role == RoleOwner && target.Role == RoleMember && sameAccount:
+		return true
+	case issuer.Role == RoleOwner && target.Role == RoleOwner && sameAccount:
+		return true
+	case issuer.Superadmin && target.Role == RoleOwner:
+		return true
+	}
+	return false
 }
 
 // PermissionAll is the permission id for everything an application offers, now and later. An owner has it.
@@ -106,7 +137,17 @@ type Passkey struct {
 	LastUsedAt   *time.Time
 }
 
-// Session is a browser session. Only the sha256 of the cookie value is stored.
+// SessionKind says how a session's token travels.
+type SessionKind string
+
+// Session kinds.
+const (
+	SessionBrowser SessionKind = "browser" // the session cookie; "" reads as browser
+	SessionApp     SessionKind = "app"     // Authorization: Session <token>, from a native client
+)
+
+// Session is a signed-in session of a browser or a native app. Only the sha256 of its token (the cookie value or the
+// header's token) is stored.
 type Session struct {
 	IDHash      []byte
 	PersonID    PersonID
@@ -115,6 +156,23 @@ type Session struct {
 	ExpiresAt   time.Time // the absolute end
 	StepUpUntil time.Time // zero when there is no fresh step-up
 	UserAgent   string
+	// Kind is the transport the session was created for, and the only one it works with. The stores read a session
+	// written without one as SessionBrowser.
+	Kind SessionKind
+}
+
+// sessionIDLabel separates the public session id's hash from any other use of the same bytes.
+const sessionIDLabel = "mcp-gatekeeper session id v1"
+
+// SessionID is the public id of the session with this IDHash: "ses_" and 16 characters of NewID's alphabet, from
+// sha256("mcp-gatekeeper session id v1" || 0x00 || idHash). It is never stored, and neither the token nor its hash can
+// be computed from it.
+func SessionID(idHash []byte) string {
+	h := sha256.New()
+	h.Write([]byte(sessionIDLabel))
+	h.Write([]byte{0})
+	h.Write(idHash)
+	return PrefixSession + "_" + idEncoding.EncodeToString(h.Sum(nil)[:10])
 }
 
 // InviteKind says what redeeming an invite creates.
@@ -125,6 +183,10 @@ const (
 	InviteSetup  InviteKind = "setup"  // the first superadmin and their account (CLI only)
 	InviteOwner  InviteKind = "owner"  // an owner: of a new account, or a co-owner of an existing one; by the superadmin
 	InviteMember InviteKind = "member" // a member of an existing account, made by its owner
+	// InviteDevice adds a passkey to PersonID, made by that person for another device of theirs.
+	InviteDevice InviteKind = "device"
+	// InviteRecovery replaces PersonID's passkeys and sessions with a new passkey, made by CreatedBy (MayRecover).
+	InviteRecovery InviteKind = "recovery"
 )
 
 // Invite is a one-time link. Only the sha256 of the token is stored.
@@ -143,6 +205,9 @@ type Invite struct {
 	// Person). ExpiresAt is the link's life; AccessUntil is the person's.
 	AccessUntil *time.Time
 	Permissions []string
+	// PersonID is the person a device link adds a passkey to, or whom a recovery link restores; empty for the other
+	// kinds.
+	PersonID PersonID
 }
 
 // Assistant is the AI product behind an OAuth client.

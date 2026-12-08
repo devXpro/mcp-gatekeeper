@@ -8,7 +8,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-const sessionCols = `id_hash, person_id, created_at, last_seen_at, expires_at, step_up_until, user_agent`
+const sessionCols = `id_hash, person_id, created_at, last_seen_at, expires_at, step_up_until, user_agent, kind`
 
 func scanSession(r scanner) (core.Session, error) {
 	var (
@@ -16,21 +16,38 @@ func scanSession(r scanner) (core.Session, error) {
 		person                 string
 		created, seen, expires int64
 		stepUp                 sql.NullInt64
+		kind                   string
 	)
-	if err := r.Scan(&s.IDHash, &person, &created, &seen, &expires, &stepUp, &s.UserAgent); err != nil {
+	if err := r.Scan(&s.IDHash, &person, &created, &seen, &expires, &stepUp, &s.UserAgent, &kind); err != nil {
 		return core.Session{}, err
 	}
+	s.Kind = sessionKind(kind)
 	s.PersonID, s.CreatedAt, s.LastSeenAt = core.PersonID(person), fromMS(created), fromMS(seen)
 	s.ExpiresAt, s.StepUpUntil = fromMS(expires), zeroTime(stepUp)
 	return s, nil
 }
 
+// sessionKind is the kind a session is stored and read with: none is a browser's.
+func sessionKind(k string) core.SessionKind {
+	if k == "" {
+		return core.SessionBrowser
+	}
+	return core.SessionKind(k)
+}
+
 type sessions struct{ s *Store }
 
 func (st sessions) Create(ctx context.Context, s core.Session) error {
-	_, err := st.s.exec(ctx, "create session", `INSERT INTO gk_sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		blob(s.IDHash), string(s.PersonID), ms(s.CreatedAt), ms(s.LastSeenAt), ms(s.ExpiresAt), zeroMS(s.StepUpUntil), s.UserAgent)
+	_, err := st.s.exec(ctx, "create session", `INSERT INTO gk_sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		blob(s.IDHash), string(s.PersonID), ms(s.CreatedAt), ms(s.LastSeenAt), ms(s.ExpiresAt), zeroMS(s.StepUpUntil), s.UserAgent,
+		string(sessionKind(string(s.Kind))))
 	return err
+}
+
+// ListByPerson returns every session of a person, in no particular order.
+func (st sessions) ListByPerson(ctx context.Context, p core.PersonID) ([]core.Session, error) {
+	list, err := queryAll(ctx, st.s.Conn(ctx), scanSession, `SELECT `+sessionCols+` FROM gk_sessions WHERE person_id = ?`, string(p))
+	return list, wrap("list sessions", err)
 }
 
 func (st sessions) Get(ctx context.Context, idHash []byte) (core.Session, error) {

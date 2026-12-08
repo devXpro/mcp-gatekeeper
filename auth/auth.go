@@ -30,7 +30,7 @@ const (
 	CeremonyTTL = 5 * time.Minute
 	// SetupLinkTTL is the life of a setup link.
 	SetupLinkTTL = 15 * time.Minute
-	// InviteTTL is the life of an owner or member invite.
+	// InviteTTL is the life of an owner or member invite, a device link and a recovery link.
 	InviteTTL = 24 * time.Hour
 
 	touchEvery = time.Minute // LastSeenAt is written at most this often per session
@@ -62,6 +62,23 @@ type Options struct {
 	// reset" alert where its owner looks (review GK-5: on a desktop any program of the same user reaches the socket).
 	// It runs on the command's goroutine with a context that is not cancelled; keep it short.
 	OnAccessReset func(ctx context.Context, r AccessReset)
+
+	// NativeSessions lets a native client sign in with "session_transport": "header" on login/finish and
+	// register/finish and send its token as "Authorization: Session <token>" (docs/NATIVE.md). Off, the Authorization
+	// header is never read and every answer is v0.4's.
+	NativeSessions bool
+	// DeviceLinks adds the routes of /api/me/device-links: a signed-in person makes a one-time link that adds a
+	// passkey of another device to themselves.
+	DeviceLinks bool
+	// Apps names the passkeys of known authenticators (by AAGUID) and the sessions of known native clients (by the
+	// product of their User-Agent); with Apps set, the passkey rows carry "app". See App.
+	Apps []App
+	// ExtraOrigins are WebAuthn origins accepted besides the public URL (a native platform API that reports another
+	// origin): https://host[:port], lowercase, nothing after the authority, the host the RP ID or a subdomain of it.
+	ExtraOrigins []string
+	// OperatorLinks adds the admin command issue-link (with Admin set): a device link with a token the operator
+	// supplies on standard input, e.g. for a demo server that is reset every night.
+	OperatorLinks bool
 }
 
 // Auth is the passkey, session and invite service. It is safe for concurrent use.
@@ -75,6 +92,11 @@ type Auth struct {
 	adminCLI string
 	steps    []ResetStep
 	onReset  func(context.Context, AccessReset)
+
+	native        bool
+	deviceLinks   bool
+	operatorLinks bool
+	apps          []App
 
 	ceremonies *ceremonies
 	limits     limits
@@ -109,7 +131,14 @@ func New(o Options) (*Auth, error) {
 	if err := checkSteps(o.ResetSteps); err != nil {
 		return nil, err
 	}
-	wa, err := newWebAuthn(site, o.Brand.Product)
+	apps, err := checkApps(o.Apps)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkExtraOrigins(site, o.ExtraOrigins); err != nil {
+		return nil, err
+	}
+	wa, err := newWebAuthn(site, o.Brand.Product, o.ExtraOrigins)
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +158,7 @@ func New(o Options) (*Auth, error) {
 		site: site, brand: o.Brand, st: o.Store, log: log, now: func() time.Time { return clock().UTC() }, wa: wa,
 		adminCLI: adminCLI, steps: append([]ResetStep(nil), o.ResetSteps...), onReset: o.OnAccessReset,
 		ceremonies: newCeremonies(), limits: newLimits(), fails: newFailedLogins(),
+		native: o.NativeSessions, deviceLinks: o.DeviceLinks, operatorLinks: o.OperatorLinks, apps: apps,
 	}
 	if o.Admin != nil {
 		if err := o.Admin.Add(a.AdminCommands()...); err != nil {
@@ -274,6 +304,15 @@ func (a *Auth) sweep(ctx context.Context) {
 //	PATCH  /api/me/passkeys/{id}        session
 //	DELETE /api/me/passkeys/{id}        session + step-up; never the last passkey; ends the other sessions
 //	POST   /api/me/sessions/revoke      session + step-up: sign out on other devices; 204 with a new cookie
+//	GET    /api/me/sessions             session: where the person is signed in
+//	DELETE /api/me/sessions/{id}        session (+ step-up for another session than the current one)
+//	DELETE /api/me/recovery-notice      session: the recovery notice was seen
+//
+// With Options.DeviceLinks:
+//
+//	POST   /api/me/device-links         session + step-up: a one-time link that adds a passkey to the person
+//	GET    /api/me/device-links         session: the person's pending device links
+//	DELETE /api/me/device-links/{id}    session: withdraw one
 func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	route := func(pattern string, h http.HandlerFunc, mw ...core.Middleware) {
 		var next http.Handler = h
@@ -297,6 +336,14 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	route("PATCH /api/me/passkeys/{id}", a.renamePasskey, a.RequireViewer)
 	route("DELETE /api/me/passkeys/{id}", a.deletePasskey, a.RequireViewer, a.RequireStepUp)
 	route("POST /api/me/sessions/revoke", a.revokeSessions, a.RequireViewer, a.RequireStepUp)
+	route("GET /api/me/sessions", a.listSessions, a.RequireViewer)
+	route("DELETE /api/me/sessions/{id}", a.deleteSession, a.RequireViewer)
+	route("DELETE /api/me/recovery-notice", a.ackRecoveryNotice, a.RequireViewer)
+	if a.deviceLinks {
+		route("POST /api/me/device-links", a.createDeviceLink, a.RequireViewer, a.RequireStepUp)
+		route("GET /api/me/device-links", a.listDeviceLinks, a.RequireViewer)
+		route("DELETE /api/me/device-links/{id}", a.revokeDeviceLink, a.RequireViewer)
+	}
 }
 
 // audit appends an entry. It outlives the request, so a client that goes away cannot drop it; a failure is logged.

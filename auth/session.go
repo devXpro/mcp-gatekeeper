@@ -12,17 +12,19 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-// Viewer returns the signed-in person of r, or core.ErrNoSession; other errors are store failures. It owns the
+// Viewer returns the signed-in person of r, or core.ErrNoSession; other errors are store failures. With
+// Options.NativeSessions, a request whose Authorization header has the Session scheme is judged by that header alone
+// and needs a native client's session; any other request by its cookie, which needs a browser's session. It owns the
 // expiry rules: a session past its absolute end or idle for 12 hours, or whose person is gone or not active
 // (core.Person.Active: disabled, or past the end of their term), or whose account is gone, is deleted. LastSeenAt is
 // written at most once a minute.
 func (a *Auth) Viewer(r *http.Request) (core.Viewer, error) {
-	ck, err := r.Cookie(a.brand.SessionCookie)
-	if err != nil || !wellFormedToken(ck.Value) {
+	token, kind, _, ok := a.credential(r)
+	if !ok {
 		return core.Viewer{}, core.ErrNoSession
 	}
 	ctx := r.Context()
-	hash := hashToken(ck.Value)
+	hash := hashToken(token)
 	s, err := a.st.Sessions().Get(ctx, hash)
 	if errors.Is(err, core.ErrNotFound) {
 		return core.Viewer{}, core.ErrNoSession
@@ -34,6 +36,11 @@ func (a *Auth) Viewer(r *http.Request) (core.Viewer, error) {
 	if subtle.ConstantTimeCompare(s.IDHash, hash) != 1 {
 		return core.Viewer{}, core.ErrNoSession
 	}
+	// A session works only with its own transport: an app's token is no cookie, a cookie's value no header token.
+	if kindOf(s) != kind {
+		return core.Viewer{}, core.ErrNoSession
+	}
+	s.Kind = kindOf(s)
 	now := a.now()
 	if !now.Before(s.ExpiresAt) || !now.Before(s.LastSeenAt.Add(IdleTimeout)) {
 		a.dropSession(ctx, hash)
@@ -148,13 +155,13 @@ func (a *Auth) sameOrigin(r *http.Request) bool {
 	return true
 }
 
-// newSession makes the session of a fresh sign-in or registration, which counts as step-up. The token is the cookie
-// value; only its hash is stored.
-func (a *Auth) newSession(p core.PersonID, userAgent string, now time.Time) (string, core.Session) {
+// newSession makes the session of a fresh sign-in or registration, which counts as step-up, for a transport: the
+// token is the cookie value of a browser or the header token of a native client; only its hash is stored.
+func (a *Auth) newSession(p core.PersonID, userAgent string, now time.Time, kind core.SessionKind) (string, core.Session) {
 	token := newToken()
 	return token, core.Session{
 		IDHash: hashToken(token), PersonID: p, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout),
-		StepUpUntil: now.Add(StepUpWindow), UserAgent: clip(userAgent, maxUA),
+		StepUpUntil: now.Add(StepUpWindow), UserAgent: clip(userAgent, maxUA), Kind: kind,
 	}
 }
 
@@ -180,10 +187,10 @@ func (a *Auth) ClearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
-// rotateIn ends every session of v's person, v's own included, and opens a new one for v's browser in its place: a
-// new token with the old session's sign-in time, absolute end, step-up and User-Agent. ctx carries the caller's
-// transaction; a session that ended meanwhile (another device signed everybody out) is errNoSession, so it is never
-// revived. The caller sends the cookie with setSessionCookieFor, until the session's absolute end.
+// rotateIn ends every session of v's person, v's own included, and opens a new one for v's browser or app in its
+// place: a new token with the old session's sign-in time, absolute end, step-up, User-Agent and kind. ctx carries the
+// caller's transaction; a session that ended meanwhile (another device signed everybody out) is errNoSession, so it
+// is never revived. The caller answers with rotated.
 func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (string, core.Session, error) {
 	if _, err := a.st.Sessions().Get(ctx, v.Session.IDHash); errors.Is(err, core.ErrNotFound) {
 		return "", core.Session{}, errNoSession
@@ -195,15 +202,16 @@ func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (stri
 	}
 	token, old := newToken(), v.Session
 	s := core.Session{IDHash: hashToken(token), PersonID: v.Person.ID, CreatedAt: old.CreatedAt, LastSeenAt: now,
-		ExpiresAt: old.ExpiresAt, StepUpUntil: old.StepUpUntil, UserAgent: old.UserAgent}
+		ExpiresAt: old.ExpiresAt, StepUpUntil: old.StepUpUntil, UserAgent: old.UserAgent, Kind: kindOf(old)}
 	if err := a.st.Sessions().Create(ctx, s); err != nil {
 		return "", core.Session{}, err
 	}
 	return token, s, nil
 }
 
-// revokeSessions is "sign out on other devices": every session of the person ends, and this browser gets
-// a new one with the same sign-in time, absolute end and step-up. 204 with the new cookie.
+// revokeSessions is "sign out on other devices": every session of the person ends, and this browser or app gets
+// a new one with the same sign-in time, absolute end and step-up: 204 with the new cookie, or 200 with a native
+// client's new token.
 func (a *Auth) revokeSessions(w http.ResponseWriter, r *http.Request) {
 	if err := decode(w, r, &struct{}{}); err != nil {
 		a.fail(w, r, err)
@@ -226,8 +234,7 @@ func (a *Auth) revokeSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: v.Account.ID, Actor: v.Person.ID,
 		Action: "auth.sessions.revoke", Target: string(v.Person.ID), IP: a.clientIP(r)})
-	a.setSessionCookieFor(w, token, s.ExpiresAt.Sub(now))
-	w.WriteHeader(http.StatusNoContent)
+	a.rotated(w, token, s, now)
 }
 
 // The person and account objects of the auth API.
@@ -243,17 +250,31 @@ type accountJSON struct {
 	Name string         `json:"name"`
 }
 
-// signedInJSON answers register/finish and login/finish.
+// signedInJSON answers register/finish and login/finish; session only for a native client.
 type signedInJSON struct {
-	Person  personJSON  `json:"person"`
-	Account accountJSON `json:"account"`
+	Person  personJSON        `json:"person"`
+	Account accountJSON       `json:"account"`
+	Session *sessionTokenJSON `json:"session,omitempty"`
 }
 
-// meJSON is GET /api/me; step_up_until is null when the session never stepped up.
+// meJSON is GET /api/me; step_up_until is null when the session never stepped up; recovery_notice only while the
+// person has one.
 type meJSON struct {
-	Person      personJSON  `json:"person"`
-	Account     accountJSON `json:"account"`
-	StepUpUntil *string     `json:"step_up_until"`
+	Person         personJSON          `json:"person"`
+	Account        accountJSON         `json:"account"`
+	StepUpUntil    *string             `json:"step_up_until"`
+	RecoveryNotice *recoveryNoticeJSON `json:"recovery_notice,omitempty"`
+}
+
+// recoveryNoticeJSON tells a recovered person who restored their access and when.
+type recoveryNoticeJSON struct {
+	At string        `json:"at"`
+	By personRefJSON `json:"by"`
+}
+
+type personRefJSON struct {
+	ID   core.PersonID `json:"id"`
+	Name string        `json:"name"`
 }
 
 func personOf(p core.Person) personJSON {
@@ -264,13 +285,32 @@ func accountOf(a core.Account) accountJSON { return accountJSON{ID: a.ID, Name: 
 
 func (a *Auth) me(w http.ResponseWriter, r *http.Request) {
 	v := viewerOf(r)
-	writeJSON(w, http.StatusOK, meJSON{Person: personOf(v.Person), Account: accountOf(v.Account),
-		StepUpUntil: optTime(v.Session.StepUpUntil)})
+	out := meJSON{Person: personOf(v.Person), Account: accountOf(v.Account), StepUpUntil: optTime(v.Session.StepUpUntil)}
+	if n := v.Person.RecoveryNotice; n != nil {
+		out.RecoveryNotice = &recoveryNoticeJSON{At: rfc3339(n.At), By: personRefJSON{ID: n.By, Name: n.ByName}}
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
-// logout ends the session and clears the cookie; without a valid session it only clears the cookie. Always 204.
+// ackRecoveryNotice is DELETE /api/me/recovery-notice: the person saw the notice, so no session shows it again. 204,
+// also when there is none.
+func (a *Auth) ackRecoveryNotice(w http.ResponseWriter, r *http.Request) {
+	v := viewerOf(r)
+	if v.Person.RecoveryNotice != nil {
+		err := a.st.People().SetRecoveryNotice(r.Context(), v.Person.ID, nil)
+		if err != nil && !errors.Is(err, core.ErrNotFound) {
+			a.fail(w, r, err)
+			return
+		}
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// logout ends the session and clears the cookie; without a valid session it only clears the cookie. Always 204. A
+// native client's request (the Session header) never gets a cookie, not even a cleared one.
 func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	_, _, header, _ := a.credential(r)
 	v, err := a.Viewer(r)
 	switch {
 	case errors.Is(err, core.ErrNoSession):
@@ -285,6 +325,8 @@ func (a *Auth) logout(w http.ResponseWriter, r *http.Request) {
 		a.audit(ctx, core.AuditEntry{AccountID: v.Account.ID, Actor: v.Person.ID, Action: "auth.logout",
 			Target: string(v.Person.ID), IP: a.clientIP(r)})
 	}
-	a.ClearSessionCookie(w)
+	if !header {
+		a.ClearSessionCookie(w)
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

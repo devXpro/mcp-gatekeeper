@@ -225,12 +225,13 @@ func (a *Auth) guard(rc rateClass) core.Middleware {
 	}
 }
 
-// rateKey is the bucket of a request: for the session classes the hash of the session cookie, found without a store
-// lookup (a made-up cookie gets a bucket of its own and fails at authentication anyway); otherwise the client address.
+// rateKey is the bucket of a request: for the session classes the hash of the request's session token (the cookie
+// or a native client's header), found without a store lookup (a made-up token gets a bucket of its own and fails at
+// authentication anyway); otherwise the client address.
 func (a *Auth) rateKey(r *http.Request, rc rateClass) string {
 	if rc.perSession() {
-		if c, err := r.Cookie(a.brand.SessionCookie); err == nil && wellFormedToken(c.Value) {
-			return "s:" + hex.EncodeToString(hashToken(c.Value))
+		if token, _, _, ok := a.credential(r); ok {
+			return "s:" + hex.EncodeToString(hashToken(token))
 		}
 		return "s:none"
 	}

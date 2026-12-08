@@ -133,6 +133,10 @@ type Options struct {
 	// SingleAccount is for an application with one account: POST and DELETE /api/admin/accounts answer 404, and
 	// GET /api/admin/accounts lists the superadmin's own account only.
 	SingleAccount bool
+	// Recovery turns recovery links on (docs/NATIVE.md, "Recovery links"): the routes of
+	// /api/account/members/{id}/recovery and /api/admin/owners/{id}/recovery, "recovery" on the member rows of GET
+	// /api/account (to an owner) and "owners" on the rows of GET /api/admin/accounts. nil leaves every answer as before.
+	Recovery RecoveryIssuer
 
 	Log   *slog.Logger // nil discards
 	Clock core.Clock   // nil is the system clock
@@ -313,7 +317,10 @@ func (s *Service) RevokeInvite(ctx context.Context, a core.AccountID, id string,
 	if err != nil {
 		return fmt.Errorf("people: list the invites: %w", err)
 	}
-	i := slices.IndexFunc(list, func(inv core.Invite) bool { return inv.ID == id })
+	// Device and recovery links have routes of their own.
+	i := slices.IndexFunc(list, func(inv core.Invite) bool {
+		return inv.ID == id && (inv.Kind == core.InviteMember || inv.Kind == core.InviteOwner)
+	})
 	if i < 0 {
 		return fmt.Errorf("people: invite %q: %w", id, core.ErrNotFound)
 	}

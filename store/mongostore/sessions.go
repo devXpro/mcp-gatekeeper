@@ -17,12 +17,17 @@ type sessionDoc struct {
 	ExpiresAt   time.Time  `bson:"expires_at"`
 	StepUpUntil *time.Time `bson:"step_up_until,omitempty"` // absent when there is no step-up
 	UserAgent   string     `bson:"user_agent,omitempty"`
+	Kind        string     `bson:"kind,omitempty"` // "app" only: absent is a browser's session
 }
 
 func (d sessionDoc) toCore() core.Session {
 	s := core.Session{
 		IDHash: d.IDHash, PersonID: core.PersonID(d.PersonID), CreatedAt: utc(d.CreatedAt),
 		LastSeenAt: utc(d.LastSeenAt), ExpiresAt: utc(d.ExpiresAt), UserAgent: d.UserAgent,
+		Kind: core.SessionBrowser,
+	}
+	if d.Kind != "" {
+		s.Kind = core.SessionKind(d.Kind)
 	}
 	if d.StepUpUntil != nil {
 		s.StepUpUntil = utc(*d.StepUpUntil)
@@ -40,7 +45,23 @@ func (st sessionStore) Create(ctx context.Context, s core.Session) error {
 	if !s.StepUpUntil.IsZero() {
 		d.StepUpUntil = &s.StepUpUntil
 	}
+	if s.Kind != "" && s.Kind != core.SessionBrowser {
+		d.Kind = string(s.Kind) // a browser's session keeps the document of v0.4
+	}
 	return st.s.c(colSessions).insert(ctx, d)
+}
+
+// ListByPerson returns every session of a person, in no particular order (the person_id index serves it).
+func (st sessionStore) ListByPerson(ctx context.Context, p core.PersonID) ([]core.Session, error) {
+	docs, err := findAll[sessionDoc](ctx, st.s.c(colSessions), kv("person_id", string(p)), nil, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.Session, len(docs))
+	for i, d := range docs {
+		out[i] = d.toCore()
+	}
+	return out, nil
 }
 
 func (st sessionStore) Get(ctx context.Context, idHash []byte) (core.Session, error) {

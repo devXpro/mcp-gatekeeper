@@ -60,6 +60,9 @@ type PersonStore interface {
 	Disable(ctx context.Context, id core.PersonID, at time.Time) error
 	// SetAccess replaces a person's term and permissions (core.Person.AccessUntil and Permissions; nil clears each).
 	SetAccess(ctx context.Context, id core.PersonID, until *time.Time, perms []string) error
+	// SetRecoveryNotice sets (n != nil) or clears (nil) the person's notice (core.Person.RecoveryNotice); an unknown
+	// person is core.ErrNotFound.
+	SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error
 	// Delete removes the person with their passkeys, sessions, grants and tokens, then runs the registered Cascades.
 	Delete(ctx context.Context, id core.PersonID) error
 }
@@ -94,10 +97,13 @@ type PasskeyStore interface {
 	DeleteByPerson(ctx context.Context, p core.PersonID) error
 }
 
-// SessionStore keeps browser sessions by the sha256 of the cookie.
+// SessionStore keeps sessions by the sha256 of their token (the cookie value or the native client's header token).
+// Create and Get carry core.Session.Kind; a session stored without one reads as core.SessionBrowser.
 type SessionStore interface {
 	Create(ctx context.Context, s core.Session) error
 	Get(ctx context.Context, idHash []byte) (core.Session, error)
+	// ListByPerson returns every session of p, expired ones included, in any order (the caller filters and sorts).
+	ListByPerson(ctx context.Context, p core.PersonID) ([]core.Session, error)
 	Touch(ctx context.Context, idHash []byte, at time.Time) error
 	SetStepUp(ctx context.Context, idHash []byte, until time.Time) error
 	Delete(ctx context.Context, idHash []byte) error
@@ -106,7 +112,8 @@ type SessionStore interface {
 	DeleteExpired(ctx context.Context, now time.Time, idle time.Duration) (int, error)
 }
 
-// InviteStore keeps one-time links by the sha256 of the token.
+// InviteStore keeps one-time links by the sha256 of the token. Create, Peek, Consume and ListByAccount carry
+// core.Invite.PersonID.
 type InviteStore interface {
 	Create(ctx context.Context, inv core.Invite) error
 	// Peek returns a live invite without using it; otherwise ErrNotFound, ErrExpired or ErrUsed.

@@ -65,9 +65,12 @@ func fixtures() fixtureSet {
 			{ID: "pk_2", PersonID: "per_member", CredentialID: []byte{4, 5}, Data: []byte(`{}`), CreatedAt: t0},
 		},
 		sessions: []core.Session{
+			// The original documents have no kind: they are browsers' sessions, and one written as such has none either.
 			{IDHash: []byte("sess-1"), PersonID: "per_owner", CreatedAt: t0, LastSeenAt: t0.Add(time.Minute),
-				ExpiresAt: t0.Add(30 * 24 * time.Hour), StepUpUntil: t0.Add(5 * time.Minute), UserAgent: "Mozilla/5.0"},
-			{IDHash: []byte("sess-2"), PersonID: "per_member", CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(24 * time.Hour)},
+				ExpiresAt: t0.Add(30 * 24 * time.Hour), StepUpUntil: t0.Add(5 * time.Minute), UserAgent: "Mozilla/5.0",
+				Kind: core.SessionBrowser},
+			{IDHash: []byte("sess-2"), PersonID: "per_member", CreatedAt: t0, LastSeenAt: t0, ExpiresAt: t0.Add(24 * time.Hour),
+				Kind: core.SessionBrowser},
 		},
 		invites: []core.Invite{
 			{ID: "inv_setup", TokenHash: []byte("tok-setup"), Kind: core.InviteSetup, CreatedAt: t0, ExpiresAt: t0.Add(15 * time.Minute)},
