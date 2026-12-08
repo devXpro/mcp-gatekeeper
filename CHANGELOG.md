@@ -154,6 +154,11 @@ same strings and the same screens.
   - New exports: `LANGUAGES`, `DEFAULT_LANGUAGES`, `LanguageInfo`, `PluralForm`, `isLang`, `langDir`, `languageInfo`,
     `matchLang`, `enabledLanguages`, `loadPackageStrings`, `useDir`, `LanguageName`, `ltr`, `inlineSign`.
 
+### Fixed
+
+- **Admin socket:** a command's log line is written before its result reaches the client, so the line is always there
+  once the client has its answer (a test read the log too early on Linux).
+
 ## [0.4.3] - 2026-12-08
 
 ### Changed

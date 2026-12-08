@@ -499,7 +499,6 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		result = frame{Error: errorCode(err), Message: err.Error()}
 	}
-	out.finish(result)
 	code := "done"
 	if err != nil {
 		code = result.Error
@@ -511,7 +510,9 @@ func (s *Server) run(w http.ResponseWriter, r *http.Request) {
 			attrs = append(attrs, slog.String("peer_chain", inv.Peer.Chain))
 		}
 	}
+	// The log line comes before the result frame: once the client has its result, the command is in the log.
 	s.log.Info("adminsock: command", attrs...)
+	out.finish(result)
 }
 
 // call runs a command, turning a panic into an error so the stream still ends with a result frame. The panic's
