@@ -89,8 +89,15 @@ func (f *fakeBin) runs() []fakeRun {
 		return nil
 	}
 	require.NoError(f.t, err)
+	// The fake appends a run while the test may be reading: only complete lines count, a partial last one waits for
+	// the next poll.
+	s := string(b)
+	end := strings.LastIndexByte(s, '\n')
+	if end < 0 {
+		return nil
+	}
 	var out []fakeRun
-	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+	for _, l := range strings.Split(s[:end], "\n") {
 		var r fakeRun
 		require.NoError(f.t, json.Unmarshal([]byte(l), &r))
 		out = append(out, r)
