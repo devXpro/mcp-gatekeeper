@@ -1,0 +1,33 @@
+[
+  {
+    "_id": {
+      "$binary": {
+        "base64": "c2Vzcy1hcHA=",
+        "subType": "00"
+      }
+    },
+    "person_id": "per_owner",
+    "created_at": {
+      "$date": {
+        "$numberLong": "2082881472345"
+      }
+    },
+    "last_seen_at": {
+      "$date": {
+        "$numberLong": "2082881532345"
+      }
+    },
+    "expires_at": {
+      "$date": {
+        "$numberLong": "2083486272345"
+      }
+    },
+    "step_up_until": {
+      "$date": {
+        "$numberLong": "2082881772345"
+      }
+    },
+    "user_agent": "ExampleApp/1.0.0 (iPhone; iOS 26.1)",
+    "kind": "app"
+  }
+]

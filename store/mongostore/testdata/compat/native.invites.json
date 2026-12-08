@@ -1,0 +1,55 @@
+[
+  {
+    "_id": "inv_device",
+    "token_hash": {
+      "$binary": {
+        "base64": "dG9rLWRldmljZQ==",
+        "subType": "00"
+      }
+    },
+    "kind": "device",
+    "account_id": "acc_fixture1",
+    "name": "Alice",
+    "created_by": "per_owner",
+    "created_at": {
+      "$date": {
+        "$numberLong": "2082881472345"
+      }
+    },
+    "expires_at": {
+      "$date": {
+        "$numberLong": "2082967872345"
+      }
+    },
+    "person_id": "per_owner"
+  },
+  {
+    "_id": "inv_recovery",
+    "token_hash": {
+      "$binary": {
+        "base64": "dG9rLXJlY292ZXJ5",
+        "subType": "00"
+      }
+    },
+    "kind": "recovery",
+    "account_id": "acc_fixture1",
+    "name": "Bella",
+    "created_by": "per_owner",
+    "created_at": {
+      "$date": {
+        "$numberLong": "2082881472345"
+      }
+    },
+    "expires_at": {
+      "$date": {
+        "$numberLong": "2082967872345"
+      }
+    },
+    "used_at": {
+      "$date": {
+        "$numberLong": "2082885072345"
+      }
+    },
+    "person_id": "per_member"
+  }
+]
