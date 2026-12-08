@@ -31,8 +31,9 @@
 // transport that made it (core.Session.Kind). The rotations ("sign out on other devices", deleting a passkey) answer
 // a native client 200 with its new token. GET /api/me/sessions lists the person's sessions by their public id
 // (core.SessionID); DELETE /api/me/sessions/{id} ends one. Options.DeviceLinks adds device links, a one-time link that
-// adds a passkey of another device to the signed-in person; IssueRecovery makes recovery links for package people
-// (core.MayRecover). Options.Apps names an app's passkeys and sessions, Options.ExtraOrigins adds WebAuthn origins,
+// adds a passkey of another device to the signed-in person; with Options.Recovery, IssueRecovery makes recovery links
+// for package people (core.MayRecover). StillSignedIn (core.SessionChecker) checks a session again inside the
+// transaction of a write that hands out access, so a recovery that commits meanwhile wins. Options.Apps names an app's passkeys and sessions, Options.ExtraOrigins adds WebAuthn origins,
 // Options.OperatorLinks adds the issue-link admin command, and Discovery is the gatekeeper's part of an application's
 // discovery document. The contract is docs/NATIVE.md.
 //

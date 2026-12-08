@@ -634,7 +634,8 @@ a, err := auth.New(auth.Options{ /* ... */
 		{Name: "Notes App", AAGUID: "ea9ba5e2-db21-4c93-aa9f-5bff64a5b17f", Product: "NotesApp"},
 	},
 	ExtraOrigins:  nil,   // only if a native platform API reports another WebAuthn origin
-	OperatorLinks: false, // the issue-link admin command, for a demo server
+	OperatorLinks: false, // the issue-link admin command, for a demo server (needs DeviceLinks)
+	Recovery:      true,  // recovery links can be made and redeemed; set it with people.Options.Recovery
 })
 
 svc, err := people.New(people.Options{ /* ... */
@@ -656,19 +657,19 @@ func (r recoveryIssuer) IssueRecovery(ctx context.Context, target, by core.Perso
 | `auth.Options.DeviceLinks` | `POST`, `GET /api/me/device-links`, `DELETE /api/me/device-links/{id}` |
 | `auth.Options.Apps` | A passkey whose AAGUID is listed is named after the app, and passkey rows carry `"app"`; a native session whose User-Agent product is listed is labelled after the app. Each entry needs `AAGUID` or `Product`. |
 | `auth.Options.ExtraOrigins` | WebAuthn origins besides the public URL: `https://host[:port]`, lowercase, of the RP ID or a subdomain |
-| `auth.Options.OperatorLinks` | The admin command `issue-link device <person-id>` ([OPERATIONS.md](OPERATIONS.md#device-links-and-operator-links)) |
-| `people.Options.Recovery` | `POST`/`DELETE /api/account/members/{id}/recovery` and `/api/admin/owners/{id}/recovery`, `recovery` on member rows, `owners` on the superadmin's account rows |
+| `auth.Options.OperatorLinks` | The admin command `issue-link device <person-id>` ([OPERATIONS.md](OPERATIONS.md#device-links-and-operator-links)); needs `DeviceLinks` |
+| `auth.Options.Recovery` | `IssueRecovery` makes links and they can be redeemed; `pending_recovery` on `GET /api/me`; `Discovery().Recovery`. Off, pending recovery links are refused. |
+| `people.Options.Recovery` | `POST`/`DELETE /api/account/members/{id}/recovery` and `/api/admin/owners/{id}/recovery`, `recovery` on member rows, `owners` on the superadmin's account rows. Turn `auth.Options.Recovery` on with it. |
 
 Always there, with or without the options: `GET /api/me/sessions` ("where you are signed in"), `DELETE
 /api/me/sessions/{id}`, `DELETE /api/me/recovery-notice`, and `recovery_notice` on `GET /api/me` after a recovery.
 
 **Discovery.** Serve a small public document under a name of your own, so the app can check a server before signing
-in. `a.Discovery()` is the gatekeeper's part; set `Recovery` yourself when you gave people a `RecoveryIssuer`:
+in. `a.Discovery()` is the gatekeeper's part (its `Recovery` is `auth.Options.Recovery`):
 
 ```go
 mux.HandleFunc("GET /.well-known/notes-app", func(w http.ResponseWriter, _ *http.Request) {
 	d := a.Discovery()
-	d.Recovery = true
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_ = json.NewEncoder(w).Encode(map[string]any{"name": "Notes", "version": version, "api_level": 1, "gatekeeper": d})
@@ -685,6 +686,29 @@ that mounts them from its own list adds the ones it wants:
 **Your own routes** need nothing: the middleware reads the header. An application that reads the session cookie
 itself must switch to `a.Viewer(r)`. Keep `SameOrigin` before `Viewer` on writes: native clients send the CSRF header
 too.
+
+**Your own writes that hand out access** (a key, a link, a token of your own) check the session again inside their
+transaction, first: `RequireViewer` checked it before the handler ran, and a recovery or "sign out on other devices"
+may commit in between. `(*auth.Auth).StillSignedIn` (also `core.SessionChecker`, which `people` and `oauth` use when
+their `Sessions` has it) locks the session, so the two transactions conflict on MongoDB too:
+
+```go
+err := st.Tx(r.Context(), func(ctx context.Context) error {
+	if err := a.StillSignedIn(ctx, v); err != nil {
+		return err // wraps core.ErrNoSession: answer 401 no_session
+	}
+	// ... create the key in the same transaction (ctx) ...
+	return nil
+})
+```
+
+**Your own store adapter or fakes** implement `SessionStore.Lock` and `PersonStore.Lock` (a write that changes nothing
+a read returns) and pass `store/storetest`.
+
+**For Family Hub:** `auth.Options{NativeSessions: true, DeviceLinks: true, Recovery: true, Apps: …}` together with
+`people.Options.Recovery` (the adapter above). Without `auth.Options.Recovery` the hub's "Restore access" fails
+(`IssueRecovery` refuses) and every pending recovery link is refused; the discovery document reports it as
+`gatekeeper.recovery`.
 
 ## Optional: Cloudflare Tunnel
 
@@ -765,7 +789,7 @@ The gatekeeper reads no environment variables and no files on its own. Everythin
 
 | Constructor | Required options | Optional options |
 |---|---|---|
-| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks` |
+| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Recovery`, `Apps`, `ExtraOrigins`, `OperatorLinks` |
 | `oauth.New(oauth.Options)` | `Site`, `Brand`, `Store`, `Sessions`, `Catalog`, `Paths` | `Logger`, `Clock`, `ConsentStepUpOff`, `TxnBindingOff`, `RefuseConnectorCallback`, `NativeApps` |
 | `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Recovery`, `Log`, `Clock` |
 | `mcpguard.New(mcpguard.Options)` | `Site`, `Paths`, `Tokens`, `People`, `Resources` | `Brand`, `PingInterval`, `InFlightPerResource`, `InFlightKey`, `FailuresPerAddress`, `Log`, `Clock` |

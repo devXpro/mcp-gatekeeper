@@ -140,6 +140,7 @@ type Options struct {
 	// Recovery turns recovery links on (docs/NATIVE.md, "Recovery links"): the routes of
 	// /api/account/members/{id}/recovery and /api/admin/owners/{id}/recovery, "recovery" on the member rows of GET
 	// /api/account (to an owner) and "owners" on the rows of GET /api/admin/accounts. nil leaves every answer as before.
+	// Package auth makes the links only with auth.Options.Recovery on.
 	Recovery RecoveryIssuer
 
 	Log   *slog.Logger // nil discards

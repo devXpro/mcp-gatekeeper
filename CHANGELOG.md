@@ -28,7 +28,8 @@ same strings and the same screens.
 - **Device links** (`auth.Options.DeviceLinks`): `POST /api/me/device-links` (step-up, at most 5 pending, 24 h),
   `GET`, `DELETE /api/me/device-links/{id}`; redeemed through `register/begin` and `register/finish`, which add a
   passkey to the person (`auth.device-link.create`, `auth.device-link.revoke`, `auth.device`).
-- **Recovery links** (`people.Options.Recovery`, a `people.RecoveryIssuer` over `(*auth.Auth).IssueRecovery`):
+- **Recovery links** (`auth.Options.Recovery` with `people.Options.Recovery`, a `people.RecoveryIssuer` over
+  `(*auth.Auth).IssueRecovery`):
   `POST`/`DELETE /api/account/members/{id}/recovery` and `/api/admin/owners/{id}/recovery`, along the chain of
   `core.MayRecover` (403 `recovery_refused`, `people.CodeRecoveryRefused`, otherwise). Redemption wipes the person's
   passkeys, sessions and pending links in one transaction and keeps their account, role, term, permissions and AI
@@ -36,6 +37,18 @@ same strings and the same screens.
   `owners` on the rows of `GET /api/admin/accounts`, only where the viewer may recover. Audit:
   `account.recovery.create`, `account.recovery.revoke`, `auth.recover`.
 - **Recovery notice:** `recovery_notice` on `GET /api/me` after a recovery, and `DELETE /api/me/recovery-notice`.
+- **Pending recovery:** `pending_recovery` (`{"created_by": {"id", "name"}, "expires_at"}`) on the person's own
+  `GET /api/me` while a live recovery link for them exists (with `auth.Options.Recovery`; read only).
+- **Sessions checked again where access is handed out:** `core.SessionChecker` and `(*auth.Auth).StillSignedIn`. Making
+  a device link, adding a passkey, making a recovery link, an invite or an account, and approving an OAuth connection
+  check the caller's session again inside their transaction, with a write that conflicts on MongoDB too, so a request
+  of a session that a recovery or "sign out on other devices" ended while it ran writes nothing (`401 no_session`).
+- **Stores:** `SessionStore.Lock` and `PersonStore.Lock`, a write that makes concurrent transactions on the same
+  record conflict (MongoDB: a `locks` counter; SQLite: transactions are serialized anyway), with conformance cases.
+  The per-person rules (5 pending device links, one live recovery link) lock the person first, so they hold under
+  concurrency on MongoDB as on SQLite.
+- `internal/mongotest`, the integration tests' throwaway replica set; race tests of the rules above against
+  `sqlitestore` and `mongostore`; MongoDB fixtures of an app session and a device and a recovery link.
 - **App names** (`auth.Options.Apps`, `auth.App`): passkeys named after the app by AAGUID, `"app"` on passkey rows,
   sessions labelled after the app by the product of a native User-Agent.
 - **Extra WebAuthn origins** (`auth.Options.ExtraOrigins`).
@@ -102,9 +115,24 @@ same strings and the same screens.
 ### Changed
 
 - `DELETE /api/account/invites/{id}` answers `404` for a device or recovery link (they have their own routes).
+- **Since v0.5.0-rc.1:**
+  - `session_transport: "header"` is `400 invalid` on a request with `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode`:
+    a browser never gets an app token.
+  - An app session's token is stored as `sha256("app" || 0x00 || token)` (a browser's stays `sha256(token)`), so an
+    app token never works as a cookie, also after a downgrade to v0.4.x. App sessions made by rc.1 end; the app signs
+    in again.
+  - "Sign out on other devices" and deleting a passkey also withdraw the person's live device links, the operator's
+    included.
+  - Withdrawing a recovery link withdraws every live one of the person.
+  - `auth.Options.Recovery` is required for recovery links: `IssueRecovery` refuses without it, and `Discovery()`
+    reports it (applications no longer set `Recovery` themselves). With `Recovery` or `DeviceLinks` off, pending links
+    of that kind are refused at `/api/auth/token`, `register/begin` and `register/finish`. `OperatorLinks` needs
+    `DeviceLinks`.
+  - The `<model>` and `<system>` of a native User-Agent are letters, digits, space and `.,_-` only; anything else is
+    labelled from the platform table.
 - **Upgrade notes:** SQLite runs migration 3 at the first start, and nobody is signed out; MongoDB needs nothing. An
-  own store adapter implements `SessionStore.ListByPerson` and `PersonStore.SetRecoveryNotice` and keeps the new
-  fields. An application that mounts routes from its own list adds the new ones it wants
+  own store adapter implements `SessionStore.ListByPerson`, `SessionStore.Lock`, `PersonStore.Lock` and
+  `PersonStore.SetRecoveryNotice` and keeps the new fields. An application that mounts routes from its own list adds the new ones it wants
   ([docs/EMBEDDING.md](docs/EMBEDDING.md#optional-native-clients-of-the-account-api)).
 - **UI package API** (compile-time only for an application on the default languages):
   - `Lang` has the 14 codes. A `Record<Lang, …>` of the application's needs every code: make it `Partial<…>` with a

@@ -34,7 +34,7 @@ comes from the embedding application's options.
 | Native session transport | A native client gets the session token in JSON and sends it as `Authorization: Session <token>`, without cookies | `auth.Options.NativeSessions` | off |
 | Sessions list | A person lists their own sessions (browser or app) and ends any of them | always (additive routes) | on |
 | Device links | A signed-in person makes a one-time link that adds a passkey to themselves on another device | `auth.Options.DeviceLinks` | off |
-| Recovery links | An owner or the superadmin makes a one-time link that replaces another person's passkeys | `people.Options.Recovery` | off |
+| Recovery links | An owner or the superadmin makes a one-time link that replaces another person's passkeys | `auth.Options.Recovery` and `people.Options.Recovery` | off |
 | Recovery notice | The recovered person is told once who restored their access and when | always (shown only after a recovery) | on |
 | App names | A passkey with a known AAGUID, and a session with a known native User-Agent, are named after the app | `auth.Options.Apps` | none |
 | Extra WebAuthn origins | Origins accepted besides the public URL (a contingency for native platform APIs) | `auth.Options.ExtraOrigins` | none |
@@ -84,7 +84,10 @@ Authorization: Session <token>
   else on the line.
 - The token comes from `login/finish` or `register/finish` with `"session_transport": "header"`, and is replaced by
   the answers that rotate a session ([below](#rotations-answer-the-new-token)).
-- The token is a session's secret like a cookie value: the store keeps its sha256 (`core.Session.IDHash`).
+- The token is a session's secret like a cookie value: the store keeps only a hash of it (`core.Session.IDHash`),
+  `sha256("app" || 0x00 || token)`. A cookie value is kept as `sha256(value)`, as before. The two forms never meet: an
+  app token sent as a cookie finds no session, in this release and in one that ignores the session kind (v0.4.x after
+  a downgrade).
 
 ### Getting a token
 
@@ -95,7 +98,10 @@ Authorization: Session <token>
 | `session_transport` | string, optional | `"cookie"` (the default, also when absent): today's answer, with `Set-Cookie`. `"header"`: no cookie; the token is in the answer. |
 
 `"header"` while `auth.Options.NativeSessions` is off, or any other value, is `400 invalid`, checked before the
-ceremony is taken, so the client can retry the same finish with a corrected body.
+ceremony is taken, so the client can retry the same finish with a corrected body. So is `"header"` on a request that
+carries a browser's headers, `Origin`, `Sec-Fetch-Site` or `Sec-Fetch-Mode`: a native HTTP client sends none of them,
+and a page's script, an injected one included, must never get a token it could carry away. In a browser the session
+stays an `HttpOnly` cookie.
 
 ```http
 POST /api/auth/login/finish
@@ -222,8 +228,8 @@ are. An application that reads the session cookie itself must switch to `Viewer`
 
 ### The public session id
 
-The store's only key of a session is `IDHash = sha256(token)`, which must never leave the server. The public id is
-derived from it:
+The store's only key of a session is `IDHash`, `sha256(token)` for a cookie and `sha256("app" || 0x00 || token)` for
+an app's token ([the scheme](#the-scheme)), which must never leave the server. The public id is derived from it:
 
 ```text
 id = "ses_" + base32( sha256( "mcp-gatekeeper session id v1" || 0x00 || IDHash )[0:10] )
@@ -251,9 +257,15 @@ FamilyHub/1.0.0 (iPhone; iOS 26.1)
 ```
 
 - `<Product>`: 1 to 40 of `[A-Za-z0-9._-]`, starting with a letter or digit. `<version>`: 1 to 20 of `[0-9A-Za-z.+-]`.
-  `<model>`, `<system>` and `<system version>`: 1 to 40 characters without `;`, `(`, `)`.
-- The server matches `^([A-Za-z0-9][A-Za-z0-9._-]{0,39})/([0-9A-Za-z.+-]{1,20}) \(([^;()]{1,40}); ([^;()]{1,40})\)`
-  at the start of the User-Agent; anything after the closing parenthesis is ignored.
+  `<model>` and `<system> <system version>`: each 1 to 40 of letters, digits, space, `.`, `,`, `_` and `-`
+  (`[A-Za-z0-9 .,_-]`), starting with a letter or digit. The model is shown as the session's platform, so nothing
+  that could pass for another text (bidirectional controls, look-alike letters, line breaks) gets in.
+- The server matches
+  `^([A-Za-z0-9][A-Za-z0-9._-]{0,39})/([0-9A-Za-z.+-]{1,20}) \(([A-Za-z0-9][A-Za-z0-9 .,_-]{0,39}); ([A-Za-z0-9][A-Za-z0-9 .,_-]{0,39})\)`
+  at the start of the User-Agent; anything after the closing parenthesis is ignored. A User-Agent that does not match
+  is labelled from the platform table.
+- The User-Agent is whatever the client sends: the label is a hint, not proof that the session is the app's. Only
+  `kind` is the server's own (the transport).
 
 **How the label is made:**
 
@@ -309,7 +321,10 @@ person's sessions. The `404` is checked first: an id that is not one of the pers
 ### Relation to "sign out on other devices" and to deleting a passkey
 
 `POST /api/me/sessions/revoke` and `DELETE /api/me/passkeys/{id}` keep their meaning: every session of the person
-ends, app sessions included, and the caller continues in a new one ([rotations](#rotations-answer-the-new-token)).
+ends, app sessions included, and the caller continues in a new one ([rotations](#rotations-answer-the-new-token)). In
+the same transaction every live [device link](#device-links) of the person is withdrawn, the operator's included:
+whoever held a session, or the device, may have made one, and a session less than 5 minutes past its sign-in counts
+as stepped up.
 Deleting the app's passkey from the web therefore also signs the app out everywhere. The new `DELETE` ends one session
 and leaves the rest.
 
@@ -384,7 +399,16 @@ or an app, to themselves. Routes exist only with `auth.Options.DeviceLinks`.
 
 - The URL is answered once and never stored, logged or audited.
 - At most 5 live device links per person: a sixth is `409 conflict` ("withdraw a pending device link first"). Links
-  the operator issues (`issue-link`) do not count against it when they are made.
+  the operator issues (`issue-link`) do not count against it when they are made. The rule holds under concurrency on
+  every store: the transaction locks the person (`store.PersonStore.Lock`) before it counts.
+- The transaction checks the caller's session again first ([in-flight requests](#requests-in-flight)): a link is
+  never made by a session that a recovery or "sign out on other devices" ended meanwhile.
+- Withdrawn with the person's sessions by "sign out on other devices" and by deleting a passkey
+  ([above](#relation-to-sign-out-on-other-devices-and-to-deleting-a-passkey)), by a recovery of the person, and by
+  `reset-access`.
+- While `DeviceLinks` is off, a device link made while it was on is refused at `POST /api/auth/token`,
+  `register/begin` and `register/finish` (`404 not_found`); it stays unused and works again if the option comes back
+  on before it expires.
 - Stored as an invite: `Kind: device`, `AccountID` and `PersonID` and `CreatedBy` = the person, `Name` = their name,
   24 hours.
 - Audit: `auth.device-link.create` (target: the link id), `auth.device-link.revoke`.
@@ -401,7 +425,10 @@ A device link redeemed in a browser on a new laptop works the same way: it is no
 
 "Restore access": someone allowed by the chain makes a link for a person who lost every passkey. Whoever redeems it
 becomes that person: their old passkeys and sessions are wiped; the account, role, term, permissions and AI
-connections stay. Routes exist only with `people.Options.Recovery` set.
+connections stay. Routes exist only with `people.Options.Recovery` set; `auth.Options.Recovery` must be on with it:
+it lets `IssueRecovery` make links and lets them be redeemed. While `auth.Options.Recovery` is off, `IssueRecovery`
+refuses, and a link made while it was on is refused at `POST /api/auth/token`, `register/begin` and `register/finish`
+(`404 not_found`; `register/finish` uses it up), so turning recovery off ends every pending recovery link at once.
 
 ### Who may recover whom
 
@@ -416,7 +443,9 @@ connections stay. Routes exist only with `people.Options.Recovery` set.
 3. Otherwise false. The superadmin is recovered only by the admin command `reset-access`.
 
 So the superadmin, as the owner of their own account, also recovers its members. A superadmin never recovers a member
-of another account.
+of another account directly, but only per hop: the superadmin may recover an owner of another account, and then, as
+that owner, its members. Turning recovery on accepts that the superadmin can become an owner of any account, and
+through it any of its members (each step needs a step-up and is audited in that account).
 
 ### Issuing, listing, withdrawing
 
@@ -438,8 +467,11 @@ Request body: none or `{}`. Answer of a `POST`:
   admin route (the superadmin never learns another account's members).
 - `403 recovery_refused` when `MayRecover` is false (yourself, a superadmin, an inactive person, a role the chain does
   not allow).
-- At most one live recovery link per person: a new one withdraws the older in the same transaction.
-- A `DELETE` is allowed to whoever made the link and to anyone who may recover the person now.
+- At most one live recovery link per person: a new one withdraws the older in the same transaction, which locks the
+  person first (`store.PersonStore.Lock`), so two issues at once leave one live link on every store.
+- A `DELETE` withdraws every live recovery link of the person (one, unless a store or an older release left two). It
+  is allowed to whoever made one of them and to anyone who may recover the person now.
+- The transaction checks the issuer's session again first ([in-flight requests](#requests-in-flight)).
 - The URL is answered once and never stored, logged or audited.
 - Stored as an invite: `Kind: recovery`, `AccountID` = the target's account, `PersonID` = the target, `Name` = the
   target's name, `CreatedBy` = the issuer, 24 hours.
@@ -492,6 +524,31 @@ Rules this answers:
 - **The person's other pending links** are withdrawn (step 4). An attacker who held the old passkey may have made them.
 - **A person removed** before redemption: the link is dead (`404`).
 
+### Requests in flight
+
+A request of the old session may have passed `RequireViewer` and `RequireStepUp` before the recovery committed and
+write after it. Every write that hands out access therefore checks the caller's session again inside its own
+transaction, with a write to the session (`(*auth.Auth).StillSignedIn`, `core.SessionChecker`,
+`store.SessionStore.Lock`): making a device link, adding a passkey, making a recovery link, an owner or member invite
+or an account, and approving an OAuth connection. On SQLite the transactions run one after another; on MongoDB the
+two write the same session document, so one of them aborts and runs again. Either way a session that ended meanwhile
+writes nothing and gets `401 no_session`. The same holds against "sign out on other devices" and a deleted passkey.
+
+### The pending recovery
+
+While a live recovery link for a person exists (and `auth.Options.Recovery` is on), `GET /api/me` carries
+`pending_recovery`, so a person who can still sign in sees that someone may be about to replace their passkeys:
+
+```json
+"pending_recovery": {"created_by": {"id": "per_alice22222222222", "name": "Alice"}, "expires_at": "2026-12-09T16:40:00.000Z"}
+```
+
+- Only on the person's own `GET /api/me`, never with the link or its id. A link whose rules no longer hold is not
+  shown. Without a live link the field is absent.
+- It is read only: the person cannot withdraw it (`403 recovery_refused` on the routes above). The holder of a
+  stolen key of theirs could otherwise cancel the recovery meant to evict them. The person asks the issuer, who
+  withdraws it, or lets it be redeemed.
+
 ### The notice
 
 `GET /api/me` gains `recovery_notice` while the person has one; without one the answer is v0.4.3's.
@@ -507,6 +564,14 @@ Rules this answers:
 
 `DELETE /api/me/recovery-notice` (session, no step-up) acknowledges it: `204`, also when there is none. Until then
 every session of the person sees it, so it is shown once per person, on whichever device comes first.
+
+Right after a redemption the only session of the person is the redeemer's. When the redeemer is the person, that is
+the point. When it is not (an impostor with a misdirected link, an issuer acting as the person), the redeemer sees the
+notice and the real person, signed out, does not. What the real person has: their keys stop working at once; while a
+link was pending, `pending_recovery` on their own `GET /api/me`; afterwards, the account's audit (`auth.recover`, read
+by the owners). The notice lists the person's AI connections with their dates (the UI reads the existing connections
+API), because a recovery keeps them: a connection someone else made while holding the person's identity survives the
+recovery, and the person ends it there.
 
 ## The app authenticator
 
@@ -688,6 +753,11 @@ auth.Options{ /* ... */
 /api/me/passkeys/{id}` answer). Without `Apps`, the rows are v0.4.3's. An application may add other
 authenticators' AAGUIDs the same way (a password manager's), with `Name` only and `AAGUID`.
 
+The AAGUID, like the User-Agent of a session, is a hint a client can claim: with `attestation: "none"` it is whatever
+the authenticator writes, so a software authenticator on a laptop can report the app's. A passkey named and marked
+as the app's, or a session labelled after it, is not proof that the app made it. The server stores no proof either;
+the person judges the rows by their dates and by what they remember adding.
+
 ### Domains built into the app
 
 On a server whose RP ID is in the app's Associated Domains (`webcredentials:`), the app uses the platform passkey API
@@ -695,6 +765,11 @@ On a server whose RP ID is in the app's Associated Domains (`webcredentials:`), 
 the same credential JSON, built from the platform's `rawClientDataJSON`, `rawAttestationObject` or
 `rawAuthenticatorData`, `signature`, `userID` and `credentialID`, to the same endpoints, with
 `session_transport: "header"`.
+
+The app uses the platform API **only** when the hub's origin is exactly `https://<built-in domain>` (the default port)
+and the discovery document's `rp_id` equals that host. In every other case it uses its own authenticator, and it
+builds the platform request only from that verified pair, never from an `rp_id` a server names
+([why](#a-server-that-claims-a-built-in-domain)).
 
 Such an assertion is expected to carry the origin `https://<rp id>`, which the gatekeeper accepts when the public URL
 is `https://<rp id>` (the usual setup). If a platform sends another origin, `auth.Options.ExtraOrigins` accepts it
@@ -785,7 +860,7 @@ provides its part; the application names the path and adds its own fields. Famil
 | `session_scheme` | string | `"Session"`. |
 | `native_sessions` | bool | `NativeSessions` is on. |
 | `device_links` | bool | `DeviceLinks` is on. |
-| `recovery` | bool | `false` from `auth`; the application sets it to `true` when it gave `people.Options.Recovery`. |
+| `recovery` | bool | `auth.Options.Recovery` is on (turn it on together with `people.Options.Recovery`). |
 
 **The application's part** (Family Hub; the hub implements it):
 
@@ -801,9 +876,12 @@ provides its part; the application names the path and adds its own fields. Famil
 - **"This server is too old":** the document answers `404`, or `api_level` is below the app's minimum, or
   `gatekeeper.native_level` is below the app's minimum. **"The app is not allowed here":** `native_sessions` is
   `false`.
-- **Which sign-in the app uses** is the app's decision, not the document's: the platform passkey API when `rp_id` is
-  one of its built-in domains, its own authenticator otherwise.
+- **Which sign-in the app uses** is the app's decision, not the document's: the platform passkey API only when the
+  hub's origin is exactly `https://<built-in domain>` (the default port) and `rp_id` equals that host; its own
+  authenticator in every other case ([domains built into the app](#domains-built-into-the-app)).
 - The app checks that the link it came from has the same origin as `gatekeeper.public_url`; it refuses a mismatch.
+- The app refuses a document whose `rp_id` is neither the host of `public_url` nor a parent domain of it at a label
+  boundary: `rp_id` `example.org` for the host `hub.example.org` is fine; `evil.net` or `ample.org` is not.
 
 ## Links, QR codes and app links
 
@@ -837,14 +915,19 @@ familyhub://open?hub=https%3A%2F%2Fhub.example.org&kind=device
 
 ### "Open in the app" on a web page
 
-With `appLinks` set, the UI package's `/join` page and the device-link page offer "Open in the app" and "Get the app"
-(`appLinks.appStoreUrl`). "Open in the app", on a tap:
+With `appLinks` set, the UI package's `/join` page (invites and device links) and the device-link page offer "Open in
+the app" and "Get the app" (`appLinks.appStoreUrl`). "Open in the app" only navigates to
+`<scheme>://open?hub=<public URL>&kind=<kind>`: it copies nothing. Whichever app owns the scheme opens, and the scheme
+URL carries no token.
 
-1. copies the full web link (`<public URL>/join#t=<token>`) to the clipboard;
-2. navigates to `<scheme>://open?hub=<public URL>&kind=<kind>`.
+- The link is copied only with the page's own copy control, an explicit tap, whose words name the one app to paste it
+  into.
+- **Recovery links get no "Open in the app"**: they are the most valuable token. Scanning the QR code from another
+  screen works, and so do universal links on the built-in domains.
+- The app offers to paste the link through a system paste control only (`UIPasteControl`, no programmatic read), and
+  accepts the pasted link only when its origin equals the `hub` the scheme link named.
 
-The app opens on the server and offers to paste the link (a paste control, no programmatic read). On a domain built
-into the app, a universal link opens the app directly and nothing needs pasting.
+On a domain built into the app, a universal link opens the app directly and nothing needs pasting.
 
 ### Universal links (built-in domains only)
 
@@ -869,6 +952,7 @@ any fragment; the app receives the whole URL, fragment included.
 | `https://<host>[:port]/join#…` | `https`, no userinfo, path exactly `/join`; the fragment's `&`-separated pairs hold `t` with 43 base64url characters | server origin, token |
 | `<scheme>://open?hub=…[&kind=…]` | the scheme is the app's; `hub` is an `https` origin; `kind` absent or one of the three | server origin, kind hint, **never a token** (a `t` parameter is ignored) |
 | a QR payload | one of the two above | the same |
+| a pasted web link, after a scheme link | the first row's form, taken from a system paste control, and its origin equals the `hub` the scheme link named | server origin, token |
 
 Anything else is refused. A server the app does not know yet is shown with its address and needs the person's
 confirmation before it is saved.
@@ -903,6 +987,15 @@ printf '%s\n' "$TOKEN" | <app> admin issue-link device <person-id>
 The demo restores a database snapshot with a seeded family and its superadmin (whose passkey nobody keeps), then
 issues N device links for that superadmin from N stored tokens. A reviewer's link adds the reviewer's passkey to the
 superadmin, so every admin screen can be reviewed. The tokens live only on the demo server and in the review notes.
+
+**Whoever holds a review token gets the person's full role, not only "made-up data":** for a demo seeded this way,
+the superadmin's, which in the embedding application may mean deploying and stopping its components, setting their
+secrets, and reading its logs and alerts. So a demo server must hold nothing else:
+
+1. limit what the application may deploy there (for a multi-module hub, the example module only);
+2. run it on a host, or at least a container runtime and a user, of its own;
+3. give it no credentials beyond its own (its tunnel);
+4. rotate the review tokens after each review.
 
 ## Stored data and migrations
 
@@ -969,8 +1062,26 @@ type PersonStore interface {
 }
 ```
 
+Both also gain `Lock`, a write that changes nothing a read returns (`ErrNotFound` for an unknown record). MongoDB
+transactions conflict only when they write the same document, so the rules that read some records and then add one
+(at most five pending device links, one live recovery link) lock the person first, and the writes that must not
+outlive their session lock the session ([requests in flight](#requests-in-flight)):
+
+```go
+type SessionStore interface {
+	// ...
+	Lock(ctx context.Context, idHash []byte) error
+}
+
+type PersonStore interface {
+	// ...
+	Lock(ctx context.Context, id core.PersonID) error
+}
+```
+
 `InviteStore` keeps its methods; `Create`, `Peek`, `Consume` and `ListByAccount` carry `PersonID`. The conformance
-suite (`store/storetest`) gains cases for `Kind`, `PersonID`, `ListByPerson` and `SetRecoveryNotice`. Every adapter
+suite (`store/storetest`) gains cases for `Kind`, `PersonID`, `ListByPerson`, `SetRecoveryNotice` (kept by `Rename`,
+`SetAccess` and `Disable`) and `Lock` (concurrent lock-read-insert transactions leave one record). Every adapter
 passes it: `sqlitestore`, `mongostore`, the in-memory store of the tests (`people/internal/memstore`) and the auth
 tests' fake.
 
@@ -995,6 +1106,9 @@ New optional fields, written only when they have a value, so existing documents 
 | `sessions` | `kind` | `"app"` only | `browser` |
 | `invites` | `person_id` | device and recovery links | none |
 | `people` | `recovery_notice` `{at, by, by_name}` | a recovery was redeemed; removed with `$unset` on acknowledgement | none |
+| `people`, `sessions` | `locks` (a number) | `Lock` increments it; nothing reads it | none |
+
+An app session's `_id` is `sha256("app" || 0x00 || token)`; a browser's stays `sha256(token)`.
 
 No new index: a person's sessions use the existing `person_id` index; links are listed per account (`account_id`) and
 filtered in the process.
@@ -1006,7 +1120,8 @@ One new code. Everything else uses the existing codes of `httpsec` and `auth`.
 | Code | Status | Where | Meaning |
 |---|---|---|---|
 | `recovery_refused` (new, `people.CodeRecoveryRefused`) | 403 | `POST …/recovery` | The chain does not allow this issuer to recover this person: yourself, a superadmin, an inactive person, a role it does not allow. Its own code, not `forbidden`, which a CSRF refusal answers too. |
-| `invalid` | 400 | `login/finish`, `register/finish` | `session_transport` is unknown, or `"header"` while native sessions are off |
+| `invalid` | 400 | `login/finish`, `register/finish` | `session_transport` is unknown, or `"header"` while native sessions are off or from a request with a browser's headers (`Origin`, `Sec-Fetch-Site`, `Sec-Fetch-Mode`) |
+| `no_session` | 401 | every write that hands out access | the session ended while the request ran ([requests in flight](#requests-in-flight)) |
 | `conflict` | 409 | `POST /api/me/device-links` | five device links are pending already |
 | `not_found` | 404 | link routes | an unknown, used, withdrawn or expired link, or one whose rules no longer hold; an unknown session id; a person outside the route's reach |
 
@@ -1046,7 +1161,10 @@ takes the account over, an invite joins the family.
 | D. The platform's app attestation at redemption | strong | platform-specific code in a generic library; out of scope |
 
 With C, a hijacking app learns a server's public address. The token travels only in an `https` link: the app's own QR
-scanner, a universal link (bound to the app by the server's AASA), or the clipboard after a tap. Since a collision is
+scanner, a universal link (bound to the app by the server's AASA), or the clipboard after the person's explicit copy.
+"Open in the app" copies nothing ([why](#open-in-the-app-on-a-web-page)): copying the token and then handing control
+to whichever app owns the scheme, with a message to paste it there, would give a hostile owner of the scheme the token
+one "Allow Paste" later. Since a collision is
 harmless, the scheme need not be unique, though a reverse-DNS scheme is still the better choice for a new app.
 
 ### Each link channel
@@ -1055,37 +1173,48 @@ harmless, the scheme need not be unique, though a reverse-DNS scheme is still th
 |---|---|---|---|
 | QR code on a screen | someone who sees or photographs it | redeem the link first | single use; 24 hours; the issuer withdraws it; the real redemption then fails as "used", and the person checks their passkeys; for recovery, hand it over in person |
 | Universal link | none beyond the link's holder | | the system opens only the app the server's AASA names |
-| Custom scheme | another app with the same scheme | learn the server's address | no token in it (C above) |
-| Copy and paste, sharing in a messenger | whoever reads the chat, its cloud backup or the clipboard | redeem the link first | single use, 24 hours, withdraw; "Open in the app" copies only on a tap; the app clears the clipboard item it used |
+| Custom scheme | another app with the same scheme | learn the server's address | no token in it (C above); "Open in the app" copies nothing, and recovery links do not offer it |
+| Copy and paste, sharing in a messenger | whoever reads the chat, its cloud backup or the clipboard | redeem the link first | single use, 24 hours, withdraw; the link is copied only by the explicit copy control, whose words name the one app to paste it into; the app takes it only from a system paste control and only when its origin is the server the scheme link named; the app clears the clipboard item it used. Residual: a hostile app that owns the scheme and that the person, told to paste, pastes into anyway; recovery links, the most valuable, never take this path |
 | A link to another server | a phisher | make the person join a look-alike server and type secrets into its setup screens | the app shows the address and asks before saving a new server; keys are per RP ID, so the real server's passkeys are never used there |
+
+### A server that claims a built-in domain
+
+The app uses the platform passkey API only for a hub whose origin is exactly `https://<built-in domain>` and whose
+`rp_id` is that host, and refuses an `rp_id` that is not the host of `public_url` or a parent domain of it
+([discovery](#discovery)): otherwise any server could claim a built-in domain as its `rp_id` in discovery, have the
+system sheet offer the person's real passkey of that domain, and relay the assertion to the real hub.
 
 ### The new endpoints and objects
 
 | Threat | Attacker and access | Could | Mitigation |
 |---|---|---|---|
-| A stolen app session token | malware on the phone or a leaked backup | act as the person for at most 12 hours idle, 7 days in all | kept in the Keychain, this device only, never synced or logged; no step-up without the passkey, so no new passkey, device link, recovery or removal; "Where you are signed in" ends it, as do "sign out on other devices" and deleting the app's passkey |
+| A stolen app session token | malware on the phone or a leaked backup | act as the person for at most 12 hours idle, 7 days in all | kept in the Keychain, this device only, never synced or logged; no new step-up without the passkey, so no new passkey, device link, recovery or removal once the sign-in is 5 minutes old (a fresh sign-in counts as a step-up for 5 minutes); "Where you are signed in" ends it, as do "sign out on other devices" and deleting the app's passkey, which also withdraw the person's pending device links; a request of the token that is in flight when it ends writes nothing ([requests in flight](#requests-in-flight)); stored hashed apart from cookies, so it is never a cookie |
+| A browser script asking for the header transport | an injected script on the server's own origin | carry a session token away | `session_transport: "header"` is refused on a request with a browser's headers (`Origin`, `Sec-Fetch-*`); in a browser the session stays an `HttpOnly` cookie |
+| A client that claims to be the app | anyone redeeming a link or signing in from a laptop | have their passkey named and marked as the app's, and their session labelled after it | the AAGUID and the User-Agent are hints, shown as such; the model and system of a User-Agent are restricted to letters, digits, space and `.,_-`; the person judges the rows by their dates |
 | The app's synced key on every device of the account | anyone who unlocks another device signed in to the same account, or who takes over that account and a device passcode | sign in as the person | device-owner authentication before every signature; deleting the passkey on the web removes it for every device (BE = 0 means the server cannot tell it syncs, which changes nothing it checks); a recovery wipes it |
 | A device link used twice | whoever saw it after use | nothing | `Consume` is atomic; a used link is `404` everywhere, `POST /api/auth/token` included |
-| `POST /api/me/device-links` with a stolen session | a session thief | add a device | needs a step-up, so the passkey; at most 5 pending; audited |
-| A recovery link sent to the wrong person | whoever redeems it | become the person: their family, connections and personal services | the join page names who is restored and by whom; 24 hours; one live link per person; withdraw; the real person's keys stop working, they ask, and a new recovery wipes the impostor's key; every step audited in the account |
-| An owner recovers a member to act as them | an owner | read the member's personal services as that member | accepted in a family by design (an owner can already remove and re-invite); opt-in per application; the member is signed out everywhere at once, and the audit names the owner |
+| `POST /api/me/device-links` with a stolen session | a session thief | add a device | needs a step-up, so the passkey, or a sign-in less than 5 minutes old; at most 5 pending, also under concurrency; audited; "sign out on other devices" and deleting a passkey withdraw every pending device link of the person |
+| A recovery link sent to the wrong person | whoever redeems it | become the person: their family, connections and personal services, and connect assistants of their own as the person | the join page names who is restored and by whom; 24 hours; one live link per person; withdraw; while it is pending, the person sees it on their own `GET /api/me` (`pending_recovery`); the real person's keys stop working, they ask, and a new recovery ends the impostor's keys and sessions, **not** the AI connections the impostor made: a recovery keeps connections, so the notice after it lists the person's connections with their dates and the person ends the ones they do not know; every step audited in the account |
+| An owner recovers a member to act as them | an owner | read the member's personal services as that member | accepted in a family by design (an owner can already remove and re-invite); opt-in per application; the member is signed out everywhere at once and, while the link is pending, sees it on their own `GET /api/me`; the notice goes to whoever redeems, so the member learns of it from their dead keys and the audit, which names the owner |
 | An owner recovers a co-owner | an owner of the same account | take over the other owner | allowed: the chain says a co-owner recovers an owner, and the data has no "first owner", so it is symmetric ([decision](#decisions-on-the-open-points)); never the superadmin |
-| The superadmin recovers an owner of another account | the superadmin | enter that family's data, which the superadmin otherwise never sees | the decided chain; opt-in; the account's audit names the superadmin; the owner is signed out everywhere; documented as the cost of turning recovery on |
+| The superadmin recovers an owner of another account | the superadmin | enter that family's data, which the superadmin otherwise never sees, and, as that owner, recover its members too | the decided chain; opt-in; with recovery on the superadmin also sees the names of other accounts' owners; every hop needs a step-up and is audited in that account; the owner is signed out everywhere; documented as the cost of turning recovery on |
+| Requests in flight during a recovery | the holder of the old passkey or session | keep a device link, a passkey, a recovery link or an invite made right after the wipe | every such write checks the session again inside its transaction, with a write that conflicts on MongoDB ([requests in flight](#requests-in-flight)) |
 | A recovery made before a role change | a former owner | restore someone they may no longer recover | the chain is checked again with today's roles at redemption |
 | Recovery of the superadmin | anyone | | refused by the chain; only `reset-access` on the admin socket |
 | Sessions list | the person | learn their own devices | own sessions only; ids derived from the hash, which no answer contains |
 | `DELETE /api/me/sessions/{id}` with a stolen session | a session thief | sign the real person out | another session needs a step-up |
 | The session token in an answer | a cache or a log | reuse it | `Cache-Control: no-store`; the request log has no headers or bodies; operators must not log `Authorization` at their proxy |
 | A session token at the MCP door, or an access token at the account API | anyone holding one | use it on the other side | different schemes and different stores ([table](#the-mcp-door-refuses-sessions-and-the-other-way-round)) |
-| Operator links | whoever reads the demo's review notes | join the demo as its superadmin | opt-in, socket only; for a demo with made-up data; the tokens never reach a log or the audit |
+| Operator links | whoever reads the demo's review notes | join the demo as its superadmin, with that role's full powers in the embedding application | opt-in, socket only; the tokens never reach a log or the audit; a demo server holds nothing else and rotates the tokens ([conditions](#operator-links-a-demo-server)) |
 
 ## Versioning and upgrade notes
 
 ### v0.5.0
 
 - **Added:** the native session transport; sessions list and per-session sign-out; device links; recovery links and
-  the notice; `auth.Options.Apps`, `ExtraOrigins`, `OperatorLinks`; `auth.Discovery`; `core.MayRecover`,
-  `core.SessionID`; the store fields and methods above; SQLite migration 3; the test vector.
+  the notice and `pending_recovery`; `auth.Options.Apps`, `ExtraOrigins`, `OperatorLinks`, `Recovery`;
+  `auth.Discovery`; `core.MayRecover`, `core.SessionID`, `core.SessionChecker` and `(*auth.Auth).StillSignedIn`; the
+  store fields and methods above (`Lock` included); SQLite migration 3; the test vector.
 - **UI package:** "Connect a device" (step-up, QR, link, time left), the sessions list with "Sign out", "Restore
   access" in the member sheet and the superadmin's accounts page, the `/join` texts for `device` and `recovery`, the
   recovery notice, and the optional `appLinks` prop. New strings in English and Russian.
@@ -1096,8 +1225,9 @@ harmless, the scheme need not be unique, though a reverse-DNS scheme is still th
 | `auth.Options.DeviceLinks` | bool | `false` | the `/api/me/device-links` routes |
 | `auth.Options.Apps` | `[]auth.App` | none | names for AAGUIDs and native products; the `app` field of passkey rows |
 | `auth.Options.ExtraOrigins` | `[]string` | none | more accepted WebAuthn origins |
-| `auth.Options.OperatorLinks` | bool | `false` | the `issue-link` admin command |
-| `people.Options.Recovery` | `people.RecoveryIssuer` | `nil` | the recovery routes, `recovery` on member rows, `owners` on account rows |
+| `auth.Options.OperatorLinks` | bool | `false` | the `issue-link` admin command (needs `DeviceLinks`) |
+| `auth.Options.Recovery` | bool | `false` | `IssueRecovery` makes links and they can be redeemed; `pending_recovery` on `GET /api/me`; `recovery` in discovery |
+| `people.Options.Recovery` | `people.RecoveryIssuer` | `nil` | the recovery routes, `recovery` on member rows, `owners` on account rows; turn `auth.Options.Recovery` on with it |
 
 `people.RecoveryIssuer` is implemented by `*auth.Auth` through the application's small adapter, like the `Inviter`:
 
@@ -1117,8 +1247,12 @@ present after a recovery), and the session kind.
 
 - **SQLite:** migration 3 runs at the first start. No session, passkey or invite is lost; everyone stays signed in.
 - **MongoDB:** nothing to do.
-- **Your own store adapter:** implement `SessionStore.ListByPerson` and `PersonStore.SetRecoveryNotice`, keep
-  `Session.Kind`, `Invite.PersonID` and `Person.RecoveryNotice`, and run `store/storetest`.
+- **Your own store adapter:** implement `SessionStore.ListByPerson`, `SessionStore.Lock`, `PersonStore.Lock` and
+  `PersonStore.SetRecoveryNotice`, keep `Session.Kind`, `Invite.PersonID` and `Person.RecoveryNotice`, and run
+  `store/storetest`. A `Lock` must be a write that conflicts with a concurrent transaction writing the same record.
+- **Back to v0.4.x:** app sessions are stored under a hash v0.4.x never computes, so they simply stop working (the app
+  signs in again after the next upgrade if they expired meanwhile); no app token becomes a cookie. On MongoDB the
+  `locks` fields stay and are ignored; SQLite refuses the migrated file, as before.
 - **Route tables:** an application that mounts the gatekeeper's routes from its own list (Family Hub's
   `internal/gatekeeper/routes.go`) adds the new ones it wants: `GET /api/me/sessions`, `DELETE /api/me/sessions/{id}`,
   `DELETE /api/me/recovery-notice`; with `DeviceLinks`, `GET` and `POST /api/me/device-links` and `DELETE
@@ -1130,11 +1264,14 @@ present after a recovery), and the session kind.
 
 ### For Family Hub (the example application)
 
-- `auth.Options`: `NativeSessions: true`, `DeviceLinks: true`,
+- `auth.Options`: `NativeSessions: true`, `DeviceLinks: true`, **`Recovery: true`** (without it `IssueRecovery`
+  refuses and pending recovery links are refused),
   `Apps: [{Name: "AI Family Hub", AAGUID: "ea9ba5e2-db21-4c93-aa9f-5bff64a5b17f", Product: "FamilyHub"}]`.
 - `people.Options.Recovery`: the adapter over `*auth.Auth`.
-- `GET /.well-known/family-hub` from `a.Discovery()` with `recovery: true`, its own `name`, `version`, `api_level: 1`
-  and `app`.
+- `GET /.well-known/family-hub` from `a.Discovery()` (its `recovery` comes from `auth.Options.Recovery`), its own
+  `name`, `version`, `api_level: 1` and `app`.
+- Its own store fakes implement `SessionStore.Lock` and `PersonStore.Lock`; its own writes that hand out access (if
+  any) call `a.StillSignedIn(ctx, v)` first inside their transaction.
 - `/.well-known/apple-app-site-association` from its app ids, with `/join` as the only `applinks` component.
 - The new routes in its route table, and its per-person write limit over them (the `DELETE`s are remedies).
 - `appLinks` for the UI package from its scheme and App Store settings.
@@ -1149,7 +1286,9 @@ Settled before the backend and the app were built:
 3. **Owner recovers owner:** symmetric between the non-superadmin owners of one account, as specified.
 4. **The superadmin and other families:** intended. Recovery is opt-in, and turning it on accepts that the superadmin
    can become an owner of another account; the audit and the notice make it visible.
-5. **Connections kept:** a recovery keeps the person's AI connections.
+5. **Connections kept:** a recovery keeps the person's AI connections, also those someone else made while holding the
+   person's identity; the notice after a recovery lists them with their dates, so the person ends the ones they do not
+   know.
 6. **BE = BS = 0** for the app authenticator's keys, constant for the life of a key.
 7. **Operator links:** the `issue-link` admin command, opt-in, as specified.
 8. **The native origin** of the platform passkey API is checked on the first test build; `ExtraOrigins` covers a

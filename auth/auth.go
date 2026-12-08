@@ -69,11 +69,12 @@ type Options struct {
 	NativeSessions bool
 	// DeviceLinks adds the routes of /api/me/device-links: a signed-in person makes a one-time link that adds a
 	// passkey of another device to themselves. Off, a device link made while it was on is refused at
-	// /api/auth/token, register/begin and register/finish (it stays unused until it expires).
+	// /api/auth/token, register/begin and register/finish; it stays unused, and works again if the option comes back
+	// on before it expires.
 	DeviceLinks bool
 	// Recovery lets IssueRecovery make recovery links and lets them be redeemed; turn it on together with
 	// people.Options.Recovery, and Discovery reports it. Off, IssueRecovery refuses, a recovery link made while it was
-	// on is refused at /api/auth/token, register/begin and register/finish (and used up there), and GET /api/me never
+	// on is refused at /api/auth/token, register/begin and register/finish (which uses it up), and GET /api/me never
 	// carries pending_recovery.
 	Recovery bool
 	// Apps names the passkeys of known authenticators (by AAGUID) and the sessions of known native clients (by the

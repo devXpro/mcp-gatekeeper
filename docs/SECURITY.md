@@ -27,7 +27,7 @@ endpoint, which belongs to one account (a family or a household).
 | Someone who steals a refresh token | Rotate it. | Reuse detection revokes the whole family when the real client refreshes too (after the 60 s grace). |
 | Someone who reads the database | Read every row. | Session ids (cookie values and native clients' session tokens), invite tokens (device and recovery links too), codes, tokens and client secrets are stored as sha256 only. Passkeys are public keys. |
 | A member of an account | Use the API with their own session. | The account always comes from the session. Owner-only and superadmin-only routes. Step-up for dangerous actions. |
-| The superadmin | Manage accounts. | Counts only: the superadmin never sees another account's members, connections or audit. |
+| The superadmin | Manage accounts. | Counts only: the superadmin never sees another account's members, connections or audit. With recovery links on (opt-in, v0.5.0) two things change: the superadmin sees the names of the other accounts' owners, and can become an owner of another account through a recovery link, and through it reach its members (each hop a step-up, audited in that account). |
 | A client that lies about its address | Spoof `CF-Connecting-IP` or `X-Forwarded-For`. | `httpsec.PeerGuard` deletes those headers from any peer outside `Trusted`. |
 | An MCP server behind the guard | Send headers back to the assistant. | Only `Content-Type` and `Mcp-Session-Id` pass back. Every answer gets `nosniff`, a sandbox CSP and `no-store`. |
 | Another local user on the host | Reach the admin socket. | Socket mode `0600` and a peer uid check. |
@@ -37,14 +37,17 @@ The native clients of v0.5.0 (all opt-in; the full rows are in [NATIVE.md](NATIV
 
 | Attacker | Can | Is stopped by |
 |---|---|---|
-| Malware or a leaked backup with an app's session token | Act as the person for at most 12 h idle, 7 days in all. | No step-up without the passkey, so no new passkey, device link, recovery or removal. "Where you are signed in", "sign out on other devices" and deleting the app's passkey end it. The token is stored as sha256 only. |
+| Malware or a leaked backup with an app's session token | Act as the person for at most 12 h idle, 7 days in all. | No new step-up without the passkey, so no new passkey, device link, recovery or removal once the sign-in is 5 minutes old (a fresh sign-in counts as a step-up for 5 minutes). "Where you are signed in", "sign out on other devices" and deleting the app's passkey end it, and the latter two withdraw the person's pending device links. A request in flight when it ends writes nothing. The token is stored hashed apart from cookie values, so it never works as a cookie. |
+| A script on the server's own origin (XSS) | Ask for the native header transport to carry a session token away. | Refused on any request with a browser's headers (`Origin`, `Sec-Fetch-Site`, `Sec-Fetch-Mode`): a browser's session is always the `HttpOnly` cookie. |
+| A client that claims to be the app | Have its passkey named and marked as the app's (any authenticator can report the app's AAGUID under "none" attestation) and its session labelled after the app (any client can send the app's User-Agent). | The AAGUID and the User-Agent are hints, not proof; the User-Agent's model and system are restricted to letters, digits, space and `.,_-`. The person judges the passkey and session rows by their dates. |
 | Someone holding a session token at the MCP door, or an access token at the account API | Use it on the other side. | Two schemes (`Bearer`, `Session`), two stores; each side reads only its own scheme. |
 | Another app that registers the same custom URL scheme | Receive the app's links. | A custom-scheme link never carries a token: only the server's address and a kind hint. |
-| Whoever sees a device link or a QR code | Redeem it first and add their passkey to the person. | Single use, 24 h, withdrawable, at most 5 pending; making one takes a step-up; audited. |
-| Whoever gets a recovery link | Become the person (their family, connections and services). | Only along the chain (an owner: members and co-owners of their account; the superadmin: owners), opt-in, step-up, single use, 24 h, one live link per person, re-checked with today's roles at redemption; the person sees who restored their access; audited in the account. The superadmin is never recovered by a link. |
-| An owner, or the superadmin, who recovers someone to act as them | Read that person's personal services. | Accepted by design when recovery is turned on; the person is signed out everywhere at once and told, and the audit names the issuer. |
+| Whoever sees a device link or a QR code | Redeem it first and add their passkey to the person. | Single use, 24 h, withdrawable, at most 5 pending (also under concurrency); making one takes a step-up; audited. |
+| Whoever gets a recovery link | Become the person (their family, connections and services), and connect assistants of their own as the person. | Only along the chain (an owner: members and co-owners of their account; the superadmin: owners), opt-in, step-up, single use, 24 h, one live link per person, re-checked with today's roles at redemption; while it is pending, the person sees it on their own `GET /api/me`; audited in the account. A later recovery ends the impostor's keys and sessions but **not** the AI connections they made, since a recovery keeps connections: the notice after a recovery lists the person's connections with their dates, so the person ends the ones they do not know. The superadmin is never recovered by a link. |
+| The holder of an old passkey or session, during a recovery | Keep a device link, passkey, recovery link or invite written right after the wipe. | Every write that hands out access checks the session again inside its transaction, with a write that conflicts on MongoDB too. |
+| An owner, or the superadmin, who recovers someone to act as them | Read that person's personal services. | Accepted by design when recovery is turned on; the person is signed out everywhere at once and, while the link is pending, sees it on their own `GET /api/me`; the "access restored" notice goes to whoever redeems the link, so in this case the person learns of it from their keys that stopped working and from the account's audit, which names the issuer. |
 | A session thief ending the real person's sessions | Sign them out. | Ending another session takes a step-up. |
-| Whoever reads a demo's review notes | Join the demo as its seeded person (operator links). | Opt-in, socket only, for a demo with made-up data; the tokens never reach a log or the audit. |
+| Whoever reads a demo's review notes | Join the demo as its seeded person (operator links), with that person's full role in the application (for a superadmin: everything the application lets its superadmin do on that host). | Opt-in, socket only; the tokens never reach a log or the audit. The demo server must hold nothing else: its own host or container runtime and user, nothing deployable beyond the example, no credentials beyond its own, tokens rotated after each review ([NATIVE.md](NATIVE.md#operator-links-a-demo-server)). |
 
 Out of scope: a compromised host or application binary, TLS (terminate it at the edge), denial of service at network
 scale (the edge's job), and enforcing application permissions (the application's job).
@@ -54,6 +57,7 @@ scale (the edge's job), and enforcing application permissions (the application's
 | Secret | Created by | Lives where | Stored as | Unlocks |
 |---|---|---|---|---|
 | Session cookie value | `auth` sign-in | Browser, `__Host-` cookie | sha256 | The person's session (12 h idle, 7 days max) |
+| Native session token (v0.5.0) | `auth` sign-in with `session_transport: "header"` | The app's Keychain | sha256 of `"app"`, a zero byte and the token | The person's session, only in the `Authorization: Session` header |
 | Setup link token | `setup-link`, `IssueSetupLink` | URL fragment `#t=…` | sha256 | Registering the superadmin's passkey, once, 15 min |
 | Invite token | owner or superadmin | URL fragment `#t=…` | sha256 | Joining an account, once, 24 h |
 | Client secret (DCR, secret methods only) | `oauth` | The assistant | sha256 | The token and revoke endpoints as that client |
@@ -184,5 +188,10 @@ The gatekeeper cannot do these for you:
     error descriptions unvalidated).
 12. **Keep `Authorization` out of your proxy's logs** once native sessions are on: it carries a session token. The
     gatekeeper's request log has no headers or bodies.
-13. **Hand recovery links over in person** or over a channel you trust, and turn recovery on (`people.Options.Recovery`)
-    only if you accept that the superadmin can become an owner of another account.
+13. **Hand recovery links over in person** or over a channel you trust, and turn recovery on
+    (`auth.Options.Recovery` with `people.Options.Recovery`) only if you accept that the superadmin then sees the
+    names of every account's owners and can become an owner of another account, and through it reach any of its
+    members.
+14. **Call `(*auth.Auth).StillSignedIn`** first inside the transaction of any write of your own that hands out access
+    (a key, a link, a token), so a session that a recovery ended while the request ran writes nothing.
+15. **Keep a demo server bare** if you issue operator links for it: whoever holds a token gets the person's full role.

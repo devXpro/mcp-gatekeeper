@@ -92,13 +92,22 @@ again), runs the application's `ResetSteps`, revokes the open invites they made 
 new setup link. The audit entry names the process that asked. `auth.Options.OnAccessReset` lets the application
 raise an alert.
 
-Everyone else, when the application turned recovery links on (`people.Options.Recovery`, v0.5.0): an owner makes a
+Everyone else, when the application turned recovery links on (`auth.Options.Recovery` and `people.Options.Recovery`,
+v0.5.0): an owner makes a
 recovery link for a member or a co-owner of their account (the member sheet's "Restore access"), and the superadmin
 for an owner of any account (the accounts page). The link works once, for 24 hours. Whoever redeems it becomes the
 person: their old passkeys and sessions are wiped, and their other pending links withdrawn; the account, role, term,
 permissions and AI connections stay. The person sees who restored their access and when, and the account's audit has
 `account.recovery.create` and `auth.recover`. Hand the link over in person or over a channel you trust: it is as good
 as the person's passkey. The superadmin is never recovered this way, only by `reset-access`.
+
+A recovery keeps the person's AI connections, also any that someone else made while holding the person's identity:
+after a recovery the person checks the connections the notice lists and ends the ones they do not know.
+
+**Turning recovery off** (`auth.Options.Recovery: false`) ends every pending recovery link at once: they are refused
+when opened, and used up at the attempt. The recovery routes go with `people.Options.Recovery`. Turning
+`auth.Options.DeviceLinks` off likewise refuses pending device links (they stay unused and work again if the option
+comes back on within their 24 hours; `reset-access` withdraws the superadmin's for good).
 
 Without recovery links, an owner removes the person and invites them again (their connections go with the removal).
 
@@ -124,6 +133,16 @@ printf '%s\n' "$TOKEN" | <app> admin issue-link device <person-id>
   person, the end time and the socket peer, never the token.
 - The nightly reset restores a snapshot and runs the command again for each stored token. Keep the tokens with the
   review notes and nowhere else: whoever holds one joins the demo as that person.
+- It needs `auth.Options.DeviceLinks` too (`auth.New` refuses `OperatorLinks` without it).
+
+**A token holder gets the person's full role**, not only the demo's made-up data: for the seeded superadmin, whatever
+the application lets its superadmin do on that host (for a multi-module hub: deploy and stop modules, set their
+secrets, read the log and the alerts). So the demo server holds nothing else:
+
+1. what the application may deploy there is limited to the example (a multi-module hub: its deployer's allowlist);
+2. it runs on a host, or at least a container runtime and a user, of its own;
+3. it has no credentials beyond its own (its tunnel);
+4. the review tokens are rotated after each review.
 
 ## Restarts and shutdown
 
@@ -219,13 +238,19 @@ frontend with the binary. While the version is below 1.0, a minor version may ch
   is lost. An older build refuses the migrated file afterwards.
 - **MongoDB:** nothing to do. The new fields (`sessions.kind`, `invites.person_id`, `people.recovery_notice`) are
   written only when they have a value.
-- **Your own store adapter:** implement `SessionStore.ListByPerson` and `PersonStore.SetRecoveryNotice`, keep
-  `Session.Kind`, `Invite.PersonID` and `Person.RecoveryNotice`, and run `store/storetest`.
+- **Your own store adapter:** implement `SessionStore.ListByPerson`, `SessionStore.Lock`, `PersonStore.Lock` and
+  `PersonStore.SetRecoveryNotice`, keep `Session.Kind`, `Invite.PersonID` and `Person.RecoveryNotice`, and run
+  `store/storetest`. `Lock` must be a write that makes a concurrent transaction on the same record conflict (MongoDB
+  adds a `locks` counter to `people` and `sessions` documents).
+- **Downgrading back to v0.4.x:** app sessions are stored as `sha256("app" || 0x00 || token)`, which v0.4.x never
+  computes, so no app token becomes a cookie; the app sessions just stop working (native clients sign in again
+  later). Optionally clean them up with `db.sessions.deleteMany({kind: "app"})`. SQLite refuses the migrated file,
+  as before.
 - **Behaviour:** none changes without the new options. Always on, because they change no existing answer:
   `GET /api/me/sessions`, `DELETE /api/me/sessions/{id}`, `DELETE /api/me/recovery-notice`. If your proxy logs
   request headers, keep `Authorization` out of its logs once native sessions are on.
-- New and optional: `auth.Options.NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks`,
-  `people.Options.Recovery`. See [NATIVE.md](NATIVE.md).
+- New and optional: `auth.Options.NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks` (needs
+  `DeviceLinks`), `Recovery` (with `people.Options.Recovery`). See [NATIVE.md](NATIVE.md).
 
 Each release's full list is in [CHANGELOG.md](../CHANGELOG.md).
 
