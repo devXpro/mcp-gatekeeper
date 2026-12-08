@@ -198,6 +198,15 @@ func (p personStore) SetRecoveryNotice(ctx context.Context, id core.PersonID, n 
 	return p.s.c(colPeople).update(ctx, idIs(string(id)), set(kv("recovery_notice", noticeDoc(n))))
 }
 
+// lockUpdate increments a document's "locks" counter, a field nothing reads. MongoDB transactions conflict only when
+// they write the same document, and an update that changes nothing writes nothing; this one always changes it.
+var lockUpdate = bson.D{{Key: "$inc", Value: kv("locks", 1)}}
+
+// Lock increments the person's "locks" counter (lockUpdate).
+func (p personStore) Lock(ctx context.Context, id core.PersonID) error {
+	return p.s.c(colPeople).update(ctx, idIs(string(id)), lockUpdate)
+}
+
 // Delete removes the person with their passkeys, sessions and grants (and the tokens and codes of those), in one
 // transaction, then runs the Cascades' DeletePerson.
 func (p personStore) Delete(ctx context.Context, id core.PersonID) error {

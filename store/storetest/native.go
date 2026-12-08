@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -182,6 +183,24 @@ func testRecoveryNotice(t *testing.T, open Open) {
 	require.NoError(t, err)
 	assert.Equal(t, dana, got)
 
+	// The person's other writes leave a notice alone.
+	require.NoError(t, s.People().SetRecoveryNotice(ctx, bella.ID, n))
+	until := now.Add(48 * time.Hour)
+	require.NoError(t, s.People().Rename(ctx, bella.ID, "Bella B."))
+	require.NoError(t, s.People().SetAccess(ctx, bella.ID, &until, []string{"notes"}))
+	require.NoError(t, s.People().SetAccess(ctx, bella.ID, nil, nil))
+	require.NoError(t, s.People().Disable(ctx, bella.ID, now.Add(time.Hour)))
+	require.NoError(t, s.People().Lock(ctx, bella.ID))
+	got, err = s.People().Get(ctx, bella.ID)
+	require.NoError(t, err)
+	require.NotNil(t, got.RecoveryNotice, "Rename, SetAccess, Disable and Lock keep the notice")
+	assert.True(t, at.Equal(got.RecoveryNotice.At))
+	assert.Equal(t, core.PersonID("per_alice"), got.RecoveryNotice.By)
+	assert.Equal(t, "Alice", got.RecoveryNotice.ByName)
+	assert.Equal(t, "Bella B.", got.Name)
+	require.NotNil(t, got.DisabledAt)
+	require.NoError(t, s.People().SetRecoveryNotice(ctx, bella.ID, nil))
+
 	// It joins the transaction of its context: a rollback undoes it.
 	errRollBack := errors.New("roll back")
 	err = s.Tx(ctx, func(ctx context.Context) error {
@@ -194,4 +213,94 @@ func testRecoveryNotice(t *testing.T, open Open) {
 	got, err = s.People().Get(ctx, bella.ID)
 	require.NoError(t, err)
 	assert.Nil(t, got.RecoveryNotice)
+}
+
+// testLock checks that locking a person or a session changes nothing a read returns, works inside and outside a
+// transaction, and refuses an unknown record.
+func testLock(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a := seedAccount(t, s, "Family")
+	now := ms()
+	bella := core.Person{ID: "per_bella", AccountID: a.ID, Name: "Bella", Role: core.RoleMember, CreatedAt: now,
+		RecoveryNotice: &core.RecoveryNotice{At: now, By: "per_alice", ByName: "Alice"}}
+	require.NoError(t, s.People().Create(ctx, bella))
+	sess := core.Session{IDHash: hash("phone"), PersonID: bella.ID, CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(time.Hour), StepUpUntil: now.Add(5 * time.Minute), UserAgent: "ua", Kind: core.SessionApp}
+	require.NoError(t, s.Sessions().Create(ctx, sess))
+
+	require.NoError(t, s.People().Lock(ctx, bella.ID))
+	require.NoError(t, s.Sessions().Lock(ctx, sess.IDHash))
+	require.NoError(t, s.Tx(ctx, func(ctx context.Context) error {
+		if err := s.People().Lock(ctx, bella.ID); err != nil {
+			return err
+		}
+		if err := s.People().Lock(ctx, bella.ID); err != nil { // twice in one transaction
+			return err
+		}
+		return s.Sessions().Lock(ctx, sess.IDHash)
+	}))
+	gotPerson, err := s.People().Get(ctx, bella.ID)
+	require.NoError(t, err)
+	assert.Equal(t, bella, gotPerson)
+	list, err := s.People().ListByAccount(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []core.Person{bella}, list)
+	gotSession, err := s.Sessions().Get(ctx, sess.IDHash)
+	require.NoError(t, err)
+	assert.Equal(t, sess, gotSession)
+
+	require.ErrorIs(t, s.People().Lock(ctx, "per_missing"), core.ErrNotFound)
+	require.ErrorIs(t, s.Sessions().Lock(ctx, hash("missing")), core.ErrNotFound)
+	require.NoError(t, s.Sessions().Delete(ctx, sess.IDHash))
+	err = s.Tx(ctx, func(ctx context.Context) error { return s.Sessions().Lock(ctx, sess.IDHash) })
+	require.ErrorIs(t, err, core.ErrNotFound, "a session that ended cannot be locked")
+}
+
+// testLockConflicts runs the shape of a per-person rule many times at once: lock, count the live links, add one only
+// when there is none. Whatever the isolation of the adapter's transactions, exactly one link may come out, for a
+// person's lock and for a session's.
+func testLockConflicts(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a := seedAccount(t, s, "Family")
+	now := ms()
+	p := seedPerson(t, s, a.ID, "Alice")
+	sess := core.Session{IDHash: hash("laptop"), PersonID: p.ID, CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(time.Hour)}
+	require.NoError(t, s.Sessions().Create(ctx, sess))
+
+	for _, tc := range []struct {
+		kind core.InviteKind
+		lock func(ctx context.Context) error
+	}{
+		{core.InviteRecovery, func(ctx context.Context) error { return s.People().Lock(ctx, p.ID) }},
+		{core.InviteDevice, func(ctx context.Context) error { return s.Sessions().Lock(ctx, sess.IDHash) }},
+	} {
+		const n = 8
+		errs := race(n, func(i int) error {
+			return s.Tx(ctx, func(ctx context.Context) error {
+				if err := tc.lock(ctx); err != nil {
+					return err
+				}
+				list, err := s.Invites().ListByAccount(ctx, a.ID)
+				if err != nil {
+					return err
+				}
+				if slices.ContainsFunc(list, func(inv core.Invite) bool { return inv.Kind == tc.kind }) {
+					return nil
+				}
+				id := fmt.Sprintf("inv_%s_%d", tc.kind, i)
+				return s.Invites().Create(ctx, core.Invite{ID: id, TokenHash: hash(id), Kind: tc.kind, AccountID: a.ID,
+					Name: "Alice", CreatedBy: p.ID, PersonID: p.ID, CreatedAt: now, ExpiresAt: now.Add(time.Hour)})
+			})
+		})
+		for _, err := range errs {
+			require.NoError(t, err)
+		}
+		list, err := s.Invites().ListByAccount(ctx, a.ID)
+		require.NoError(t, err)
+		made := slices.DeleteFunc(list, func(inv core.Invite) bool { return inv.Kind != tc.kind })
+		assert.Len(t, made, 1, "%s: one link, whatever ran at the same time", tc.kind)
+	}
 }

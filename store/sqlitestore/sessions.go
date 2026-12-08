@@ -63,6 +63,12 @@ func (st sessions) SetStepUp(ctx context.Context, idHash []byte, until time.Time
 	return st.s.execOne(ctx, "set step-up", `UPDATE gk_sessions SET step_up_until = ? WHERE id_hash = ?`, zeroMS(until), blob(idHash))
 }
 
+// Lock writes the session's row without changing it (see people.Lock).
+func (st sessions) Lock(ctx context.Context, idHash []byte) error {
+	return st.s.execOne(ctx, "lock session", `UPDATE gk_sessions SET user_agent = user_agent WHERE id_hash = ?`,
+		blob(idHash))
+}
+
 // Delete removes a session. A session that is already gone is not an error: logging out twice is fine.
 func (st sessions) Delete(ctx context.Context, idHash []byte) error {
 	_, err := st.s.exec(ctx, "delete session", `DELETE FROM gk_sessions WHERE id_hash = ?`, blob(idHash))

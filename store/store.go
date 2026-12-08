@@ -63,6 +63,12 @@ type PersonStore interface {
 	// SetRecoveryNotice sets (n != nil) or clears (nil) the person's notice (core.Person.RecoveryNotice); an unknown
 	// person is core.ErrNotFound.
 	SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error
+	// Lock writes the person's record inside the caller's transaction (ctx) without changing anything Get returns,
+	// so that two transactions that lock, change or delete the same person conflict: on MongoDB, whose transactions
+	// conflict only when they write the same document, one of them aborts and runs again; SQLite serializes write
+	// transactions anyway. A rule that reads some of a person's records and then adds one (at most five pending
+	// device links, one live recovery link) locks the person first. An unknown person is core.ErrNotFound.
+	Lock(ctx context.Context, id core.PersonID) error
 	// Delete removes the person with their passkeys, sessions, grants and tokens, then runs the registered Cascades.
 	Delete(ctx context.Context, id core.PersonID) error
 }
@@ -106,6 +112,10 @@ type SessionStore interface {
 	ListByPerson(ctx context.Context, p core.PersonID) ([]core.Session, error)
 	Touch(ctx context.Context, idHash []byte, at time.Time) error
 	SetStepUp(ctx context.Context, idHash []byte, until time.Time) error
+	// Lock writes the session inside the caller's transaction (ctx) without changing anything Get returns, so that a
+	// transaction that ends the session at the same time (a delete) conflicts with the caller's, as PersonStore.Lock
+	// does for a person. An unknown session is core.ErrNotFound. (*auth.Auth).StillSignedIn is built on it.
+	Lock(ctx context.Context, idHash []byte) error
 	Delete(ctx context.Context, idHash []byte) error
 	DeleteByPerson(ctx context.Context, p core.PersonID) error
 	// DeleteExpired removes sessions past their absolute end or idle for longer than idle.

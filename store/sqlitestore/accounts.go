@@ -192,6 +192,12 @@ func (p people) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core
 		at, by, byName, string(id))
 }
 
+// Lock writes the person's row without changing it. Write transactions are serialized already (BEGIN IMMEDIATE), so
+// this only checks that the person exists, with a write like the other adapters'.
+func (p people) Lock(ctx context.Context, id core.PersonID) error {
+	return p.s.execOne(ctx, "lock person", `UPDATE gk_people SET role = role WHERE id = ?`, string(id))
+}
+
 // Delete removes the person with their passkeys, sessions, grants (and the tokens and codes of those), then runs the
 // Cascades' DeletePerson, in one transaction.
 func (p people) Delete(ctx context.Context, id core.PersonID) error {

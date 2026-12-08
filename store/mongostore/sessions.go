@@ -80,6 +80,12 @@ func (st sessionStore) SetStepUp(ctx context.Context, idHash []byte, until time.
 	return st.s.c(colSessions).update(ctx, idIs(idHash), set(kv("step_up_until", until)))
 }
 
+// Lock increments the session's "locks" counter, a field nothing reads: a write to the document, so a transaction
+// that deletes the session at the same time conflicts with the caller's.
+func (st sessionStore) Lock(ctx context.Context, idHash []byte) error {
+	return st.s.c(colSessions).update(ctx, idIs(idHash), lockUpdate)
+}
+
 // Delete removes a session. A session that is already gone is not an error: logging out twice is fine.
 func (st sessionStore) Delete(ctx context.Context, idHash []byte) error {
 	_, err := st.s.c(colSessions).deleteMany(ctx, idIs(idHash))

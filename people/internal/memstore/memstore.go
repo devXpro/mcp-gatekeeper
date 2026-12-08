@@ -356,6 +356,15 @@ func (r people) SetAccess(ctx context.Context, id core.PersonID, until *time.Tim
 	return nil
 }
 
+// Lock only checks that the person exists: the store's Tx serializes everything.
+func (r people) Lock(ctx context.Context, id core.PersonID) error {
+	defer r.s.lock(ctx)()
+	if _, ok := r.s.d.people[id]; !ok {
+		return notFound("person")
+	}
+	return nil
+}
+
 func (r people) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *core.RecoveryNotice) error {
 	if err := r.s.failure("People.SetRecoveryNotice"); err != nil {
 		return err
@@ -510,6 +519,15 @@ func (r sessions) Get(ctx context.Context, idHash []byte) (core.Session, error) 
 		return core.Session{}, notFound("session")
 	}
 	return s, nil
+}
+
+// Lock only checks that the session exists: the store's Tx serializes everything.
+func (r sessions) Lock(ctx context.Context, idHash []byte) error {
+	defer r.s.lock(ctx)()
+	if _, ok := r.s.d.sessions[string(idHash)]; !ok {
+		return notFound("session")
+	}
+	return nil
 }
 
 func (r sessions) Touch(ctx context.Context, idHash []byte, at time.Time) error {

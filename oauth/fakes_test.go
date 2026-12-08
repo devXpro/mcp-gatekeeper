@@ -287,6 +287,11 @@ func (p fakePeople) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *
 	return p.update(ctx, id, func(person *core.Person) { person.RecoveryNotice = n })
 }
 
+// Lock only checks that the person exists.
+func (p fakePeople) Lock(ctx context.Context, id core.PersonID) error {
+	return p.update(ctx, id, func(*core.Person) {})
+}
+
 // Delete removes the person with their grants and those grants' tokens, as the stores do.
 func (p fakePeople) Delete(ctx context.Context, id core.PersonID) error {
 	defer p.s.lock(ctx)()

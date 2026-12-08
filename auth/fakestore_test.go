@@ -290,6 +290,18 @@ func (r fakePeople) SetRecoveryNotice(ctx context.Context, id core.PersonID, n *
 	return nil
 }
 
+// Lock only checks that the person exists: the fake's Tx serializes everything.
+func (r fakePeople) Lock(ctx context.Context, id core.PersonID) error {
+	if err := r.s.failure("People.Lock"); err != nil {
+		return err
+	}
+	defer r.s.lock(ctx)()
+	if _, ok := r.s.d.people[id]; !ok {
+		return notFound("person")
+	}
+	return nil
+}
+
 func (r fakePeople) Get(ctx context.Context, id core.PersonID) (core.Person, error) {
 	if err := r.s.failure("People.Get"); err != nil {
 		return core.Person{}, err
@@ -566,6 +578,11 @@ func (r fakeSessions) update(ctx context.Context, method string, idHash []byte, 
 	fn(&s)
 	r.s.d.sessions[string(idHash)] = s
 	return nil
+}
+
+// Lock only checks that the session exists: the fake's Tx serializes everything.
+func (r fakeSessions) Lock(ctx context.Context, idHash []byte) error {
+	return r.update(ctx, "Sessions.Lock", idHash, func(*core.Session) {})
 }
 
 func (r fakeSessions) Touch(ctx context.Context, idHash []byte, at time.Time) error {
