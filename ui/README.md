@@ -128,6 +128,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
+| `appLinks` | The application's native app, `{ scheme?, appStoreUrl? }`, each part optional ([below](#device-links-sessions-and-recovery)). | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
@@ -139,7 +140,7 @@ several may be open, nothing is remembered across page loads, and `/connect#<res
 scrolls to it; default `false`: every card open, as before).
 
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/account/deleted` outside the shell;
-`/connect`, `/account`, `/account/passkeys`, `/account/language`, `/account/appearance`, `/account/audit`,
+`/connect`, `/account`, `/account/passkeys`, `/account/sessions`, `/account/language`, `/account/appearance`, `/account/audit`,
 `/account/delete` and a not-found page inside it. `gatekeeperRoutes({ routes, publicRoutes, indexRoute })` returns the route
 table for an application that builds its own router; `AppProvider` gives the screens their slots without one.
 
@@ -182,6 +183,42 @@ Without the prop, none of this appears and every screen sends what it did before
 The wording is generic. An application names its own things by overriding the `access.*` keys, e.g.
 `"access.what": "Устройства"`, `"access.all": "Все устройства"`. `PermissionPicker` and `TermPicker` are exported
 for the application's own screens, along with the helpers in `lib/access` (`termEnd`, `PERMISSION_ALL`, …).
+
+### Device links, sessions and recovery
+
+The screens of [docs/NATIVE.md](../docs/NATIVE.md) (v0.5.0). Each shows only when the server has it, so an application
+without the Go options sees the screens it saw before.
+
+- **«Подключить устройство»** (passkeys page): shown when `GET /api/me/device-links` answers (it is `404` while
+  `auth.Options.DeviceLinks` is off; no UI option to set). The sheet asks for a step-up, makes the link
+  (`POST /api/me/device-links`) and shows the QR code, the link with copy and share, and the time left; an expired
+  link dims and offers «Создать новую». The pending links are listed under the button, each with «Отозвать»
+  (`DELETE /api/me/device-links/{id}`); the sixth pending link (`409 conflict`) is explained. Passkey rows with
+  `"app"` (`auth.Options.Apps`) show the app's name and the brand's glyph.
+- **«Где выполнен вход»** (`/account/sessions`, a row on `/account` with the count): `GET /api/me/sessions`, each row
+  worded from `client`, `platform` and `kind` (`sessions.label`, `sessions.kind.*`; the server's English `label` is
+  never shown), this device marked. «Выйти» on this device signs out; on another one it asks for a step-up, then
+  `DELETE /api/me/sessions/{id}`. «Выйти на других устройствах» moved here from the passkeys page; the rotation it
+  causes is handled by reading the list again (a web page never keeps a session token from an answer). If the
+  server has no sessions list (`404`, an older route table), the row is hidden and the passkeys page keeps
+  «Выйти на других устройствах» as before.
+- **«Восстановить доступ»**: offered when the owner's member rows of `GET /api/account` carry `recovery`
+  (`people.Options.Recovery`). Then a tap on a person opens their sheet (`MemberSheet`) also without a permission
+  catalog: «Восстановить доступ», the live link with «Отозвать», and «Удалить из семьи» where the viewer may remove.
+  Never offered on your own row or for a person whose access is closed. The sheet (`RecoverySheet`) spells out the
+  consequences first, then asks for a step-up and shows the link once (QR, copy, share, time left, «Отозвать»). A
+  live link shows on the member row with «Отозвать». `403 recovery_refused` is worded by `error.recovery_refused`.
+  The superadmin restores an owner of any family from `FamiliesSection`: when the rows of `GET /api/admin/accounts`
+  carry `owners`, a family's sheet lists them, each with «Восстановить доступ» and «Отозвать».
+- **`/join`** words a `device` link («Подключить это устройство», whose it is) and a `recovery` link (whose, who made
+  it, the consequences) before the passkey step; neither asks for a name, and `register/begin` gets the token alone.
+- **The recovery notice:** when `GET /api/me` has `recovery_notice`, the shell shows «Доступ восстановлен» with who and
+  when, once, and acknowledges it with `DELETE /api/me/recovery-notice`.
+- **App links:** with `appLinks.scheme`, `/join` and the device-link sheet offer «Открыть в приложении»: on a tap it
+  copies the whole `https://…/join#t=…` link, then opens `<scheme>://open?hub=<origin>&kind=<invite|device|recovery>`,
+  which never carries the token (any app may claim a scheme). With `appLinks.appStoreUrl` (an `https` URL) they
+  offer «Скачать в App Store». Each part shows on its own (a TestFlight-only app passes a scheme alone); a scheme
+  that is not a custom one (`http`, `https`, `javascript`, …) is ignored.
 
 ### Sign-in and join with these options
 

@@ -3,6 +3,7 @@
 
 import type { LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
+import type { AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
 /** A tab of the shell: the tab bar on phones, the sidebar on desktop. */
@@ -95,6 +96,8 @@ export interface AppSlots {
   Overlay: ComponentType<{ me: Me }> | null
   /** called as a hook on the people list: a text means invites are off, and it stands in place of the invite button */
   useInvitesDisabled: () => string | null | undefined
+  /** the application's native app: «Открыть в приложении» and «Скачать в App Store» on /join and the device-link sheet */
+  appLinks: AppLinks | null
 }
 
 /** LiveMode: 'sse' (EventSource) or 'poll' (long-polling, e.g. behind a Cloudflare quick tunnel). */

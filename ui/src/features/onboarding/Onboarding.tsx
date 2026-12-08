@@ -1,16 +1,18 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronLeft, Link2Off } from 'lucide-react'
+import { ChevronLeft, KeyRound, Link2Off } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useApp } from '../../app/context'
+import { AppLinkButtons } from '../../components/invite'
 import { PasskeyButton, PasskeyGlyph } from '../../components/passkey'
 import { Button } from '../../components/ui/button'
 import { TextField } from '../../components/ui/controls'
 import { EmptyState, SuccessCheck } from '../../components/ui/feedback'
 import { Spinner } from '../../components/ui/spinner'
 import { AppIcon } from '../../components/ui/tile'
+import { RecoveryConsequences } from '../account/RecoverySheet'
 import { Halo, Rise } from '../auth/SignIn'
 import { OfflineScreen } from '../shell/AppShell'
 import { useLang } from '../../i18n'
@@ -26,15 +28,19 @@ import type { Begin, InviteKind, TokenInfo } from '../../lib/types'
 
 // The first run (/setup) and invites (/join): open the one-time link, read what it is for, name
 // yourself (and the family, for a new one), create the passkey. One step per screen; both routes take any kind of
-// link, since the server says what the token is.
+// link, since the server says what the token is. A device link (docs/NATIVE.md) adds a passkey of this device to the
+// person who made it, and a recovery link replaces a person's passkeys: neither asks for a name, and the recovery's
+// consequences are spelled out before the passkey prompt.
 
 let captured: string | null | undefined
 
-/** takeToken reads `#t=` once, keeps it in memory and removes it from the address bar. */
+/**
+ * takeToken reads `#t=`, keeps it in memory and removes it from the address bar, so a second read (StrictMode, a
+ * remount) still has it. A new `#t=` in the address bar replaces the one kept.
+ */
 function takeToken(): string | null {
-  if (captured !== undefined) return captured
   const m = /(?:^#|[#&])t=([^&]+)/.exec(window.location.hash)
-  captured = m ? decodeURIComponent(m[1]) : null
+  if (m || captured === undefined) captured = m ? decodeURIComponent(m[1]) : null
   if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   return captured
 }
@@ -44,7 +50,15 @@ type Problem = 'invalid' | 'offline' | 'error'
 
 /** The steps a kind of link walks, after the check. A co-owner joins an account that is named already. */
 function stepsFor(kind: InviteKind, coOwner: boolean): Step[] {
+  // A device or recovery link belongs to a person who exists: nothing to name.
+  if (kind === 'device' || kind === 'recovery') return ['welcome', 'passkey', 'done']
   return kind === 'member' || coOwner ? ['welcome', 'name', 'passkey', 'done'] : ['welcome', 'name', 'family', 'passkey', 'done']
+}
+
+/** The kind hint of «Открыть в приложении» for a kind of link; a setup link is web only. */
+function appLinkKind(kind: InviteKind) {
+  if (kind === 'setup') return undefined
+  return kind === 'device' || kind === 'recovery' ? kind : 'invite'
 }
 
 export function Onboarding({ route }: { route: 'setup' | 'join' }) {
@@ -110,8 +124,10 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
     setNote(undefined)
     let phase: 'begin' | 'ceremony' | 'finish' = 'begin'
     try {
-      const body: Record<string, string> = { token, name: name.trim() }
-      if (info.kind !== 'member' && !coOwner) body.account_name = family.trim()
+      // A device or recovery link renames nothing: the token alone.
+      const personal = info.kind === 'device' || info.kind === 'recovery'
+      const body: Record<string, string> = personal ? { token } : { token, name: name.trim() }
+      if (!personal && info.kind !== 'member' && !coOwner) body.account_name = family.trim()
       const begin = await api.post<Begin>('/auth/register/begin', body)
       phase = 'ceremony'
       const credential = await createCredential(begin.options)
@@ -161,32 +177,51 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             icon={Link2Off}
             iconClassName="text-warning"
             title={problem === 'error' ? t('error.generic') : t('onboarding.invalid')}
-            text={t(route === 'setup' ? 'onboarding.invalid.setup' : 'onboarding.invalid.join')}
+            text={t(
+              route === 'setup'
+                ? 'onboarding.invalid.setup'
+                : info?.kind === 'device' || info?.kind === 'recovery'
+                  ? `onboarding.invalid.${info.kind}`
+                  : 'onboarding.invalid.join',
+            )}
           />
         </div>
       )
       break
     case 'welcome':
-      content = (
-        <div className="flex flex-1 flex-col items-center pt-12 text-center">
-          <Halo>
-            <AppIcon size={88} />
-          </Halo>
-          <Rise delay={0.08}>
-            <h1 className="mt-8 type-title-1 text-balance">
-              {kind === 'setup'
-                ? t('onboarding.welcome.setup.title')
-                : t(`onboarding.welcome.${copy}.title`, { family: quote(info?.account_name ?? '', lang) })}
-            </h1>
-          </Rise>
-          <Rise delay={0.16}>
-            <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t(`onboarding.welcome.${copy}.text`)}</p>
-          </Rise>
-        </div>
-      )
+      content =
+        kind === 'device' || kind === 'recovery' ? (
+          <PersonalWelcome
+            info={info}
+            kind={kind}
+            family={quote(info?.account_name ?? '', lang)}
+            appLink={token && <AppLinkButtons url={joinUrl(token)} kind={kind} />}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center pt-12 text-center">
+            <Halo>
+              <AppIcon size={88} />
+            </Halo>
+            <Rise delay={0.08}>
+              <h1 className="mt-8 type-title-1 text-balance">
+                {kind === 'setup'
+                  ? t('onboarding.welcome.setup.title')
+                  : t(`onboarding.welcome.${copy}.title`, { family: quote(info?.account_name ?? '', lang) })}
+              </h1>
+            </Rise>
+            <Rise delay={0.16}>
+              <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t(`onboarding.welcome.${copy}.text`)}</p>
+            </Rise>
+            {token && appLinkKind(kind) && (
+              <Rise delay={0.24} className="mt-8 w-full">
+                <AppLinkButtons url={joinUrl(token)} kind={appLinkKind(kind) ?? 'invite'} />
+              </Rise>
+            )}
+          </div>
+        )
       action = (
         <Button type="submit" variant="filled" size="lg" onClick={() => go(nextOf('welcome'))}>
-          {t('onboarding.start')}
+          {t(kind === 'recovery' ? 'common.next' : 'onboarding.start')}
         </Button>
       )
       break
@@ -263,7 +298,9 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             <h1 className="mt-8 type-title-1">{t(`onboarding.passkey.title.${passkeyKind()}`)}</h1>
           </Rise>
           <Rise delay={0.14}>
-            <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t('onboarding.passkey.text')}</p>
+            <p className="prose-ru mt-3 type-callout text-balance text-label-2">
+              {t(kind === 'recovery' ? 'onboarding.passkey.text.recovery' : 'onboarding.passkey.text')}
+            </p>
           </Rise>
           {note && (
             <p role="alert" className={cn('mt-6 type-footnote text-balance', note.danger ? 'text-danger-text' : 'text-label-2')}>
@@ -364,6 +401,53 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
         </footer>
       )}
     </form>
+  )
+}
+
+/** joinUrl is the link this page was opened with, for «Открыть в приложении» to copy (the address bar lost it). */
+function joinUrl(token: string) {
+  return `${window.location.origin}/join#t=${encodeURIComponent(token)}`
+}
+
+/** PersonalWelcome is the first step of a device link and of a recovery link: whose they are, and what they do. */
+function PersonalWelcome({ info, kind, family, appLink }: { info: TokenInfo | undefined; kind: 'device' | 'recovery'; family: string; appLink: ReactNode }) {
+  const { t } = useTranslation()
+  const name = info?.name ?? ''
+  return (
+    <div className="flex flex-1 flex-col items-center pt-12 pb-6 text-center">
+      {kind === 'device' ? (
+        <Halo>
+          <AppIcon size={88} />
+        </Halo>
+      ) : (
+        <Halo tone="warning">
+          <span className="inline-flex size-[88px] items-center justify-center rounded-[22px] bg-surface-1">
+            <KeyRound aria-hidden className="size-12 text-warning" />
+          </span>
+        </Halo>
+      )}
+      <Rise delay={0.08}>
+        <h1 className="mt-8 type-title-1 text-balance">{t(`onboarding.welcome.${kind}.title`, { name })}</h1>
+      </Rise>
+      <Rise delay={0.12}>
+        <p className="mt-2 type-headline text-balance">{t('onboarding.welcome.who', { name, family })}</p>
+        {kind === 'recovery' && info?.issued_by && (
+          <p className="mt-1 type-subheadline text-balance text-label-2">{t('onboarding.welcome.recovery.by', { name: info.issued_by })}</p>
+        )}
+      </Rise>
+      <Rise delay={0.16} className="w-full">
+        {kind === 'device' ? (
+          <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t('onboarding.welcome.device.text')}</p>
+        ) : (
+          <RecoveryConsequences name={name} side="person" className="mt-6" />
+        )}
+      </Rise>
+      {appLink && (
+        <Rise delay={0.24} className="mt-8 w-full">
+          {appLink}
+        </Rise>
+      )}
+    </div>
   )
 }
 

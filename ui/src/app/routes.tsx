@@ -6,6 +6,7 @@ import { AppearancePage, LanguagePage } from '../features/account/ChoicePages'
 import { DeletePage } from '../features/account/DeletePage'
 import { Farewell } from '../features/account/Farewell'
 import { PasskeysPage } from '../features/account/PasskeysPage'
+import { SessionsPage } from '../features/account/SessionsPage'
 import { AccountAuditPage } from '../features/audit/AuditPage'
 import { LoginPage } from '../features/auth/LoginPage'
 import { ConnectPage } from '../features/connect/ConnectPage'
@@ -48,6 +49,7 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute }:
         page('connect', ConnectPage, { page: 'connect', tab: 'connect', depth: 0 }),
         page('account', AccountPage, { page: 'account', tab: 'account', depth: 0 }),
         page('account/passkeys', PasskeysPage, { page: 'account/passkeys', tab: 'account', depth: 1 }),
+        page('account/sessions', SessionsPage, { page: 'account/sessions', tab: 'account', depth: 1 }),
         page('account/language', LanguagePage, { page: 'account/language', tab: 'account', depth: 1 }),
         page('account/appearance', AppearancePage, { page: 'account/appearance', tab: 'account', depth: 1 }),
         page('account/audit', AccountAuditPage, { page: 'account/audit', tab: 'account', depth: 1 }),

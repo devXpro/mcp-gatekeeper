@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import i18n from '../i18n'
-import { fmtDate, fmtDateTime, fmtRelative, fmtTime, ltr, quote } from './format'
+import { fmtDate, fmtDateTime, fmtDuration, fmtRelative, fmtTime, ltr, quote } from './format'
 
 // Dates, times, quotes and plurals in a few of the 14 languages. Times are built in the local zone, so the hours
 // read the same wherever the tests run.
@@ -81,5 +81,17 @@ describe('plurals through i18next', () => {
     i18n.addResourceBundle('zh-Hans', 'translation', bundle(['other']))
     expect([1, 2].map((n) => pick('de', n))).toEqual(['one', 'other'])
     expect([1, 2].map((n) => pick('zh-Hans', n))).toEqual(['other', 'other'])
+  })
+})
+
+describe('fmtDuration', () => {
+  const min = 60_000
+  it('counts hours and minutes in the language, rounded up, never zero', () => {
+    const plain = (s: string) => s.replace(/\s/g, ' ')
+    expect(plain(fmtDuration(24 * 60 * min - 1, 'ru'))).toBe('24 ч')
+    expect(plain(fmtDuration(23 * 60 * min + 59 * min, 'ru'))).toBe('23 ч 59 мин')
+    expect(plain(fmtDuration(5 * min, 'ru'))).toBe('5 мин')
+    expect(plain(fmtDuration(1, 'ru'))).toBe('1 мин')
+    expect(plain(fmtDuration(90 * min, 'en'))).toBe('1 hr 30 mins')
   })
 })

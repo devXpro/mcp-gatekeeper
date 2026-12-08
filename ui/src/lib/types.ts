@@ -23,14 +23,23 @@ export interface AccountRef {
   name: string
 }
 
+/** Who restored the person's access, and when (docs/NATIVE.md, The notice). */
+export interface RecoveryNotice {
+  at: string
+  by: { id: string; name: string }
+}
+
 /** GET /api/me */
 export interface Me {
   person: MePerson
   account: AccountRef
   step_up_until?: string | null
+  /** present once after a recovery link of the person was redeemed, until DELETE /api/me/recovery-notice */
+  recovery_notice?: RecoveryNotice | null
 }
 
-export type InviteKind = 'setup' | 'owner' | 'member'
+/** The kind of a one-time link; `device` and `recovery` come with docs/NATIVE.md (v0.5.0). */
+export type InviteKind = 'setup' | 'owner' | 'member' | 'device' | 'recovery'
 
 /** POST /api/auth/token */
 export interface TokenInfo {
@@ -39,6 +48,8 @@ export interface TokenInfo {
   account_name?: string
   /** an owner invite into an account that has an owner already: the person joins it as a co-owner */
   co_owner?: boolean
+  /** a recovery link: the current name of whoever made it */
+  issued_by?: string
 }
 
 /** The answer of every passkey "begin" call: WebAuthn options for the browser. */
@@ -52,6 +63,54 @@ export interface Passkey {
   name: string
   created_at: string
   last_used_at?: string | null
+  /** the application's app this passkey belongs to (auth.Options.Apps, by AAGUID); absent without Apps */
+  app?: string | null
+}
+
+/** GET /api/me/sessions: one of the person's live sessions (docs/NATIVE.md, Sessions). */
+export interface Session {
+  id: string
+  kind: 'browser' | 'app'
+  /** English, for logs: the screens build their own text from client, platform and kind */
+  label: string
+  /** a browser ("Chrome") or the application's app name; null when unknown */
+  client: string | null
+  /** "iPhone", "Mac", …; null when unknown */
+  platform: string | null
+  created_at: string
+  last_seen_at: string
+  expires_at: string
+  current: boolean
+}
+
+/** GET /api/me/device-links: a pending device link (its URL is answered only once, by the POST). */
+export interface DeviceLink {
+  id: string
+  created_at: string
+  expires_at: string
+}
+
+/** POST /api/me/device-links */
+export interface CreatedDeviceLink {
+  id: string
+  url: string
+  expires_at: string
+}
+
+/** A live recovery link, as member rows and the admin's owner rows show it (never its URL). */
+export interface RecoveryLink {
+  id: string
+  created_at: string
+  expires_at: string
+  created_by: { id: string; name: string }
+}
+
+/** POST /api/account/members/{id}/recovery and POST /api/admin/owners/{id}/recovery */
+export interface CreatedRecovery {
+  id: string
+  url: string
+  expires_at: string
+  person: { id: string; name: string }
 }
 
 // ---------------------------------------------------------------- account
@@ -70,6 +129,11 @@ export interface Member {
   access_until?: string | null
   permissions?: string[] | null
   active?: boolean
+  /**
+   * The person's live recovery link, to an owner, only from an application with recovery links
+   * (people.Options.Recovery): null without one. Absent: the application has no recovery.
+   */
+  recovery?: RecoveryLink | null
 }
 
 export interface InviteRow {
@@ -204,6 +268,15 @@ export interface AdminAccount {
   /** an application's resources on in the account (a multi-module hub: modules): a count, or the list itself */
   modules?: number | unknown[] | null
   created_at: string
+  /** the account's owners who are not the superadmin, oldest first; only with recovery links (people.Options.Recovery) */
+  owners?: AdminOwner[] | null
+}
+
+/** An owner on the superadmin's accounts page, with their live recovery link (null without one). */
+export interface AdminOwner {
+  id: string
+  name: string
+  recovery: RecoveryLink | null
 }
 
 /** POST /api/admin/accounts */

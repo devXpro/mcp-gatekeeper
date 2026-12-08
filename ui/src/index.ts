@@ -48,6 +48,9 @@ export { InviteSheet } from './features/account/InviteSheet'
 export { PermissionPicker, TermPicker } from './features/account/AccessPickers'
 export { MemberSheet, type MemberOpen } from './features/account/MemberSheet'
 export { PasskeysPage } from './features/account/PasskeysPage'
+export { SessionsPage, SignOutOthers } from './features/account/SessionsPage'
+export { DeviceLinkSheet, PendingDeviceLinks } from './features/account/DeviceLinks'
+export { RecoverySheet, type RecoveryTarget } from './features/account/RecoverySheet'
 export { FamiliesSection } from './features/admin/Families'
 export { AccountAuditPage, AuditPage } from './features/audit/AuditPage'
 export { LoginPage } from './features/auth/LoginPage'
@@ -89,6 +92,7 @@ export {
 
 // Helpers
 export * from './lib/access'
+export * from './lib/applinks'
 export * from './lib/api'
 export * from './lib/assistant'
 export * from './lib/clipboard'

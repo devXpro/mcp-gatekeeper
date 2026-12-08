@@ -39,6 +39,27 @@ Russian and English, the same detection rule, the same strings and the same scre
   into strings. `quote()` uses each language's quotation marks. Counts use i18next plural keys with each language's
   forms (`ui/README.md`, Counts).
 
+- **UI package: the screens of docs/NATIVE.md** (device links, sessions, recovery), each shown only when the server
+  has the feature, so an application without the Go options sees today's screens (`ui/README.md`, Device links,
+  sessions and recovery):
+  - «Подключить устройство» on the passkeys page (step-up, QR, link, share, time left, «Создать новую» once expired),
+    the pending device links with «Отозвать», the five-link limit explained; passkey rows name the app (`app`).
+  - «Где выполнен вход» (`/account/sessions`, `SessionsPage`): the person's sessions in the UI's own words, this
+    device marked, «Выйти» per session (another one after a step-up). «Выйти на других устройствах» moved here
+    (`SignOutOthers`); it stays on the passkeys page only when the server has no sessions list.
+  - «Восстановить доступ» (`RecoverySheet`): from the person's sheet, which now exists without a permission catalog
+    when member rows carry `recovery`, and from the superadmin's family sheet for its `owners`; the consequences first,
+    then step-up and the link with «Отозвать»; a live link on the row with «Отозвать»; `error.recovery_refused`.
+  - `/join` words device and recovery links; the shell shows the recovery notice once and acknowledges it.
+  - `appLinks` (`{ scheme?, appStoreUrl? }`, each optional): «Открыть в приложении» (copies the link, then opens
+    `<scheme>://open?hub=…&kind=…`, never with a token) and «Скачать в App Store» on `/join` and in the device-link
+    sheet.
+  - Words for the new audit actions; every new string in English and Russian (the other 12 empty for now).
+  - New exports: `SessionsPage`, `SignOutOthers`, `DeviceLinkSheet`, `PendingDeviceLinks`, `RecoverySheet`,
+    `AppLinkButtons`, `TimedLink`, `useSessions`, `useDeviceLinks`, `absent`, `mayRecover`, `fmtDuration`,
+    `appLinkUrl`, `validAppLinks`, `openAppLink`, and the wire types `Session`, `DeviceLink`, `CreatedDeviceLink`,
+    `RecoveryLink`, `CreatedRecovery`, `AdminOwner`, `RecoveryNotice`.
+
 ### Changed
 
 - **UI package API** (compile-time only for an application on the default languages):
@@ -49,6 +70,8 @@ Russian and English, the same detection rule, the same strings and the same scre
   - `configure()` and `setLanguage()` return promises (resolved at once for English and Russian).
   - `configure()` now also sets `<html lang>` and `<html dir="ltr">` for the starting language, the values a
     pre-paint script following the old rule has set already.
+  - `InviteKind` has `device` and `recovery`; `TokenInfo.issued_by`, `Me.recovery_notice`, `Passkey.app`,
+    `Member.recovery` and `AdminAccount.owners` are new optional fields.
   - New exports: `LANGUAGES`, `DEFAULT_LANGUAGES`, `LanguageInfo`, `PluralForm`, `isLang`, `langDir`, `languageInfo`,
     `matchLang`, `enabledLanguages`, `loadPackageStrings`, `useDir`, `LanguageName`, `ltr`, `inlineSign`.
 

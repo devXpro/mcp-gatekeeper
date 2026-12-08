@@ -22,12 +22,13 @@ slot, the access pickers, error handling and strings.
 |---|---|---|
 | `/login` | Passkey sign-in | no |
 | `/setup` | First run: the superadmin's passkey and account name (from a setup link) | no |
-| `/join` | Joining by invite | no |
+| `/join` | Joining by invite, device link or recovery link | no |
 | `/consent` | The OAuth consent screen, native apps included | no (signs in when needed) |
 | `/account/deleted` | Farewell after "delete everything" | no |
 | `/connect` | How to connect each resource to ChatGPT and Claude, the person's connections | yes |
 | `/account` | Account, people, invites, member detail | yes |
-| `/account/passkeys` | The person's passkeys | yes |
+| `/account/passkeys` | The person's passkeys, «Подключить устройство» (device links) | yes |
+| `/account/sessions` | Where the person is signed in, «Выйти» per session | yes |
 | `/account/language`, `/account/appearance` | Language and theme | yes |
 | `/account/audit` | The account's audit log | yes |
 | `/account/delete` | Delete everything (owner) | yes |
@@ -133,6 +134,11 @@ Some Go options change what the screens may do. Keep both sides in step:
 | no account deletion wanted | `configure({ accountDelete: false })` hides "delete everything" (the Go route still exists) |
 | `people.Options.Fields` adds `resources` | `<GatekeeperApp resources={(a) => a.resources ?? []} />` feeds the connect page |
 | `oauth.Options.NativeApps` | nothing: the consent screen handles native apps by itself |
+| `auth.Options.DeviceLinks` | nothing: «Подключить устройство» shows when `GET /api/me/device-links` answers |
+| `auth.Options.Apps` | nothing: passkey rows with `app` show the app's name |
+| `people.Options.Recovery` | nothing: «Восстановить доступ» shows when member rows carry `recovery` and admin rows `owners` |
+| the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
+| an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl }} />`, either part optional |
 
 A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}`. Use
 `oauth.ResourceURL(site.PublicURL, paths, id)` for `mcp_url`. A member sees only the enabled resources, and an off

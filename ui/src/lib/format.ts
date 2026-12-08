@@ -73,3 +73,17 @@ export function count(v: number | unknown[] | null | undefined) {
   if (typeof v === 'number') return v
   return Array.isArray(v) ? v.length : 0
 }
+
+/**
+ * fmtDuration is a time span to the minute in the language's own short units ("23 ч 59 мин", "23 hrs 59 mins"),
+ * rounded up, so a link that still works never reads "0 min". Hours are left out under an hour, minutes on the hour.
+ */
+export function fmtDuration(ms: number, lang: Lang) {
+  const loc = locale(lang)
+  const total = Math.max(1, Math.ceil(ms / 60_000))
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  const unit = (unit: 'hour' | 'minute', v: number) => new Intl.NumberFormat(loc, { style: 'unit', unit, unitDisplay: 'short' }).format(v)
+  const parts = [h > 0 ? unit('hour', h) : '', m > 0 ? unit('minute', m) : ''].filter(Boolean)
+  return new Intl.ListFormat(loc, { type: 'unit', style: 'narrow' }).format(parts)
+}

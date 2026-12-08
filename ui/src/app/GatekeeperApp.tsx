@@ -9,6 +9,7 @@ import { DEFAULT_TABS } from '../features/shell/tabdefs'
 import { makeQueryClient } from '../lib/queries'
 import { gatekeeperRoutes, type RouteOptions } from './routes'
 import { AppContext, type AppSlots, type ConnectSlots, type LiveMode, type Resource, type ResourceTileProps, type TabDef } from './context'
+import { validAppLinks, type AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
 const noResources = (): Resource[] => []
@@ -46,6 +47,13 @@ export interface AppOptions {
    * (a home hub: "invites are off in quick mode"). Return undefined (the default) to keep them on.
    */
   useInvitesDisabled?: () => string | null | undefined
+  /**
+   * The application's native app (docs/NATIVE.md, app links), each part optional. With `scheme` (without "://") the
+   * join page and the device-link sheet offer «Открыть в приложении» (copies the link, then opens
+   * `<scheme>://open?hub=…&kind=…`, never with a token); with `appStoreUrl`, «Скачать в App Store». Without either (the
+   * default) nothing about an app shows.
+   */
+  appLinks?: AppLinks
 }
 
 type StaticSlots = Omit<AppSlots, 'live'>
@@ -62,6 +70,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     usePermissions: o.usePermissions ?? noPermissions,
     Overlay: o.Overlay ?? null,
     useInvitesDisabled: o.useInvitesDisabled ?? invitesOn,
+    appLinks: validAppLinks(o.appLinks),
   }
 }
 

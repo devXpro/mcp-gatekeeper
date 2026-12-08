@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Unplug } from 'lucide-react'
+import { KeyRound, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,12 +9,13 @@ import { Button } from '../../components/ui/button'
 import { SkeletonRows } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet, Sheet, SheetFooter } from '../../components/ui/sheet'
-import { Avatar } from '../../components/ui/tile'
+import { Avatar, IconTile } from '../../components/ui/tile'
 import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import {
   hasEnded,
   isInactive,
+  mayRecover,
   PERMISSION_ALL,
   permissionIds,
   permissionsOf,
@@ -34,11 +35,13 @@ import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Account, Connection, Member, MemberPatch, PermissionInfo } from '../../lib/types'
 import { PermissionPicker, TermPicker } from './AccessPickers'
+import { RevokeRecoveryButton } from './RecoverySheet'
 
-// A person of the account, for an application with a permission catalog (ui/README.md, People's access): what they may use, the
-// term, their assistant connections (each can be cut), and the owner's buttons — change the access (a widening change
-// asks for Face ID and is then retried), end it now (the person stays listed, «Продлить» brings it back) and remove.
-// Another owner is changed or removed by the superadmin only.
+// A person of the account. With the application's permission catalog (ui/README.md, People's access): what they may
+// use, the term, their assistant connections (each can be cut), and the owner's buttons — change the access (a
+// widening change asks for Face ID and is then retried), end it now (the person stays listed, «Продлить» brings it
+// back) and remove. With recovery links (docs/NATIVE.md) «Восстановить доступ» and the live link with «Отозвать»;
+// without a catalog the sheet holds only that and «Удалить». Another owner is changed or removed by the superadmin only.
 
 export interface MemberOpen {
   member: Member
@@ -46,14 +49,26 @@ export interface MemberOpen {
   extend?: boolean
 }
 
-export function MemberSheet({ open, onClose, onRemove }: { open: MemberOpen | undefined; onClose: () => void; onRemove: (m: Member) => void }) {
+export function MemberSheet({
+  open,
+  onClose,
+  onRemove,
+  onRecover,
+}: {
+  open: MemberOpen | undefined
+  onClose: () => void
+  onRemove: (m: Member) => void
+  /** «Восстановить доступ»: offered only when the member rows carry `recovery` (the application has recovery links) */
+  onRecover?: (m: Member) => void
+}) {
   const shown = useSticky(open)
   return (
     <Sheet open={!!open} onClose={onClose} title={shown?.member.name ?? ''}>
-      {shown && <MemberBody key={`${shown.member.id}:${shown.extend ? 1 : 0}`} open={shown} onClose={onClose} onRemove={onRemove} />}
+      {shown && <MemberBody key={`${shown.member.id}:${shown.extend ? 1 : 0}`} open={shown} onClose={onClose} onRemove={onRemove} onRecover={onRecover} />}
     </Sheet>
   )
 }
+
 
 /** capitalize starts a row's text with a capital: the term strings are made for the middle of a subtitle. */
 const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
@@ -61,7 +76,17 @@ const capitalize = (s: string) => s.charAt(0).toLocaleUpperCase() + s.slice(1)
 /** connId is the id a connection is revoked by: a grant's id, or an application's own (e.g. a legacy key). */
 const connId = (c: Connection) => c.grant_id || c.id || ''
 
-function MemberBody({ open, onClose, onRemove }: { open: MemberOpen; onClose: () => void; onRemove: (m: Member) => void }) {
+function MemberBody({
+  open,
+  onClose,
+  onRemove,
+  onRecover,
+}: {
+  open: MemberOpen
+  onClose: () => void
+  onRemove: (m: Member) => void
+  onRecover?: (m: Member) => void
+}) {
   const { t } = useTranslation()
   const lang = useLang()
   const now = useNow()
@@ -82,6 +107,8 @@ function MemberBody({ open, onClose, onRemove }: { open: MemberOpen; onClose: ()
   const editable = manage && !isOwner
   const ended = hasEnded(m, now)
   const inactive = isInactive(m, now)
+  const access = app.access
+  const recover = !!onRecover && mayRecover(me, m)
 
   const save = async (patch: MemberPatch, action: string) => {
     const done = await withStepUp(async () => {
@@ -136,26 +163,43 @@ function MemberBody({ open, onClose, onRemove }: { open: MemberOpen; onClose: ()
               className="min-h-[68px] [--row-inset:72px]"
               leading={<Avatar id={m.id} name={m.name} size={44} />}
               title={<span className="type-headline">{m.name}</span>}
-              subtitle={[t(`role.${m.role}`), statusText].filter(Boolean).join(' · ')}
+              subtitle={[t(`role.${m.role}`), access ? statusText : t('account.member.since', { date: fmtDate(m.joined_at, lang) })].filter(Boolean).join(' · ')}
             />
           </Section>
 
-          <Section header={t('access.what')} id="member-what" footer={isOwner ? t('access.owner') : undefined}>
-            <Row title={what} wrap />
-          </Section>
-          {!isOwner && (
-            <Section header={t('access.term')} id="member-term">
-              <Row title={capitalize(termText)} titleClassName={inactive ? 'text-danger-text' : undefined} />
-              {editable && inactive && <Row title={t('access.extend')} accent onClick={() => setEditing(true)} />}
-            </Section>
-          )}
-          {editable && (
-            <Section>
-              <Row title={t('access.change')} accent onClick={() => setEditing(true)} chevron />
-            </Section>
+          {access && (
+            <>
+              <Section header={t('access.what')} id="member-what" footer={isOwner ? t('access.owner') : undefined}>
+                <Row title={what} wrap />
+              </Section>
+              {!isOwner && (
+                <Section header={t('access.term')} id="member-term">
+                  <Row title={capitalize(termText)} titleClassName={inactive ? 'text-danger-text' : undefined} />
+                  {editable && inactive && <Row title={t('access.extend')} accent onClick={() => setEditing(true)} />}
+                </Section>
+              )}
+              {editable && (
+                <Section>
+                  <Row title={t('access.change')} accent onClick={() => setEditing(true)} chevron />
+                </Section>
+              )}
+
+              <MemberConnections member={m} />
+            </>
           )}
 
-          <MemberConnections member={m} />
+          {recover && (
+            <Section id="member-recovery" footer={t('recovery.row.footer', { name: m.name })}>
+              {m.recovery && (
+                <Row
+                  title={t('recovery.link')}
+                  subtitle={t('recovery.live.row', { time: fmtRelative(m.recovery.expires_at, lang, now), by: m.recovery.created_by.name })}
+                  trailing={<RevokeRecoveryButton scope="account" person={m} />}
+                />
+              )}
+              <Row iconInset leading={<IconTile icon={KeyRound} color="orange" />} title={t('recovery.title')} accent onClick={() => onRecover?.(m)} chevron />
+            </Section>
+          )}
 
           {manage && (
             <Section>

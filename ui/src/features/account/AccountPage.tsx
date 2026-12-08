@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { History, KeyRound, Languages, MailPlus, Palette, Trash2, UserPlus } from 'lucide-react'
+import { History, KeyRound, Languages, MailPlus, MonitorSmartphone, Palette, Trash2, UserPlus } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -13,22 +13,24 @@ import { features } from '../../config'
 import { useStepUp } from '../auth/stepup'
 import { useLogout } from '../shell/AppShell'
 import { useLang } from '../../i18n'
-import { hasEnded, isInactive } from '../../lib/access'
+import { hasEnded, isInactive, mayRecover } from '../../lib/access'
 import { api, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
 import { useDelayed, useNow } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
-import { qk, useAccount, useMe, usePasskeys } from '../../lib/queries'
+import { absent, qk, useAccount, useMe, usePasskeys, useSessions } from '../../lib/queries'
 import { useThemePref } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
 import { InviteSheet } from './InviteSheet'
 import { LanguageName } from './ChoicePages'
 import { MemberSheet, type MemberOpen } from './MemberSheet'
+import { RecoverySheet, RevokeRecoveryButton, type RecoveryTarget } from './RecoverySheet'
 
-// Семья (/account): you, the family's people and open invites, then sign-in and appearance, the
-// family's log, sign out and, for the owner, «Удалить всё».
+// Семья (/account): you, the family's people and open invites, then sign-in («Ключи входа», «Где выполнен вход») and
+// appearance, the family's log, sign out and, for the owner, «Удалить всё». With recovery links (member rows carry
+// `recovery`) a tap on a person opens their sheet with «Восстановить доступ», and a live link shows on the row.
 
 export function AccountPage() {
   const { t } = useTranslation()
@@ -37,6 +39,8 @@ export function AccountPage() {
   const me = useMe().data
   const account = useAccount()
   const passkeys = usePasskeys()
+  // «Где выполнен вход» shows unless the server has no sessions list (404 from an older route table).
+  const sessions = useSessions()
   const theme = useThemePref()
   const logout = useLogout()
   const { withStepUp } = useStepUp()
@@ -46,10 +50,13 @@ export function AccountPage() {
   const [removing, setRemoving] = useState<Member>()
   const [revoking, setRevoking] = useState<InviteRow>()
   const [detail, setDetail] = useState<MemberOpen>()
+  const [recovering, setRecovering] = useState<RecoveryTarget>()
   const app = useApp()
   const invitesOff = app.useInvitesDisabled()
   const owner = me?.person.role === 'owner'
   const a = account.data
+  // The application has recovery links (people.Options.Recovery): the owner's member rows carry `recovery`.
+  const recoveryOn = owner && (a?.members ?? []).some((m) => m.recovery !== undefined)
 
   /** memberTerm: since when, or (with a catalog) until when or since when the access is over. */
   const memberTerm = (m: Member, inactive: boolean) => {
@@ -112,15 +119,22 @@ export function AccountPage() {
           </div>
         )
       ) : (
-        <Section header={t('account.people')} id="account-people" footer={owner ? t(app.access ? 'account.people.footer.access' : 'account.people.footer') : undefined}>
+        <Section
+          header={t('account.people')}
+          id="account-people"
+          footer={owner ? t(app.access ? 'account.people.footer.access' : recoveryOn ? 'account.people.footer.recovery' : 'account.people.footer') : undefined}
+        >
           <AnimatePresence initial={false}>
             {(a.members ?? []).map((m) => {
-              // With a permission catalog a tap opens the person (term, access, connections); without one it offers
-              // the removal, as it always did. With co-owners, another owner is the superadmin's to manage.
+              // With a permission catalog or recovery links a tap opens the person's sheet (term, access, connections;
+              // «Восстановить доступ»); without either it offers the removal, as it always did. With co-owners, another
+              // owner is the superadmin's to manage (a co-owner may still restore their access).
               const manage = owner && !m.you && (m.role !== 'owner' || !!me?.person.superadmin || !features().coOwners)
-              const open = app.access ? owner && !m.you : manage
+              const sheet = app.access || m.recovery !== undefined
+              const open = app.access ? owner && !m.you : sheet ? manage || mayRecover(me, m) : manage
               const inactive = app.access && isInactive(m, now)
               const extend = inactive && manage && m.role !== 'owner'
+              const live = owner && m.recovery ? m.recovery : undefined
               const row = (
                 <Row
                   iconInset
@@ -135,14 +149,22 @@ export function AccountPage() {
                   }
                   title={m.you ? t('account.member.you', { name: m.name }) : m.name}
                   titleClassName={inactive ? 'text-label-2' : undefined}
-                  subtitle={`${t(`role.${m.role}`)} · ${memberTerm(m, inactive)}`}
-                  onClick={open ? () => (app.access ? setDetail({ member: m }) : setRemoving(m)) : undefined}
-                  chevron={open && !extend}
+                  subtitle={`${t(`role.${m.role}`)} · ${live ? t('recovery.until', { time: fmtRelative(live.expires_at, lang, now) }) : memberTerm(m, inactive)}`}
+                  onClick={open ? () => (sheet ? setDetail({ member: m }) : setRemoving(m)) : undefined}
+                  chevron={open && !extend && !live}
                 />
               )
               return (
                 <motion.div key={m.id} layout exit={{ opacity: 0, height: 0 }} transition={spring.smooth} className="fh-row overflow-hidden [--row-inset:60px]">
-                  {extend ? (
+                  {live ? (
+                    // A live recovery link: «Отозвать» beside the row.
+                    <div className="flex items-center">
+                      <div className="min-w-0 flex-1">{row}</div>
+                      <span className="me-4">
+                        <RevokeRecoveryButton scope="account" person={m} />
+                      </span>
+                    </div>
+                  ) : extend ? (
                     <div className="flex items-center">
                       <div className="min-w-0 flex-1">{row}</div>
                       <button
@@ -197,6 +219,16 @@ export function AccountPage() {
           trailing={<RowValue className="tabular-nums">{passkeys.data?.length}</RowValue>}
           chevron
         />
+        {!absent(sessions.error) && (
+          <Row
+            to="/account/sessions"
+            iconInset
+            leading={<IconTile icon={MonitorSmartphone} color="blue" />}
+            title={t('sessions.list.title')}
+            trailing={<RowValue className="tabular-nums">{sessions.data?.length}</RowValue>}
+            chevron
+          />
+        )}
       </Section>
 
       <Section header={t('account.appearance')} id="account-appearance">
@@ -233,7 +265,7 @@ export function AccountPage() {
       )}
 
       <InviteSheet open={inviting} onClose={() => setInviting(false)} />
-      {app.access && (
+      {(app.access || recoveryOn) && (
         <MemberSheet
           open={detail}
           onClose={() => setDetail(undefined)}
@@ -241,8 +273,17 @@ export function AccountPage() {
             setDetail(undefined)
             setRemoving(m)
           }}
+          onRecover={
+            recoveryOn
+              ? (m) => {
+                  setDetail(undefined)
+                  setRecovering({ person: m, scope: 'account', live: m.recovery })
+                }
+              : undefined
+          }
         />
       )}
+      <RecoverySheet target={recovering} onClose={() => setRecovering(undefined)} />
       <ActionSheet
         open={!!removing}
         title={t('account.member.remove.confirm', { name: removing?.name ?? '' })}

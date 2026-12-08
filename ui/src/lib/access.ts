@@ -114,6 +114,15 @@ export function isInactive(m: Pick<Member, 'access_until' | 'active'>, now: numb
   return m.active === false || hasEnded(m, now)
 }
 
+/**
+ * mayRecover: whether the viewer may offer «Восстановить доступ» for m (core.MayRecover as far as the rows tell): an
+ * owner, for anyone else of the account whose row carries `recovery` and whose access is not closed. The server checks
+ * the rest (a superadmin is never recovered: 403 recovery_refused).
+ */
+export function mayRecover(me: { person: { role: string } } | undefined, m: Pick<Member, 'you' | 'recovery' | 'active'>) {
+  return me?.person.role === 'owner' && !m.you && m.recovery !== undefined && m.active !== false
+}
+
 export interface PermissionGroup {
   /** the group's title in the UI language; empty for permissions without a group */
   title: string

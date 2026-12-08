@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Fingerprint, KeyRound, Plus, ScanFace } from 'lucide-react'
+import { Fingerprint, KeyRound, Plus, QrCode, ScanFace } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
@@ -8,8 +8,8 @@ import { TextField } from '../../components/ui/controls'
 import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet, Sheet, SheetFooter } from '../../components/ui/sheet'
-import { Spinner } from '../../components/ui/spinner'
 import { IconTile } from '../../components/ui/tile'
+import { brand } from '../../config'
 import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
@@ -17,12 +17,15 @@ import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative } from '../../lib/format'
 import { useDelayed, useNow, useSticky } from '../../lib/hooks'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
-import { qk, usePasskeys } from '../../lib/queries'
+import { absent, qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Begin, Passkey } from '../../lib/types'
+import { DeviceLinkSheet, PendingDeviceLinks } from './DeviceLinks'
+import { SignOutOthers } from './SessionsPage'
 
-// Ключи входа: rename, remove (step-up, never the last one), add one
-// more for another device, and sign out every other device (removing a passkey does that too).
+// Ключи входа: rename, remove (step-up, never the last one), add one more for another device, «Подключить устройство»
+// (a device link, when the server has them) with the pending links, and — only where the server has no sessions list
+// («Где выполнен вход», which hosts it otherwise) — sign out every other device (removing a passkey does that too).
 
 function glyphFor(name: string) {
   if (/iphone|ipad/i.test(name)) return ScanFace
@@ -40,26 +43,13 @@ export function PasskeysPage() {
   const showSkeleton = useDelayed(passkeys.isPending)
   const [open, setOpen] = useState<Passkey | null>(null)
   const [adding, setAdding] = useState(false)
-  const [signingOut, setSigningOut] = useState(false)
-  const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [linking, setLinking] = useState(false)
   const items = passkeys.data ?? []
-
-  // POST /api/me/sessions/revoke: every other session of the person ends; this browser gets a fresh cookie.
-  const signOutOthers = async () => {
-    setConfirmSignOut(false)
-    setSigningOut(true)
-    try {
-      const done = await withStepUp(async () => {
-        await api.post('/me/sessions/revoke', {})
-        return true
-      }, t('stepup.action.sessions_revoke'))
-      if (done) toast(t('sessions.done'))
-    } catch (err) {
-      toast(errorText(err, t), 'warning')
-    } finally {
-      setSigningOut(false)
-    }
-  }
+  // Device links exist when their list answers (404: auth.Options.DeviceLinks is off).
+  const deviceLinks = useDeviceLinks()
+  // «Выйти на других устройствах» lives on the sessions page; here only when the server has no sessions list.
+  const sessions = useSessions()
+  const signOutHere = absent(sessions.error)
 
   const add = async () => {
     setAdding(true)
@@ -95,13 +85,17 @@ export function PasskeysPage() {
                 key={pk.id}
                 onClick={() => setOpen(pk)}
                 iconInset
-                leading={<IconTile icon={glyphFor(pk.name)} color="gray" />}
+                leading={pk.app ? <IconTile icon={brand().icon} color="blue" /> : <IconTile icon={glyphFor(pk.name)} color="gray" />}
                 title={pk.name}
-                subtitle={
+                subtitle={[
+                  // The application's app (auth.Options.Apps), unless the passkey still carries its name.
+                  pk.app && pk.app !== pk.name ? pk.app : undefined,
                   pk.last_used_at
                     ? t('passkeys.meta', { date: fmtDate(pk.created_at, lang), time: fmtRelative(pk.last_used_at, lang, now) })
-                    : t('passkeys.meta_new', { date: fmtDate(pk.created_at, lang) })
-                }
+                    : t('passkeys.meta_new', { date: fmtDate(pk.created_at, lang) }),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
                 chevron
               />
             ))}
@@ -109,31 +103,20 @@ export function PasskeysPage() {
           <Button className="mt-6 w-full" variant="tinted" size="md" loading={adding} onClick={() => void add()} icon={<Plus aria-hidden className="size-5" />}>
             {t('passkeys.add')}
           </Button>
-          <Section footer={t('sessions.footer')}>
-            <Row
-              onClick={() => setConfirmSignOut(true)}
-              disabled={signingOut}
-              title={
-                <span className="inline-flex items-center gap-2">
-                  {signingOut && <Spinner size="sm" />}
-                  {t('sessions.revoke')}
-                </span>
-              }
-              destructive
-              centered
-            />
-          </Section>
+          {deviceLinks.data && (
+            <>
+              <Button className="mt-3 w-full" variant="tinted" size="md" onClick={() => setLinking(true)} icon={<QrCode aria-hidden className="size-5" />}>
+                {t('device.link.title')}
+              </Button>
+              <p className="mt-2 px-4 type-footnote text-label-2">{t('device.link.footer')}</p>
+              <PendingDeviceLinks links={deviceLinks.data} />
+            </>
+          )}
+          {signOutHere && <SignOutOthers footer={t('sessions.footer')} />}
         </>
       )}
+      <DeviceLinkSheet open={linking} onClose={() => setLinking(false)} />
       <PasskeySheet passkey={open} only={items.length <= 1} onClose={() => setOpen(null)} />
-      <ActionSheet
-        open={confirmSignOut}
-        title={t('sessions.confirm')}
-        text={t('sessions.confirm.text')}
-        action={t('sessions.confirm.action')}
-        onConfirm={() => void signOutOthers()}
-        onCancel={() => setConfirmSignOut(false)}
-      />
     </Page>
   )
 }

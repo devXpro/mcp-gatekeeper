@@ -16,6 +16,7 @@ import { useAccount, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Me } from '../../lib/types'
 import { DirectionContext } from './direction'
+import { RecoveryNotice } from './RecoveryNotice'
 import { recordNavigation, rememberTabPath, type TabId } from './navstack'
 import { Sidebar, TabBar } from './tabs'
 
@@ -163,6 +164,7 @@ function Frame({ me }: { me: Me }) {
       </div>
       <TabBar tabs={tabs} current={tab} badges={badges} />
       {Overlay && <Overlay me={me} />}
+      <RecoveryNotice me={me} />
       <ScrollRestoration
         getKey={(loc, matches) => {
           const h = matches[matches.length - 1]?.handle as PageHandle | undefined
