@@ -617,6 +617,9 @@ as, err := oauth.New(oauth.Options{
 The client's `core.Assistant` is `app:<ID>`. Read it back with `oauth.NativeAppID(info.Assistant)`. Without
 `NativeApps`, nothing changes. The app-side protocol is in [OAUTH.md](OAUTH.md#native-apps).
 
+This gives an app an access token for an MCP endpoint. An app that signs people in to the account API itself (the
+admin UI's screens, natively) uses sessions instead: see [NATIVE.md](NATIVE.md), the design of v0.5.0.
+
 ## Optional: Cloudflare Tunnel
 
 To get a public https URL for a machine at home:
