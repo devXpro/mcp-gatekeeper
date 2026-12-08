@@ -25,13 +25,26 @@ endpoint, which belongs to one account (a family or a household).
 | A cross-site page in the victim's browser | Send requests with the victim's cookies. | `SameSite=Strict` session cookie. The CSRF header on every write. `Origin` and `Sec-Fetch-Site` checks. |
 | Someone who steals an access token | Call one resource. | The token works for one resource and at most one hour, and dies with the grant, the person's removal, disabling or term. |
 | Someone who steals a refresh token | Rotate it. | Reuse detection revokes the whole family when the real client refreshes too (after the 60 s grace). |
-| Someone who reads the database | Read every row. | Session ids, invite tokens, codes, tokens and client secrets are stored as sha256 only. Passkeys are public keys. |
+| Someone who reads the database | Read every row. | Session ids (cookie values and native clients' session tokens), invite tokens (device and recovery links too), codes, tokens and client secrets are stored as sha256 only. Passkeys are public keys. |
 | A member of an account | Use the API with their own session. | The account always comes from the session. Owner-only and superadmin-only routes. Step-up for dangerous actions. |
 | The superadmin | Manage accounts. | Counts only: the superadmin never sees another account's members, connections or audit. |
 | A client that lies about its address | Spoof `CF-Connecting-IP` or `X-Forwarded-For`. | `httpsec.PeerGuard` deletes those headers from any peer outside `Trusted`. |
 | An MCP server behind the guard | Send headers back to the assistant. | Only `Content-Type` and `Mcp-Session-Id` pass back. Every answer gets `nosniff`, a sandbox CSP and `no-store`. |
 | Another local user on the host | Reach the admin socket. | Socket mode `0600` and a peer uid check. |
 | A program running as the same user (desktop) | Reach the admin socket, listen on loopback ports. | Not prevented: same uid is the operator. The audit names the peer process. `NativeApp.Ports` narrows loopback interception. |
+
+The native clients of v0.5.0 (all opt-in; the full rows are in [NATIVE.md](NATIVE.md#threats)):
+
+| Attacker | Can | Is stopped by |
+|---|---|---|
+| Malware or a leaked backup with an app's session token | Act as the person for at most 12 h idle, 7 days in all. | No step-up without the passkey, so no new passkey, device link, recovery or removal. "Where you are signed in", "sign out on other devices" and deleting the app's passkey end it. The token is stored as sha256 only. |
+| Someone holding a session token at the MCP door, or an access token at the account API | Use it on the other side. | Two schemes (`Bearer`, `Session`), two stores; each side reads only its own scheme. |
+| Another app that registers the same custom URL scheme | Receive the app's links. | A custom-scheme link never carries a token: only the server's address and a kind hint. |
+| Whoever sees a device link or a QR code | Redeem it first and add their passkey to the person. | Single use, 24 h, withdrawable, at most 5 pending; making one takes a step-up; audited. |
+| Whoever gets a recovery link | Become the person (their family, connections and services). | Only along the chain (an owner: members and co-owners of their account; the superadmin: owners), opt-in, step-up, single use, 24 h, one live link per person, re-checked with today's roles at redemption; the person sees who restored their access; audited in the account. The superadmin is never recovered by a link. |
+| An owner, or the superadmin, who recovers someone to act as them | Read that person's personal services. | Accepted by design when recovery is turned on; the person is signed out everywhere at once and told, and the audit names the issuer. |
+| A session thief ending the real person's sessions | Sign them out. | Ending another session takes a step-up. |
+| Whoever reads a demo's review notes | Join the demo as its seeded person (operator links). | Opt-in, socket only, for a demo with made-up data; the tokens never reach a log or the audit. |
 
 Out of scope: a compromised host or application binary, TLS (terminate it at the edge), denial of service at network
 scale (the edge's job), and enforcing application permissions (the application's job).
@@ -169,3 +182,7 @@ The gatekeeper cannot do these for you:
     `OnAccessReset`.
 11. **Keep `Brand` constants** printable ASCII, without `"` or `\` in `ResourceNoun` and `AppNoun` (they go into OAuth
     error descriptions unvalidated).
+12. **Keep `Authorization` out of your proxy's logs** once native sessions are on: it carries a session token. The
+    gatekeeper's request log has no headers or bodies.
+13. **Hand recovery links over in person** or over a channel you trust, and turn recovery on (`people.Options.Recovery`)
+    only if you accept that the superadmin can become an owner of another account.

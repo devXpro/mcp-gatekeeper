@@ -618,7 +618,73 @@ The client's `core.Assistant` is `app:<ID>`. Read it back with `oauth.NativeAppI
 `NativeApps`, nothing changes. The app-side protocol is in [OAUTH.md](OAUTH.md#native-apps).
 
 This gives an app an access token for an MCP endpoint. An app that signs people in to the account API itself (the
-admin UI's screens, natively) uses sessions instead: see [NATIVE.md](NATIVE.md), the design of v0.5.0.
+admin UI's screens, natively) uses sessions instead: see the next section.
+
+## Optional: native clients of the account API
+
+Since v0.5.0 a native app can sign people in to the account API, the one the admin UI uses, with a session of its
+own. The contract (endpoints, JSON, the app authenticator's bytes, discovery, links) is [NATIVE.md](NATIVE.md); this is
+the wiring.
+
+```go
+a, err := auth.New(auth.Options{ /* ... */
+	NativeSessions: true, // session_transport "header" and Authorization: Session <token>
+	DeviceLinks:    true, // /api/me/device-links: "Connect a device"
+	Apps: []auth.App{
+		{Name: "Notes App", AAGUID: "ea9ba5e2-db21-4c93-aa9f-5bff64a5b17f", Product: "NotesApp"},
+	},
+	ExtraOrigins:  nil,   // only if a native platform API reports another WebAuthn origin
+	OperatorLinks: false, // the issue-link admin command, for a demo server
+})
+
+svc, err := people.New(people.Options{ /* ... */
+	Recovery: recoveryIssuer{a}, // recovery links: an owner restores a member or co-owner, the superadmin an owner
+})
+
+// recoveryIssuer adapts *auth.Auth to people.RecoveryIssuer, as the Inviter adapter does.
+type recoveryIssuer struct{ a *auth.Auth }
+
+func (r recoveryIssuer) IssueRecovery(ctx context.Context, target, by core.PersonID) (people.IssuedInvite, error) {
+	inv, err := r.a.IssueRecovery(ctx, target, by)
+	return people.IssuedInvite(inv), err
+}
+```
+
+| Option | Effect |
+|---|---|
+| `auth.Options.NativeSessions` | `login/finish` and `register/finish` take `"session_transport": "header"` and answer the token in JSON; `Authorization: Session <token>` authenticates every route behind `Viewer`, `RequireViewer`, `RequireStepUp` (yours included). A session works only with the transport that made it. |
+| `auth.Options.DeviceLinks` | `POST`, `GET /api/me/device-links`, `DELETE /api/me/device-links/{id}` |
+| `auth.Options.Apps` | A passkey whose AAGUID is listed is named after the app, and passkey rows carry `"app"`; a native session whose User-Agent product is listed is labelled after the app. Each entry needs `AAGUID` or `Product`. |
+| `auth.Options.ExtraOrigins` | WebAuthn origins besides the public URL: `https://host[:port]`, lowercase, of the RP ID or a subdomain |
+| `auth.Options.OperatorLinks` | The admin command `issue-link device <person-id>` ([OPERATIONS.md](OPERATIONS.md#device-links-and-operator-links)) |
+| `people.Options.Recovery` | `POST`/`DELETE /api/account/members/{id}/recovery` and `/api/admin/owners/{id}/recovery`, `recovery` on member rows, `owners` on the superadmin's account rows |
+
+Always there, with or without the options: `GET /api/me/sessions` ("where you are signed in"), `DELETE
+/api/me/sessions/{id}`, `DELETE /api/me/recovery-notice`, and `recovery_notice` on `GET /api/me` after a recovery.
+
+**Discovery.** Serve a small public document under a name of your own, so the app can check a server before signing
+in. `a.Discovery()` is the gatekeeper's part; set `Recovery` yourself when you gave people a `RecoveryIssuer`:
+
+```go
+mux.HandleFunc("GET /.well-known/notes-app", func(w http.ResponseWriter, _ *http.Request) {
+	d := a.Discovery()
+	d.Recovery = true
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(map[string]any{"name": "Notes", "version": version, "api_level": 1, "gatekeeper": d})
+})
+```
+
+**Route tables.** An application that registers the packages on an `http.ServeMux` gets the new routes by itself. One
+that mounts them from its own list adds the ones it wants:
+
+- always: `GET /api/me/sessions`, `DELETE /api/me/sessions/{id}`, `DELETE /api/me/recovery-notice`;
+- with `DeviceLinks`: `POST /api/me/device-links`, `GET /api/me/device-links`, `DELETE /api/me/device-links/{id}`;
+- with `Recovery`: `POST` and `DELETE` of `/api/account/members/{id}/recovery` and of `/api/admin/owners/{id}/recovery`.
+
+**Your own routes** need nothing: the middleware reads the header. An application that reads the session cookie
+itself must switch to `a.Viewer(r)`. Keep `SameOrigin` before `Viewer` on writes: native clients send the CSRF header
+too.
 
 ## Optional: Cloudflare Tunnel
 
@@ -699,9 +765,9 @@ The gatekeeper reads no environment variables and no files on its own. Everythin
 
 | Constructor | Required options | Optional options |
 |---|---|---|
-| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset` |
+| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks` |
 | `oauth.New(oauth.Options)` | `Site`, `Brand`, `Store`, `Sessions`, `Catalog`, `Paths` | `Logger`, `Clock`, `ConsentStepUpOff`, `TxnBindingOff`, `RefuseConnectorCallback`, `NativeApps` |
-| `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Log`, `Clock` |
+| `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Recovery`, `Log`, `Clock` |
 | `mcpguard.New(mcpguard.Options)` | `Site`, `Paths`, `Tokens`, `People`, `Resources` | `Brand`, `PingInterval`, `InFlightPerResource`, `InFlightKey`, `FailuresPerAddress`, `Log`, `Clock` |
 | `httpsec.New(httpsec.Options)` | `Site` | `Routes`, `Trusted`, `Refused`, `RefusedMessage`, `MaxBody`, `Logger` |
 | `httpsec.NewServer(httpsec.ServerOptions)` | `Listen`, `Handler` | `Logger` |
@@ -724,7 +790,8 @@ These are constants, not options.
 | Session idle / absolute | 12 h / 7 days |
 | Step-up freshness | 5 min |
 | Passkey ceremony | 5 min |
-| Setup link / invite | 15 min / 24 h |
+| Setup link / invite, device link, recovery link | 15 min / 24 h |
+| Pending device links per person | 5 |
 | Authorize transaction | 10 min |
 | Authorization code | 5 min |
 | Access token | 1 h (never past the person's term) |

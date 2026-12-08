@@ -31,7 +31,7 @@ type AccountFields interface {
 // how many are switched on). Counts only: the superadmin never sees an account's data.
 type SummaryFields interface {
 	// SummaryFields returns fields of account a, under the same rules as AccountFields ("id", "name", "members" and
-	// "created_at" are this package's).
+	// "created_at" are this package's, and "owners" with Options.Recovery).
 	SummaryFields(ctx context.Context, a core.AccountID) (map[string]any, error)
 }
 

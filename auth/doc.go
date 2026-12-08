@@ -23,6 +23,19 @@
 // person in one transaction and give the current browser a new session and cookie with the old one's sign-in time,
 // absolute end and step-up.
 //
+// # Native clients
+//
+// With Options.NativeSessions a native app signs in with "session_transport": "header" on login/finish and
+// register/finish, gets its token in the answer instead of a cookie, and sends it as "Authorization: Session <token>".
+// A request with a Session header is judged by it alone; any other by its cookie; a session works only with the
+// transport that made it (core.Session.Kind). The rotations ("sign out on other devices", deleting a passkey) answer
+// a native client 200 with its new token. GET /api/me/sessions lists the person's sessions by their public id
+// (core.SessionID); DELETE /api/me/sessions/{id} ends one. Options.DeviceLinks adds device links, a one-time link that
+// adds a passkey of another device to the signed-in person; IssueRecovery makes recovery links for package people
+// (core.MayRecover). Options.Apps names an app's passkeys and sessions, Options.ExtraOrigins adds WebAuthn origins,
+// Options.OperatorLinks adds the issue-link admin command, and Discovery is the gatekeeper's part of an application's
+// discovery document. The contract is docs/NATIVE.md.
+//
 // # Access terms
 //
 // A person who is not core.Person.Active (disabled, or past core.Person.AccessUntil, a guest's term) is out: Viewer
@@ -47,7 +60,10 @@
 //	a.IssueSetupLinkTTL(ctx, ttl)        the same with a shorter life (≤ 15 minutes)
 //	a.SuperadminCanSignIn(ctx)           whether an enabled superadmin has a passkey of this site (no setup link then)
 //	a.ClearSessionCookie(w)              drops the cookie (after the application ended the session itself)
-//	a.AdminCommands()                    setup-link and reset-access; Options.Admin registers them on a socket
+//	a.AdminCommands()                    setup-link and reset-access (and issue-link with Options.OperatorLinks);
+//	                                     Options.Admin registers them on a socket
+//	a.IssueRecovery(ctx, target, by)     a recovery link (people.RecoveryIssuer through the application's adapter)
+//	a.Discovery()                        the gatekeeper's part of a discovery document for native apps
 //	Options.OnAccessReset                the application hears of every reset-access (an alert for its owner)
 //	auth.NormalizeName(v)                the name rule (1–40 characters, no controls, quotes, backslashes, backticks)
 //
@@ -77,8 +93,9 @@
 // # Audit and logs
 //
 // Audit actions: auth.register, auth.join, auth.login, auth.login.fail (a system entry), auth.stepup,
-// auth.stepup.fail, auth.logout, auth.sessions.revoke, auth.passkey.add, auth.passkey.rename, auth.passkey.delete,
-// admin.setup-link and admin.reset-access. auth.login.fail is coalesced: at most one entry per address group (an IPv4
+// auth.stepup.fail, auth.logout, auth.sessions.revoke, auth.session.revoke, auth.passkey.add, auth.passkey.rename,
+// auth.passkey.delete, auth.device-link.create, auth.device-link.revoke, auth.device, auth.recover,
+// admin.setup-link, admin.reset-access and admin.issue-link. auth.login.fail is coalesced: at most one entry per address group (an IPv4
 // address or an IPv6 /64, which is also its IP) a minute, with detail count = the failures since the group's
 // previous entry. admin.setup-link and admin.reset-access name the admin socket's peer (detail peer_pid and
 // peer_exe, when the socket knew them, and peer_chain, who started it, when known; review GK-5); an in-process setup
@@ -106,4 +123,10 @@
 //	PATCH  /api/me/passkeys/{id}        session
 //	DELETE /api/me/passkeys/{id}        session + step-up; never the last passkey; ends the other sessions
 //	POST   /api/me/sessions/revoke      session + step-up: sign out on other devices; 204 with a new cookie
+//	GET    /api/me/sessions             session: where the person is signed in
+//	DELETE /api/me/sessions/{id}        session (+ step-up for another session than the current one)
+//	DELETE /api/me/recovery-notice      session
+//	POST   /api/me/device-links         session + step-up (Options.DeviceLinks)
+//	GET    /api/me/device-links         session (Options.DeviceLinks)
+//	DELETE /api/me/device-links/{id}    session (Options.DeviceLinks)
 package auth

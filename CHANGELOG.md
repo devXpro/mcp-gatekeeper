@@ -6,10 +6,49 @@ API).
 
 ## [Unreleased]
 
-Everything new in the UI package is opt-in: an application that does not pass `languages` to `configure()` keeps
-Russian and English, the same detection rule, the same strings and the same screens. The Go side is unchanged.
+Native clients of the account API, device links, recovery links and the sessions list (v0.5.0, the design in
+[docs/NATIVE.md](docs/NATIVE.md)). Everything that changes an answer is opt-in: with every new option off, every
+existing answer is v0.4.3's, byte for byte (`TestBrowserAnswersAreThoseOfV043` compares the bodies and headers of the
+cookie answers with the release's own, with the options off and on). Everything new in the UI package is opt-in too:
+an application that does not pass `languages` to `configure()` keeps Russian and English, the same detection rule, the
+same strings and the same screens.
 
 ### Added
+
+- **Native session transport** (`auth.Options.NativeSessions`): `login/finish` and `register/finish` take
+  `"session_transport": "header"` and answer `{"session": {"id", "token", "kind", "expires_at",
+  "idle_timeout_seconds"}}` without a cookie; `Authorization: Session <token>` then authenticates every route behind
+  `Viewer`, `RequireViewer` and `RequireStepUp`. A Session header decides alone (the cookie is not read), another
+  scheme is ignored, and a session works only with the transport that made it (`core.Session.Kind`). "Sign out on
+  other devices" and deleting a passkey answer a native client `200` with its new token; logout never sends it a
+  cookie. `"header"` while the option is off, or an unknown value, is `400 invalid` before the ceremony is taken.
+- **Sessions list:** `GET /api/me/sessions` (kind, label, client, platform, times, current) and
+  `DELETE /api/me/sessions/{id}` (another session than the current one needs a step-up; audited as
+  `auth.session.revoke`). Public ids are `core.SessionID` of the stored hash. Always on.
+- **Device links** (`auth.Options.DeviceLinks`): `POST /api/me/device-links` (step-up, at most 5 pending, 24 h),
+  `GET`, `DELETE /api/me/device-links/{id}`; redeemed through `register/begin` and `register/finish`, which add a
+  passkey to the person (`auth.device-link.create`, `auth.device-link.revoke`, `auth.device`).
+- **Recovery links** (`people.Options.Recovery`, a `people.RecoveryIssuer` over `(*auth.Auth).IssueRecovery`):
+  `POST`/`DELETE /api/account/members/{id}/recovery` and `/api/admin/owners/{id}/recovery`, along the chain of
+  `core.MayRecover` (403 `recovery_refused`, `people.CodeRecoveryRefused`, otherwise). Redemption wipes the person's
+  passkeys, sessions and pending links in one transaction and keeps their account, role, term, permissions and AI
+  connections; the chain is checked again with today's roles. `recovery` on the member rows of `GET /api/account` and
+  `owners` on the rows of `GET /api/admin/accounts`, only where the viewer may recover. Audit:
+  `account.recovery.create`, `account.recovery.revoke`, `auth.recover`.
+- **Recovery notice:** `recovery_notice` on `GET /api/me` after a recovery, and `DELETE /api/me/recovery-notice`.
+- **App names** (`auth.Options.Apps`, `auth.App`): passkeys named after the app by AAGUID, `"app"` on passkey rows,
+  sessions labelled after the app by the product of a native User-Agent.
+- **Extra WebAuthn origins** (`auth.Options.ExtraOrigins`).
+- **Operator links** (`auth.Options.OperatorLinks`): the admin command `issue-link device <person-id>`, with the
+  token on standard input (`admin.issue-link`).
+- **Discovery:** `auth.Discovery` and `(*auth.Auth).Discovery()`, the gatekeeper's part of an application's discovery
+  document; `auth.NativeLevel`, `auth.SessionScheme`.
+- `/api/auth/token` answers the new kinds (`device`, `recovery` with `issued_by`).
+- **Stores:** `core.Session.Kind`, `core.Invite.PersonID`, `core.Person.RecoveryNotice`, `core.InviteDevice`,
+  `core.InviteRecovery`, `core.PrefixSession`; `SessionStore.ListByPerson`, `PersonStore.SetRecoveryNotice` in every
+  adapter, with `store/storetest` cases. SQLite migration 3; MongoDB fields written only when set.
+- **The app authenticator's test vector** `auth/testdata/app-authenticator.json`, checked byte for byte and run
+  through `register/finish` and `login/finish`; `GK_APP_AUTH_VECTOR=<file>` checks an app's own output the same way.
 
 - **UI package: 14 languages, opt-in per application.** `configure({ languages })` names the languages the
   application offers, in the language page's order: en, ru, uk, de, pl, es, fr, it, pt-BR, nl, tr, ar, zh-Hans,
@@ -62,6 +101,11 @@ Russian and English, the same detection rule, the same strings and the same scre
 
 ### Changed
 
+- `DELETE /api/account/invites/{id}` answers `404` for a device or recovery link (they have their own routes).
+- **Upgrade notes:** SQLite runs migration 3 at the first start, and nobody is signed out; MongoDB needs nothing. An
+  own store adapter implements `SessionStore.ListByPerson` and `PersonStore.SetRecoveryNotice` and keeps the new
+  fields. An application that mounts routes from its own list adds the new ones it wants
+  ([docs/EMBEDDING.md](docs/EMBEDDING.md#optional-native-clients-of-the-account-api)).
 - **UI package API** (compile-time only for an application on the default languages):
   - `Lang` has the 14 codes. A `Record<Lang, …>` of the application's needs every code: make it `Partial<…>` with a
     fallback, or use `languageInfo(lang).locale`.

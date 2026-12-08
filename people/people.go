@@ -12,6 +12,10 @@
 // Three options serve an application that gives people limited access (a home hub): Permissions offers access terms and
 // the application's permissions on invites and members, CoOwners lets the superadmin invite more owners into their
 // own account, and SingleAccount turns account creation and deletion off. Without them every answer is as before.
+//
+// Recovery (a RecoveryIssuer, package auth through the application's adapter) turns recovery links on: an owner
+// restores the access of a member or co-owner of their account, the superadmin that of an owner of any account
+// (core.MayRecover).
 package people
 
 import (

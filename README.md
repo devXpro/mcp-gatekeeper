@@ -28,6 +28,9 @@ extracted from a live deployment and reviewed.
   rotation with reuse detection and a 60 s grace, revocation. Only ChatGPT's and Claude's callbacks are accepted.
 - **Native apps** (RFC 8252). Your own desktop or phone app connects like an assistant, with a loopback redirect
   (optionally pinned ports) or a private-use URI scheme.
+- **Native clients of the account API** (opt-in). An app signs people in with `Authorization: Session`, lists and
+  ends sessions, connects more devices with one-time device links, and owners restore a person's access with recovery
+  links ([docs/NATIVE.md](docs/NATIVE.md)).
 - **The MCP check.** `mcpguard` validates the bearer token for exactly one resource, the person and the account,
   answers 401 the way MCP clients expect, limits in-flight calls and bad credentials, filters headers, and relays SSE
   with keep-alive pings.
@@ -264,6 +267,7 @@ where the answer returns. Without declared apps, nothing changes. Details: [docs
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, packages, the connector flow, trust boundaries, storage model, sessions, admin socket, tunnel |
 | [docs/EMBEDDING.md](docs/EMBEDDING.md) | Step-by-step integration, configuration reference, a complete program |
 | [docs/OAUTH.md](docs/OAUTH.md) | Endpoints, clients, authorize, consent, tokens, revocation, native apps, rate limits |
+| [docs/NATIVE.md](docs/NATIVE.md) | Native clients of the account API: session transport, sessions, device and recovery links, the app authenticator, discovery |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, secrets and what is stored hashed, your responsibilities |
 | [docs/UI.md](docs/UI.md) | The admin UI package: setup, serving it from Go, theming, strings |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Migrations, retention, first run, lost access, upgrading between versions |

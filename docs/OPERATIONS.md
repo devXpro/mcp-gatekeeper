@@ -92,8 +92,38 @@ again), runs the application's `ResetSteps`, revokes the open invites they made 
 new setup link. The audit entry names the process that asked. `auth.Options.OnAccessReset` lets the application
 raise an alert.
 
-There is no recovery link for a member. An owner removes them and invites them again (their connections go with
-the removal).
+Everyone else, when the application turned recovery links on (`people.Options.Recovery`, v0.5.0): an owner makes a
+recovery link for a member or a co-owner of their account (the member sheet's "Restore access"), and the superadmin
+for an owner of any account (the accounts page). The link works once, for 24 hours. Whoever redeems it becomes the
+person: their old passkeys and sessions are wiped, and their other pending links withdrawn; the account, role, term,
+permissions and AI connections stay. The person sees who restored their access and when, and the account's audit has
+`account.recovery.create` and `auth.recover`. Hand the link over in person or over a channel you trust: it is as good
+as the person's passkey. The superadmin is never recovered this way, only by `reset-access`.
+
+Without recovery links, an owner removes the person and invites them again (their connections go with the removal).
+
+## Device links and operator links
+
+With `auth.Options.DeviceLinks` a signed-in person makes a one-time link ("Connect a device") that adds a passkey of
+another device, a browser or the application's app, to themselves: 24 hours, single use, at most 5 pending, each
+withdrawable, audited as `auth.device-link.create` and `auth.device`.
+
+A demo server that is reset every night (an app store's review) needs links that survive the reset. With
+`auth.Options.OperatorLinks` the admin socket has one more command:
+
+```sh
+printf '%s\n' "$TOKEN" | <app> admin issue-link device <person-id>
+```
+
+- It makes a device link for that person (active; the superadmin too) with the token on standard input: one line of
+  exactly 43 base64url characters (32 random bytes, e.g. `openssl rand 32 | basenc --base64url | tr -d =`). Empty
+  input makes a random token.
+- The link is like any device link: 24 hours, single use, listed and withdrawable by the person, revoked by
+  `reset-access`. A token already stored (used or not) is refused as `conflict`.
+- The URL and the end time are printed to you only; the system audit entry `admin.issue-link` names the kind, the
+  person, the end time and the socket peer, never the token.
+- The nightly reset restores a snapshot and runs the command again for each stored token. Keep the tokens with the
+  review notes and nowhere else: whoever holds one joins the demo as that person.
 
 ## Restarts and shutdown
 
@@ -181,6 +211,21 @@ frontend with the binary. While the version is below 1.0, a minor version may ch
   changes.
 - Update the UI package with it: the consent screen shows the scheme case ("<Name> on your device") and may navigate
   only to that scheme's callback.
+
+### v0.4.x to v0.5.0
+
+- **SQLite:** migration 3 ("native clients and one-time links") runs at the first start: a session kind (existing
+  sessions become `browser`), an invite's person and the recovery notice. Nobody is signed out, no passkey or invite
+  is lost. An older build refuses the migrated file afterwards.
+- **MongoDB:** nothing to do. The new fields (`sessions.kind`, `invites.person_id`, `people.recovery_notice`) are
+  written only when they have a value.
+- **Your own store adapter:** implement `SessionStore.ListByPerson` and `PersonStore.SetRecoveryNotice`, keep
+  `Session.Kind`, `Invite.PersonID` and `Person.RecoveryNotice`, and run `store/storetest`.
+- **Behaviour:** none changes without the new options. Always on, because they change no existing answer:
+  `GET /api/me/sessions`, `DELETE /api/me/sessions/{id}`, `DELETE /api/me/recovery-notice`. If your proxy logs
+  request headers, keep `Authorization` out of its logs once native sessions are on.
+- New and optional: `auth.Options.NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks`,
+  `people.Options.Recovery`. See [NATIVE.md](NATIVE.md).
 
 Each release's full list is in [CHANGELOG.md](../CHANGELOG.md).
 
