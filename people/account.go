@@ -332,7 +332,8 @@ type inviteBody struct {
 }
 
 // createInvite is POST /api/account/invites (owner, step-up). The URL carries the token in its fragment; it is
-// answered once and never logged.
+// answered once and never logged. The invite is made in a transaction that checks the session again first
+// (stillSignedIn).
 func (s *Service) createInvite(w http.ResponseWriter, r *http.Request) {
 	v := viewer(r)
 	var body inviteBody
@@ -363,7 +364,15 @@ func (s *Service) createInvite(w http.ResponseWriter, r *http.Request) {
 		}
 		spec.AccessUntil = &until
 	}
-	inv, err := s.Invite(r.Context(), v.Account.ID, spec, v.Person.ID, s.ip(r))
+	var inv IssuedInvite
+	err := s.st.Tx(r.Context(), func(ctx context.Context) error {
+		if err := s.stillSignedIn(ctx, v); err != nil {
+			return err
+		}
+		var err error
+		inv, err = s.Invite(ctx, v.Account.ID, spec, v.Person.ID, s.ip(r))
+		return err
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return

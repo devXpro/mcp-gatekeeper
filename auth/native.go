@@ -46,17 +46,29 @@ func kindOf(s core.Session) core.SessionKind {
 	return s.Kind
 }
 
+// browserHeaders are the headers a browser adds to a request on its own and a native HTTP client does not send: the
+// fetch metadata and the Origin of the page.
+var browserHeaders = []string{"Origin", "Sec-Fetch-Site", "Sec-Fetch-Mode"}
+
 // transport is the session kind a finish asks for with session_transport: "cookie" (or nothing) for a browser,
-// "header" for a native client while NativeSessions is on; anything else is 400 invalid.
-func (a *Auth) transport(v string) (core.SessionKind, error) {
+// "header" for a native client while NativeSessions is on; anything else is 400 invalid. "header" from a request
+// that carries a browser's headers (browserHeaders) is 400 invalid too, so a page's script, an injected one
+// included, never gets a session token it could carry away: in a browser the session stays an HttpOnly cookie.
+func (a *Auth) transport(r *http.Request, v string) (core.SessionKind, error) {
 	switch v {
 	case "", "cookie":
 		return core.SessionBrowser, nil
 	case "header":
-		if a.native {
-			return core.SessionApp, nil
+		if !a.native {
+			return "", invalid(`session_transport "header" is not enabled on this %s`, a.brand.AppWord())
 		}
-		return "", invalid(`session_transport "header" is not enabled on this %s`, a.brand.AppWord())
+		for _, h := range browserHeaders {
+			if len(r.Header.Values(h)) > 0 {
+				return "", invalid(`session_transport "header" is for native clients; a browser's request (it sent %s) `+
+					`gets a cookie`, h)
+			}
+		}
+		return core.SessionApp, nil
 	}
 	return "", invalid(`session_transport must be "cookie" or "header"`)
 }

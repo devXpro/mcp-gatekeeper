@@ -647,10 +647,35 @@ type fakeSessions struct {
 	store   *fakeStore
 
 	mu    sync.Mutex
-	stale map[string]bool // persons whose session stepped up longer than 5 minutes ago
+	stale map[string]bool        // persons whose session stepped up longer than 5 minutes ago
+	ended map[core.PersonID]bool // persons whose session ends after the middleware let the request in
 }
 
-var _ core.Sessions = (*fakeSessions)(nil)
+var (
+	_ core.Sessions       = (*fakeSessions)(nil)
+	_ core.SessionChecker = (*fakeSessions)(nil)
+)
+
+// StillSignedIn is core.SessionChecker: a session marked ended (endSession) is gone.
+func (f *fakeSessions) StillSignedIn(_ context.Context, v core.Viewer) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ended[v.Person.ID] {
+		return fmt.Errorf("fake: %w", core.ErrNoSession)
+	}
+	return nil
+}
+
+// endSession makes person's session end between the middleware and the transaction, as a recovery committing
+// meanwhile does, or no longer.
+func (f *fakeSessions) endSession(person core.PersonID, ended bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.ended == nil {
+		f.ended = map[core.PersonID]bool{}
+	}
+	f.ended[person] = ended
+}
 
 func (f *fakeSessions) Viewer(r *http.Request) (core.Viewer, error) {
 	c, err := r.Cookie(testCookie)

@@ -145,6 +145,10 @@ func (s *Server) approve(w http.ResponseWriter, r *http.Request) {
 		s.txns.restore(id, t)
 		apiError(w, http.StatusForbidden, httpsec.CodeStepUp, "approving a new connection needs a fresh passkey")
 		return
+	case errors.Is(err, core.ErrNoSession):
+		s.txns.restore(id, t) // the person may sign in again and approve
+		apiError(w, http.StatusUnauthorized, httpsec.CodeNoSession, "sign in first")
+		return
 	case err != nil:
 		s.log.Error("oauth: storing a consent failed", slog.Any("error", err))
 		apiError(w, http.StatusInternalServerError, httpsec.CodeInternal,
@@ -249,8 +253,10 @@ func (s *Server) sameBrowser(r *http.Request, binding []byte) bool {
 }
 
 // consent stores the code of an approved transaction under the person's grant of (client, resource), all in one
-// store transaction. It reuses the active grant while it is younger than grantTTL; otherwise it creates and audits a
-// new one, first revoking the outlived one. A new grant with needStepUp set is errStepUp, and nothing is
+// store transaction. That transaction first checks the viewer's session again when the Sessions can
+// (core.SessionChecker): a session that ended meanwhile (a recovery, "sign out on other devices") hands out no code,
+// and the answer is 401 no_session. It reuses the active grant while it is younger than grantTTL; otherwise it
+// creates and audits a new one, first revoking the outlived one. A new grant with needStepUp set is errStepUp, and nothing is
 // written. Two approvals racing to create a grant meet at the store's unique index: the loser runs again and finds
 // the winner's grant.
 func (s *Server) consent(ctx context.Context, v core.Viewer, t txn, codeHash []byte, now time.Time, ip string,
@@ -258,6 +264,11 @@ func (s *Server) consent(ctx context.Context, v core.Viewer, t txn, codeHash []b
 ) error {
 	run := func() error {
 		return s.store.Tx(ctx, func(ctx context.Context) error {
+			if c, ok := s.sessions.(core.SessionChecker); ok {
+				if err := c.StillSignedIn(ctx, v); err != nil {
+					return err
+				}
+			}
 			o := s.store.OAuth()
 			g, err := o.FindGrant(ctx, v.Person.ID, t.clientID, t.resource)
 			if err != nil && !errors.Is(err, core.ErrNotFound) {

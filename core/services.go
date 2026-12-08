@@ -61,6 +61,18 @@ type Sessions interface {
 	SameOrigin(next http.Handler) http.Handler
 }
 
+// SessionChecker is implemented by a Sessions that can check a viewer's session again inside a store transaction
+// (package auth's). Package people and package oauth call it, when their Sessions has it, first in every transaction
+// that creates something whose holder gets in: an invite, a recovery link, an authorization code.
+type SessionChecker interface {
+	// StillSignedIn checks, inside the caller's store transaction (ctx from store.Store.Tx), that v's session has
+	// not ended since the request was let in (a recovery, "sign out on other devices", a deleted passkey or a
+	// removal that committed meanwhile). It writes the session, so a transaction that ends it at the same time
+	// conflicts with the caller's and one of them runs again. An error wrapping ErrNoSession when it ended; other
+	// errors are store failures.
+	StillSignedIn(ctx context.Context, v Viewer) error
+}
+
 // AccessInfo is what a valid access token stands for.
 type AccessInfo struct {
 	GrantID    GrantID

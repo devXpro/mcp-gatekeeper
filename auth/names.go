@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
 // tokenBytes is the entropy of session cookies, setup links and invites.
@@ -25,6 +27,24 @@ func newToken() string {
 func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
 	return sum[:]
+}
+
+// appSessionLabel separates the stored hash of a native client's session token from a browser's (sessionHash).
+const appSessionLabel = "app"
+
+// sessionHash is how a session token is stored (core.Session.IDHash): sha256(token) for a browser's cookie value, as
+// before v0.5.0, and sha256("app" || 0x00 || token) for a native client's header token. The two never meet: an app
+// token presented as a cookie hashes to a row that does not exist, here and in a release that ignores the session
+// kind (v0.4.x after a downgrade). The public session id (core.SessionID) is derived from the stored hash either way.
+func sessionHash(kind core.SessionKind, token string) []byte {
+	if kind != core.SessionApp {
+		return hashToken(token)
+	}
+	h := sha256.New()
+	h.Write([]byte(appSessionLabel))
+	h.Write([]byte{0})
+	h.Write([]byte(token))
+	return h.Sum(nil)
 }
 
 // wellFormedToken reports whether s can be a token newToken made, so junk never reaches the store.

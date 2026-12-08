@@ -76,7 +76,8 @@ func (a *Auth) passkeyBegin(w http.ResponseWriter, r *http.Request) {
 }
 
 // passkeyFinish stores the new passkey. Step-up is checked before the ceremony is taken (RequireStepUp), so the SPA
-// can step up and retry the same finish.
+// can step up and retry the same finish. The duplicate check and the insert run in one transaction that checks the
+// session again first (StillSignedIn), so a passkey added by a session that a recovery ended meanwhile never lands.
 func (a *Auth) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 	var body finishBody
 	if err := decode(w, r, &body); err != nil {
@@ -120,20 +121,26 @@ func (a *Auth) passkeyFinish(w http.ResponseWriter, r *http.Request) {
 		name = a.newPasskeyName(cred.Authenticator.AAGUID, r.UserAgent())
 	}
 	ctx := r.Context()
-	// A credential id that is already known, the person's own or anybody's, is refused (WebAuthn §7.1).
-	if _, err := a.st.Passkeys().GetByCredentialID(ctx, cred.ID); err == nil {
-		a.fail(w, r, errPasskeyExists)
-		return
-	} else if !errors.Is(err, core.ErrNotFound) {
-		a.fail(w, r, err)
-		return
-	}
 	pk := core.Passkey{ID: core.NewID(core.PrefixPasskey), PersonID: v.Person.ID, CredentialID: cred.ID, Data: blob,
 		Name: name, CreatedAt: now}
-	if err := a.st.Passkeys().Add(ctx, pk); errors.Is(err, core.ErrConflict) {
-		a.fail(w, r, errPasskeyExists)
-		return
-	} else if err != nil {
+	err = a.st.Tx(ctx, func(ctx context.Context) error {
+		if err := a.StillSignedIn(ctx, v); err != nil {
+			return err
+		}
+		// A credential id that is already known, the person's own or anybody's, is refused (WebAuthn §7.1).
+		if _, err := a.st.Passkeys().GetByCredentialID(ctx, cred.ID); err == nil {
+			return errPasskeyExists
+		} else if !errors.Is(err, core.ErrNotFound) {
+			return err
+		}
+		if err := a.st.Passkeys().Add(ctx, pk); errors.Is(err, core.ErrConflict) {
+			return errPasskeyExists
+		} else if err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		a.fail(w, r, err)
 		return
 	}

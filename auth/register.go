@@ -276,7 +276,7 @@ func (a *Auth) registerFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	kind, err := a.transport(body.SessionTransport)
+	kind, err := a.transport(r, body.SessionTransport)
 	if err != nil {
 		a.fail(w, r, err)
 		return

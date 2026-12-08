@@ -37,6 +37,23 @@ func (a *Auth) pendingDeviceLinks(ctx context.Context, acc core.AccountID, p cor
 	}), nil
 }
 
+// withdrawDeviceLinks withdraws every live device link of person p in account acc, the operator's included, inside the
+// caller's transaction (ctx): the remedies of a stolen session or device (rotateIn) end them with the sessions.
+func (a *Auth) withdrawDeviceLinks(ctx context.Context, acc core.AccountID, p core.PersonID, now time.Time) error {
+	list, err := a.st.Invites().ListByAccount(ctx, acc)
+	if err != nil {
+		return fmt.Errorf("auth: list the links: %w", err)
+	}
+	for _, inv := range list {
+		if inv.Kind == core.InviteDevice && inv.PersonID == p && inv.ExpiresAt.After(now) {
+			if err := a.st.Invites().Revoke(ctx, inv.ID, now); err != nil {
+				return fmt.Errorf("auth: withdraw a device link: %w", err)
+			}
+		}
+	}
+	return nil
+}
+
 // storeDeviceLink stores a device link of person p with token, inside the caller's transaction (ctx).
 func (a *Auth) storeDeviceLink(ctx context.Context, p core.Person, token string, now time.Time) (IssuedInvite, error) {
 	inv := core.Invite{ID: core.NewID(core.PrefixInvite), TokenHash: hashToken(token), Kind: core.InviteDevice,
@@ -56,7 +73,8 @@ type createdLinkJSON struct {
 
 // createDeviceLink is POST /api/me/device-links (step-up): a one-time link that adds a passkey of another device to
 // the signed-in person, 24 hours, at most 5 pending. 201 with the URL, which is answered once and never stored,
-// logged or audited.
+// logged or audited. The transaction checks the session again (StillSignedIn: a recovery that committed meanwhile
+// wins) and locks the person before it counts, so two requests at once cannot both take the fifth place.
 func (a *Auth) createDeviceLink(w http.ResponseWriter, r *http.Request) {
 	if err := decode(w, r, &struct{}{}); err != nil {
 		a.fail(w, r, err)
@@ -66,6 +84,12 @@ func (a *Auth) createDeviceLink(w http.ResponseWriter, r *http.Request) {
 	now := a.now()
 	var link IssuedInvite
 	err := a.st.Tx(r.Context(), func(ctx context.Context) error {
+		if err := a.StillSignedIn(ctx, v); err != nil {
+			return err
+		}
+		if err := a.st.People().Lock(ctx, v.Person.ID); err != nil {
+			return fmt.Errorf("auth: lock the person: %w", err)
+		}
 		pending, err := a.pendingDeviceLinks(ctx, v.Account.ID, v.Person.ID, now)
 		if err != nil {
 			return err

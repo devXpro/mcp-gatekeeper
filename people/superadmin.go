@@ -122,7 +122,7 @@ type createdAccountJSON struct {
 }
 
 // createAccount is POST /api/admin/accounts (step-up): a new account and its owner's invite. The superadmin does
-// not join it: only the invitee becomes its owner.
+// not join it: only the invitee becomes its owner. The transaction checks the session again first (stillSignedIn).
 func (s *Service) createAccount(w http.ResponseWriter, r *http.Request) {
 	var body createAccountBody
 	if err := decode(w, r, &body); err != nil {
@@ -130,7 +130,18 @@ func (s *Service) createAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewer(r)
-	acc, inv, err := s.CreateAccount(r.Context(), body.Name, body.OwnerName, v.Person.ID, s.ip(r))
+	var (
+		acc core.Account
+		inv IssuedInvite
+	)
+	err := s.st.Tx(r.Context(), func(ctx context.Context) error {
+		if err := s.stillSignedIn(ctx, v); err != nil {
+			return err
+		}
+		var err error
+		acc, inv, err = s.CreateAccount(ctx, body.Name, body.OwnerName, v.Person.ID, s.ip(r))
+		return err
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -68,8 +68,14 @@ type Options struct {
 	// header is never read and every answer is v0.4's.
 	NativeSessions bool
 	// DeviceLinks adds the routes of /api/me/device-links: a signed-in person makes a one-time link that adds a
-	// passkey of another device to themselves.
+	// passkey of another device to themselves. Off, a device link made while it was on is refused at
+	// /api/auth/token, register/begin and register/finish (it stays unused until it expires).
 	DeviceLinks bool
+	// Recovery lets IssueRecovery make recovery links and lets them be redeemed; turn it on together with
+	// people.Options.Recovery, and Discovery reports it. Off, IssueRecovery refuses, a recovery link made while it was
+	// on is refused at /api/auth/token, register/begin and register/finish (and used up there), and GET /api/me never
+	// carries pending_recovery.
+	Recovery bool
 	// Apps names the passkeys of known authenticators (by AAGUID) and the sessions of known native clients (by the
 	// product of their User-Agent); with Apps set, the passkey rows carry "app". See App.
 	Apps []App
@@ -77,7 +83,7 @@ type Options struct {
 	// origin): https://host[:port], lowercase, nothing after the authority, the host the RP ID or a subdomain of it.
 	ExtraOrigins []string
 	// OperatorLinks adds the admin command issue-link (with Admin set): a device link with a token the operator
-	// supplies on standard input, e.g. for a demo server that is reset every night.
+	// supplies on standard input, e.g. for a demo server that is reset every night. It needs DeviceLinks.
 	OperatorLinks bool
 }
 
@@ -95,6 +101,7 @@ type Auth struct {
 
 	native        bool
 	deviceLinks   bool
+	recovery      bool
 	operatorLinks bool
 	apps          []App
 
@@ -131,6 +138,9 @@ func New(o Options) (*Auth, error) {
 	if err := checkSteps(o.ResetSteps); err != nil {
 		return nil, err
 	}
+	if o.OperatorLinks && !o.DeviceLinks {
+		return nil, errors.New("auth: OperatorLinks issues device links, so it needs DeviceLinks")
+	}
 	apps, err := checkApps(o.Apps)
 	if err != nil {
 		return nil, err
@@ -158,7 +168,8 @@ func New(o Options) (*Auth, error) {
 		site: site, brand: o.Brand, st: o.Store, log: log, now: func() time.Time { return clock().UTC() }, wa: wa,
 		adminCLI: adminCLI, steps: append([]ResetStep(nil), o.ResetSteps...), onReset: o.OnAccessReset,
 		ceremonies: newCeremonies(), limits: newLimits(), fails: newFailedLogins(),
-		native: o.NativeSessions, deviceLinks: o.DeviceLinks, operatorLinks: o.OperatorLinks, apps: apps,
+		native: o.NativeSessions, deviceLinks: o.DeviceLinks, recovery: o.Recovery, operatorLinks: o.OperatorLinks,
+		apps: apps,
 	}
 	if o.Admin != nil {
 		if err := o.Admin.Add(a.AdminCommands()...); err != nil {

@@ -174,6 +174,24 @@ func TestApprove(t *testing.T) {
 	assert.Len(t, h.store.grantList(), 2, "Bob's consent is his own grant")
 }
 
+// TestApproveAfterTheSessionEnded: a session that ended after the middleware let the approval in (a recovery, "sign
+// out on other devices") hands out no code and no grant; the transaction stays for a new sign-in.
+func TestApproveAfterTheSessionEnded(t *testing.T) {
+	h := newHarness(t)
+	tc := h.registerDCR(chatgptCallback, authPost)
+	txnID, _ := h.startTxn(tc, "notes")
+	h.sessions.endSession(alice.Person.ID, true)
+	w := h.consentPost("/api/oauth/txn/"+txnID+"/approve", "alice")
+	assert.Equal(t, http.StatusUnauthorized, w.Code, w.Body.String())
+	assert.Equal(t, "no_session", errorOf(t, w))
+	assert.Empty(t, h.store.grantList())
+	assert.Zero(t, h.store.auditActions()["oauth.grant.create"])
+
+	h.sessions.endSession(alice.Person.ID, false)
+	assert.Equal(t, http.StatusOK, h.consentPost("/api/oauth/txn/"+txnID+"/approve", "alice").Code)
+	assert.Len(t, h.store.grantList(), 1)
+}
+
 // TestApproveRefusals checks that approve sits behind core.Sessions.RequireViewer, whose CSRF checks and session are
 // package auth's, and that a refused call leaves the transaction.
 func TestApproveRefusals(t *testing.T) {

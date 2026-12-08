@@ -17,10 +17,11 @@ import (
 // (core.MayRecover). It wraps core.ErrForbidden.
 var ErrRecoveryRefused = fmt.Errorf("auth: the recovery chain does not allow this: %w", core.ErrForbidden)
 
-// linkParties finds the people of a device or recovery link while its rules hold at now, or errToken: for a device
-// link, the person who made it for themselves, active and still in the link's account; for a recovery link, the
-// person it restores (still in the link's account) and its issuer, whom core.MayRecover must allow with their roles
-// now. acc is the person's account. ctx may carry a transaction.
+// linkParties finds the people of a device or recovery link while its rules hold at now, or errToken: its option is
+// on (Options.DeviceLinks, Options.Recovery); for a device link, the person who made it for themselves, active and
+// still in the link's account; for a recovery link, the person it restores (still in the link's account) and its
+// issuer, whom core.MayRecover must allow with their roles now. acc is the person's account. ctx may carry a
+// transaction.
 func (a *Auth) linkParties(ctx context.Context, inv core.Invite, now time.Time) (person, issuer core.Person,
 	acc core.Account, err error) {
 	get := func(id core.PersonID) (core.Person, error) {
@@ -30,7 +31,8 @@ func (a *Auth) linkParties(ctx context.Context, inv core.Invite, now time.Time) 
 		}
 		return p, err
 	}
-	if inv.PersonID == "" || inv.CreatedBy == "" {
+	if inv.PersonID == "" || inv.CreatedBy == "" || inv.Kind == core.InviteDevice && !a.deviceLinks ||
+		inv.Kind == core.InviteRecovery && !a.recovery {
 		return core.Person{}, core.Person{}, core.Account{}, errToken
 	}
 	if person, err = get(inv.PersonID); err != nil {
@@ -107,17 +109,27 @@ func (a *Auth) wipeForRecovery(ctx context.Context, inv core.Invite, target, iss
 	return len(pks), nil
 }
 
+// errRecoveryOff refuses IssueRecovery while Options.Recovery is off.
+var errRecoveryOff = errors.New("auth: recovery links are off (auth.Options.Recovery)")
+
 // IssueRecovery makes a recovery link for person target, made by person by: whoever redeems it becomes target, whose
-// passkeys and sessions are replaced; the account, role, term, permissions and AI connections stay. It checks
-// core.MayRecover with both people as they are now (a refusal wraps ErrRecoveryRefused; an unknown person
-// core.ErrNotFound) and withdraws target's older live recovery link, so at most one is live. It lives 24 hours and is
+// passkeys and sessions are replaced; the account, role, term, permissions and AI connections stay. It needs
+// Options.Recovery. It checks core.MayRecover with both people as they are now (a refusal wraps ErrRecoveryRefused;
+// an unknown person core.ErrNotFound) and withdraws target's older live recovery links, so at most one is live: it
+// locks target first (store.PersonStore.Lock), so two issues at once cannot both see none. It lives 24 hours and is
 // used once. Called with a context inside store.Store.Tx, it joins that transaction. Who may ask through which route
 // is package people's (people.Options.Recovery). The URL carries the token in its fragment: show it once to whoever
 // asked, never log or store it.
 func (a *Auth) IssueRecovery(ctx context.Context, target, by core.PersonID) (IssuedInvite, error) {
+	if !a.recovery {
+		return IssuedInvite{}, errRecoveryOff
+	}
 	var out IssuedInvite
 	err := a.st.Tx(ctx, func(ctx context.Context) error {
 		now := a.now()
+		if err := a.st.People().Lock(ctx, target); err != nil {
+			return fmt.Errorf("auth: the person to recover: %w", err)
+		}
 		t, err := a.st.People().Get(ctx, target)
 		if err != nil {
 			return fmt.Errorf("auth: the person to recover: %w", err)

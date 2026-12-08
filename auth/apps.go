@@ -138,7 +138,7 @@ const SessionScheme = "Session"
 
 // Discovery is the gatekeeper's part of an application's discovery document (docs/NATIVE.md, "Discovery"): what a
 // native app checks about a server before it signs in. The application serves it under a name of its own, with its
-// own fields around it, and sets Recovery when it gave package people a RecoveryIssuer.
+// own fields around it.
 type Discovery struct {
 	NativeLevel    int    `json:"native_level"`
 	PublicURL      string `json:"public_url"` // the origin an app authenticator writes into clientDataJSON
@@ -147,12 +147,12 @@ type Discovery struct {
 	SessionScheme  string `json:"session_scheme"`
 	NativeSessions bool   `json:"native_sessions"`
 	DeviceLinks    bool   `json:"device_links"`
-	Recovery       bool   `json:"recovery"` // false from auth; the application knows
+	Recovery       bool   `json:"recovery"`
 }
 
 // Discovery returns the gatekeeper's part of the discovery document. It holds nothing secret.
 func (a *Auth) Discovery() Discovery {
 	return Discovery{NativeLevel: NativeLevel, PublicURL: a.site.PublicURL, RPID: a.site.RPID,
 		CSRFHeader: a.brand.CSRFHeader, SessionScheme: SessionScheme, NativeSessions: a.native,
-		DeviceLinks: a.deviceLinks}
+		DeviceLinks: a.deviceLinks, Recovery: a.recovery}
 }

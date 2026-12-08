@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/devXpro/mcp-gatekeeper/core"
@@ -123,7 +124,8 @@ func (s *Service) ownerTarget(r *http.Request) (core.Person, error) {
 
 // issueRecovery is POST /api/account/members/{id}/recovery (owner, step-up) and POST /api/admin/owners/{id}/recovery
 // (superadmin, step-up): a recovery link for the person, 201 with its URL, which is answered once and never stored,
-// logged or audited. An older live link for the person is withdrawn.
+// logged or audited. An older live link for the person is withdrawn. The transaction checks the viewer's session
+// again first (stillSignedIn), so a session that a recovery of the viewer ended meanwhile makes no link.
 func (s *Service) issueRecovery(target func(*http.Request) (core.Person, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := decode(w, r, &struct{}{}); err != nil {
@@ -143,6 +145,9 @@ func (s *Service) issueRecovery(target func(*http.Request) (core.Person, error))
 		}
 		var inv IssuedInvite
 		err = s.st.Tx(r.Context(), func(ctx context.Context) error {
+			if err := s.stillSignedIn(ctx, v); err != nil {
+				return err
+			}
 			var err error
 			if inv, err = s.o.Recovery.IssueRecovery(ctx, p.ID, v.Person.ID); err != nil {
 				return err
@@ -164,8 +169,9 @@ func (s *Service) issueRecovery(target func(*http.Request) (core.Person, error))
 }
 
 // revokeRecovery is DELETE /api/account/members/{id}/recovery (owner) and DELETE /api/admin/owners/{id}/recovery
-// (superadmin): withdraws the person's live recovery link, for whoever made it and for anyone who may recover the
-// person now. 404 without a live link.
+// (superadmin): withdraws every live recovery link of the person (one, unless an older release or another store
+// left two), for whoever made one of them and for anyone who may recover the person now. 404 without a live link. It
+// locks the person first, like IssueRecovery, so a link issued at the same time is either withdrawn or listed.
 func (s *Service) revokeRecovery(target func(*http.Request) (core.Person, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p, err := target(r)
@@ -175,31 +181,36 @@ func (s *Service) revokeRecovery(target func(*http.Request) (core.Person, error)
 		}
 		v := viewer(r)
 		now := s.now()
-		var id string
 		err = s.st.Tx(r.Context(), func(ctx context.Context) error {
+			if err := s.st.People().Lock(ctx, p.ID); err != nil {
+				return fmt.Errorf("people: lock the person: %w", err)
+			}
 			list, err := s.st.Invites().ListByAccount(ctx, p.AccountID)
 			if err != nil {
 				return fmt.Errorf("people: list the links: %w", err)
 			}
-			var link *core.Invite
-			for i, inv := range list {
-				if inv.Kind == core.InviteRecovery && inv.PersonID == p.ID && now.Before(inv.ExpiresAt) {
-					link = &list[i]
-				}
-			}
-			if link == nil {
+			live := slices.DeleteFunc(list, func(inv core.Invite) bool {
+				return inv.Kind != core.InviteRecovery || inv.PersonID != p.ID || !now.Before(inv.ExpiresAt)
+			})
+			if len(live) == 0 {
 				return errNoRecovery
 			}
-			if link.CreatedBy != v.Person.ID && !core.MayRecover(v.Person, p, now) {
+			made := slices.ContainsFunc(live, func(inv core.Invite) bool { return inv.CreatedBy == v.Person.ID })
+			if !made && !core.MayRecover(v.Person, p, now) {
 				return ErrRecoveryRefused
 			}
-			id = link.ID
-			if err := s.st.Invites().Revoke(ctx, id, now); err != nil {
-				return fmt.Errorf("people: withdraw a recovery link: %w", err)
+			for _, inv := range live {
+				if err := s.st.Invites().Revoke(ctx, inv.ID, now); err != nil {
+					return fmt.Errorf("people: withdraw a recovery link: %w", err)
+				}
+				err := s.st.Audit().Append(ctx, actorname.Stamp(ctx, s.st.People(), core.AuditEntry{At: now,
+					AccountID: p.AccountID, Actor: v.Person.ID, Action: ActionRecoveryRevoke, Target: string(p.ID),
+					Detail: map[string]string{"invite": inv.ID}, IP: s.ip(r)}))
+				if err != nil {
+					return err
+				}
 			}
-			return s.st.Audit().Append(ctx, actorname.Stamp(ctx, s.st.People(), core.AuditEntry{At: now,
-				AccountID: p.AccountID, Actor: v.Person.ID, Action: ActionRecoveryRevoke, Target: string(p.ID),
-				Detail: map[string]string{"invite": id}, IP: s.ip(r)}))
+			return nil
 		})
 		if err != nil {
 			s.fail(w, r, err)

@@ -32,7 +32,7 @@ const (
 
 // native turns on everything of native clients.
 func native(o *Options) {
-	o.NativeSessions, o.DeviceLinks, o.OperatorLinks = true, true, true
+	o.NativeSessions, o.DeviceLinks, o.OperatorLinks, o.Recovery = true, true, true, true
 	o.Apps = []App{{Name: appName, AAGUID: appAAGUID, Product: "ExampleApp"}}
 }
 
@@ -115,8 +115,8 @@ func TestHeaderTransportSignsIn(t *testing.T) {
 	assert.Equal(t, "app", s.Kind)
 	assert.Equal(t, rfc3339(e.clock.Now().Add(AbsoluteTimeout)), s.ExpiresAt)
 	assert.Equal(t, 43200, s.IdleTimeoutSeconds)
-	assert.Equal(t, core.SessionID(hashToken(s.Token)), s.ID)
-	stored, err := e.st.Sessions().Get(context.Background(), hashToken(s.Token))
+	assert.Equal(t, core.SessionID(sessionHash(core.SessionApp, s.Token)), s.ID)
+	stored, err := e.st.Sessions().Get(context.Background(), sessionHash(core.SessionApp, s.Token))
 	require.NoError(t, err)
 	assert.Equal(t, core.SessionApp, stored.Kind)
 	assert.Equal(t, appUA, stored.UserAgent)
@@ -293,7 +293,7 @@ func TestHeaderRotationsAnswerTheNewToken(t *testing.T) {
 	wantError(t, web.do(http.MethodGet, "/api/me", nil), http.StatusUnauthorized, "no_session")
 	app.useToken(rot.Session.Token)
 	wantStatus(t, app.do(http.MethodGet, "/api/me", nil), http.StatusOK)
-	s, err := e.st.Sessions().Get(context.Background(), hashToken(rot.Session.Token))
+	s, err := e.st.Sessions().Get(context.Background(), sessionHash(core.SessionApp, rot.Session.Token))
 	require.NoError(t, err)
 	assert.Equal(t, core.SessionApp, s.Kind)
 	assert.True(t, signedInAt.Equal(s.CreatedAt), "the sign-in time stays")
@@ -402,7 +402,8 @@ func TestSessionsList(t *testing.T) {
 	assert.Equal(t, appName+" on iPhone", rows[0].Label)
 	assert.Equal(t, appName, str(rows[0].Client))
 	assert.Equal(t, "iPhone", str(rows[0].Platform))
-	assert.Equal(t, core.SessionID(hashToken(strings.TrimPrefix(app.header.Get("Authorization"), "Session "))), rows[0].ID)
+	assert.Equal(t, core.SessionID(sessionHash(core.SessionApp, strings.TrimPrefix(app.header.Get("Authorization"), "Session "))),
+		rows[0].ID)
 	assert.Equal(t, "Safari on Mac", rows[1].Label, "then by the time last seen, newest first")
 	assert.False(t, rows[1].Current)
 	assert.Equal(t, "browser", rows[1].Kind)
@@ -463,6 +464,12 @@ func TestSessionLabels(t *testing.T) {
 		{core.SessionApp, "OtherApp/2.0 CFNetwork/1 Darwin/25", "", "", "App"},
 		{core.SessionApp, "CFNetwork (iPhone; iOS 26)", "", "iPhone", "App on iPhone"},
 		{core.SessionApp, "", "", "", "App"},
+		// The model and the system are letters, digits, space and .,_- only; anything else is labelled from the table.
+		{core.SessionApp, "ExampleApp/1.0 (iPhone17,1; iOS 26.1)", appName, "iPhone17,1", appName + " on iPhone17,1"},
+		{core.SessionApp, "ExampleApp/1.0 (iPhone\u202e; iOS 26.1)", "", "iPhone", "App on iPhone"},
+		{core.SessionApp, "ExampleApp/1.0 (Ph\u043ene; iOS 26.1)", "", "", "App"}, // a Cyrillic o
+		{core.SessionApp, "ExampleApp/1.0 ( iPhone; iOS 26.1)", "", "iPhone", "App on iPhone"},
+		{core.SessionApp, "ExampleApp/1.0 (iPhone; iOS 26.1\u200f)", "", "iPhone", "App on iPhone"},
 		{core.SessionBrowser, chromeMac, "Chrome", "Mac", "Chrome on Mac"},
 		{core.SessionBrowser, safariIOS, "Safari", "iPhone", "Safari on iPhone"},
 		{core.SessionBrowser, safariMac, "Safari", "Mac", "Safari on Mac"},
@@ -982,12 +989,13 @@ func TestDiscovery(t *testing.T) {
 	e := newEnv(t, native)
 	d := e.a.Discovery()
 	assert.Equal(t, Discovery{NativeLevel: 1, PublicURL: testOrigin, RPID: testHost, CSRFHeader: csrfHeader,
-		SessionScheme: "Session", NativeSessions: true, DeviceLinks: true}, d)
+		SessionScheme: "Session", NativeSessions: true, DeviceLinks: true, Recovery: true}, d)
 	raw, err := json.Marshal(d)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"native_level":1,"public_url":"https://hub.example.com","rp_id":"hub.example.com",
 		"csrf_header":"X-Acme-Hub","session_scheme":"Session","native_sessions":true,"device_links":true,
-		"recovery":false}`, string(raw))
+		"recovery":true}`, string(raw))
+	assert.False(t, newEnv(t).a.Discovery().Recovery, "recovery is reported as auth.Options.Recovery says")
 }
 
 // issueLink runs the admin command issue-link with standard input, as the socket does.

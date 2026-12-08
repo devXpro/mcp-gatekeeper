@@ -2,6 +2,7 @@ package people
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -109,6 +110,8 @@ func classify(err error) *APIError {
 		return NewError(http.StatusConflict, httpsec.CodeConflict, "a superadmin cannot be removed from an account")
 	case errors.Is(err, ErrInvalidName):
 		return invalid(lastPart(err))
+	case errors.Is(err, core.ErrNoSession):
+		return NewError(http.StatusUnauthorized, httpsec.CodeNoSession, "sign in first")
 	case errors.Is(err, core.ErrNotFound):
 		return NewError(http.StatusNotFound, httpsec.CodeNotFound, "not found")
 	case errors.Is(err, core.ErrConflict):
@@ -235,6 +238,15 @@ func RequireSuperadmin(next http.Handler) http.Handler {
 }
 
 // viewer is the signed-in person RequireViewer stored.
+// stillSignedIn checks v's session again inside the caller's transaction (ctx), when the Sessions can
+// (core.SessionChecker, package auth's): every transaction that makes an invite or a recovery link calls it first.
+func (s *Service) stillSignedIn(ctx context.Context, v core.Viewer) error {
+	if c, ok := s.o.Sessions.(core.SessionChecker); ok {
+		return c.StillSignedIn(ctx, v)
+	}
+	return nil
+}
+
 func viewer(r *http.Request) core.Viewer {
 	v, _ := core.ViewerFrom(r.Context())
 	return v

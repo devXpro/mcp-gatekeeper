@@ -65,7 +65,10 @@ func normalizeName(v string) (string, error) {
 
 type fakeSessions struct{ st store.Store }
 
-var _ core.Sessions = fakeSessions{}
+var (
+	_ core.Sessions       = fakeSessions{}
+	_ core.SessionChecker = fakeSessions{}
+)
 
 func hashToken(token string) []byte {
 	sum := sha256.Sum256([]byte(token))
@@ -128,6 +131,29 @@ func (f fakeSessions) RequireViewer(next http.Handler) http.Handler {
 			return
 		}
 		next.ServeHTTP(w, r.WithContext(core.WithViewer(r.Context(), v)))
+	}))
+}
+
+// StillSignedIn makes fakeSessions a core.SessionChecker, as package auth's Sessions is: it locks the session.
+func (f fakeSessions) StillSignedIn(ctx context.Context, v core.Viewer) error {
+	err := f.st.Sessions().Lock(ctx, v.Session.IDHash)
+	if errors.Is(err, core.ErrNotFound) {
+		return fmt.Errorf("fake: %w", core.ErrNoSession)
+	}
+	return err
+}
+
+// endingSessions ends the session of every request right after letting it in, as a recovery or "sign out on other
+// devices" that commits while the request runs does.
+type endingSessions struct{ fakeSessions }
+
+func (f endingSessions) RequireViewer(next http.Handler) http.Handler {
+	return f.fakeSessions.RequireViewer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		v, _ := core.ViewerFrom(r.Context())
+		if err := f.st.Sessions().Delete(r.Context(), v.Session.IDHash); err != nil {
+			panic(err)
+		}
+		next.ServeHTTP(w, r)
 	}))
 }
 

@@ -21,8 +21,12 @@ import (
 var errSessionNotFound = &apiError{status: http.StatusNotFound, code: httpsec.CodeNotFound, message: "no such session",
 	cause: core.ErrNotFound}
 
-// nativeUA is the start of a native client's User-Agent: "<Product>/<version> (<model>; <system> <version>)".
-var nativeUA = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,39})/([0-9A-Za-z.+-]{1,20}) \(([^;()]{1,40}); ([^;()]{1,40})\)`)
+// nativeUA is the start of a native client's User-Agent: "<Product>/<version> (<model>; <system> <version>)". The
+// model and the system are 1 to 40 of letters, digits, space, '.', ',', '_' and '-', starting with a letter or digit:
+// the model is shown as the session's platform, so nothing that could pass for another text (bidirectional controls,
+// look-alike letters, line breaks) gets through. A User-Agent that does not match is labelled from the platform table.
+var nativeUA = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._-]{0,39})/([0-9A-Za-z.+-]{1,20}) ` +
+	`\(([A-Za-z0-9][A-Za-z0-9 .,_-]{0,39}); ([A-Za-z0-9][A-Za-z0-9 .,_-]{0,39})\)`)
 
 // browsers name a browser by its User-Agent, first match wins: the markers of the browsers built on another's engine
 // come before that engine's.

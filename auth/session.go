@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/devXpro/mcp-gatekeeper/core"
@@ -24,7 +25,7 @@ func (a *Auth) Viewer(r *http.Request) (core.Viewer, error) {
 		return core.Viewer{}, core.ErrNoSession
 	}
 	ctx := r.Context()
-	hash := hashToken(token)
+	hash := sessionHash(kind, token)
 	s, err := a.st.Sessions().Get(ctx, hash)
 	if errors.Is(err, core.ErrNotFound) {
 		return core.Viewer{}, core.ErrNoSession
@@ -73,6 +74,24 @@ func (a *Auth) Viewer(r *http.Request) (core.Viewer, error) {
 		}
 	}
 	return core.Viewer{Person: person, Account: account, Session: s}, nil
+}
+
+// StillSignedIn implements core.SessionChecker. Every write that creates something whose holder gets in calls it
+// first, inside its transaction: a device link, a passkey, and through package people and package oauth, a recovery
+// link, an invite and an authorization code. Viewer checked the session before the handler ran, but a recovery or
+// "sign out on other devices" may commit in between; without this, what such a request writes afterwards would
+// outlive the wipe. It locks the session (store.SessionStore.Lock), so on MongoDB the two transactions conflict
+// instead of both committing. errNoSession (wrapping core.ErrNoSession) when the session is gone. An application
+// calls it the same way in its own transactions that hand out access.
+func (a *Auth) StillSignedIn(ctx context.Context, v core.Viewer) error {
+	err := a.st.Sessions().Lock(ctx, v.Session.IDHash)
+	if errors.Is(err, core.ErrNotFound) {
+		return errNoSession
+	}
+	if err != nil {
+		return fmt.Errorf("auth: lock the session: %w", err)
+	}
+	return nil
 }
 
 // dropSession deletes a session Viewer found unusable; a failure only leaves a row the sweep removes later.
@@ -156,11 +175,12 @@ func (a *Auth) sameOrigin(r *http.Request) bool {
 }
 
 // newSession makes the session of a fresh sign-in or registration, which counts as step-up, for a transport: the
-// token is the cookie value of a browser or the header token of a native client; only its hash is stored.
+// token is the cookie value of a browser or the header token of a native client; only its hash (sessionHash) is
+// stored.
 func (a *Auth) newSession(p core.PersonID, userAgent string, now time.Time, kind core.SessionKind) (string, core.Session) {
 	token := newToken()
 	return token, core.Session{
-		IDHash: hashToken(token), PersonID: p, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout),
+		IDHash: sessionHash(kind, token), PersonID: p, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout),
 		StepUpUntil: now.Add(StepUpWindow), UserAgent: clip(userAgent, maxUA), Kind: kind,
 	}
 }
@@ -187,10 +207,11 @@ func (a *Auth) ClearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
-// rotateIn ends every session of v's person, v's own included, and opens a new one for v's browser or app in its
-// place: a new token with the old session's sign-in time, absolute end, step-up, User-Agent and kind. ctx carries the
-// caller's transaction; a session that ended meanwhile (another device signed everybody out) is errNoSession, so it
-// is never revived. The caller answers with rotated.
+// rotateIn ends every session of v's person, v's own included, withdraws the person's live device links (whoever
+// held a session, or the device, may have made them; operator links too), and opens a new session for v's browser or
+// app in its place: a new token with the old session's sign-in time, absolute end, step-up, User-Agent and kind. ctx
+// carries the caller's transaction; a session that ended meanwhile (another device signed everybody out) is
+// errNoSession, so it is never revived. The caller answers with rotated.
 func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (string, core.Session, error) {
 	if _, err := a.st.Sessions().Get(ctx, v.Session.IDHash); errors.Is(err, core.ErrNotFound) {
 		return "", core.Session{}, errNoSession
@@ -200,8 +221,11 @@ func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (stri
 	if err := a.st.Sessions().DeleteByPerson(ctx, v.Person.ID); err != nil {
 		return "", core.Session{}, err
 	}
+	if err := a.withdrawDeviceLinks(ctx, v.Account.ID, v.Person.ID, now); err != nil {
+		return "", core.Session{}, err
+	}
 	token, old := newToken(), v.Session
-	s := core.Session{IDHash: hashToken(token), PersonID: v.Person.ID, CreatedAt: old.CreatedAt, LastSeenAt: now,
+	s := core.Session{IDHash: sessionHash(kindOf(old), token), PersonID: v.Person.ID, CreatedAt: old.CreatedAt, LastSeenAt: now,
 		ExpiresAt: old.ExpiresAt, StepUpUntil: old.StepUpUntil, UserAgent: old.UserAgent, Kind: kindOf(old)}
 	if err := a.st.Sessions().Create(ctx, s); err != nil {
 		return "", core.Session{}, err
@@ -258,12 +282,21 @@ type signedInJSON struct {
 }
 
 // meJSON is GET /api/me; step_up_until is null when the session never stepped up; recovery_notice only while the
-// person has one.
+// person has one; pending_recovery only while a recovery link for the person is live (Options.Recovery).
 type meJSON struct {
-	Person         personJSON          `json:"person"`
-	Account        accountJSON         `json:"account"`
-	StepUpUntil    *string             `json:"step_up_until"`
-	RecoveryNotice *recoveryNoticeJSON `json:"recovery_notice,omitempty"`
+	Person          personJSON           `json:"person"`
+	Account         accountJSON          `json:"account"`
+	StepUpUntil     *string              `json:"step_up_until"`
+	RecoveryNotice  *recoveryNoticeJSON  `json:"recovery_notice,omitempty"`
+	PendingRecovery *pendingRecoveryJSON `json:"pending_recovery,omitempty"`
+}
+
+// pendingRecoveryJSON tells a person that someone made a recovery link for them: whoever redeems it replaces their
+// passkeys and sessions. It is read only: the person cannot withdraw it, since the holder of a stolen key of theirs
+// could otherwise cancel the recovery meant to evict them; they ask its issuer instead.
+type pendingRecoveryJSON struct {
+	CreatedBy personRefJSON `json:"created_by"`
+	ExpiresAt string        `json:"expires_at"`
 }
 
 // recoveryNoticeJSON tells a recovered person who restored their access and when.
@@ -289,7 +322,38 @@ func (a *Auth) me(w http.ResponseWriter, r *http.Request) {
 	if n := v.Person.RecoveryNotice; n != nil {
 		out.RecoveryNotice = &recoveryNoticeJSON{At: rfc3339(n.At), By: personRefJSON{ID: n.By, Name: n.ByName}}
 	}
+	if a.recovery {
+		var err error
+		if out.PendingRecovery, err = a.pendingRecovery(r.Context(), v, a.now()); err != nil {
+			a.fail(w, r, err)
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// pendingRecovery is the live recovery link for v's person whose rules hold at now (linkParties), the newest if there
+// were ever two, as GET /api/me shows it; nil without one.
+func (a *Auth) pendingRecovery(ctx context.Context, v core.Viewer, now time.Time) (*pendingRecoveryJSON, error) {
+	list, err := a.st.Invites().ListByAccount(ctx, v.Account.ID)
+	if err != nil {
+		return nil, fmt.Errorf("auth: list the links: %w", err)
+	}
+	for _, inv := range slices.Backward(list) { // oldest first, so the newest comes first here
+		if inv.Kind != core.InviteRecovery || inv.PersonID != v.Person.ID || !inv.ExpiresAt.After(now) {
+			continue
+		}
+		_, issuer, _, err := a.linkParties(ctx, inv, now)
+		if errors.Is(err, errToken) {
+			continue // a link whose rules no longer hold cannot be redeemed
+		}
+		if err != nil {
+			return nil, err
+		}
+		return &pendingRecoveryJSON{CreatedBy: personRefJSON{ID: issuer.ID, Name: issuer.Name},
+			ExpiresAt: rfc3339(inv.ExpiresAt)}, nil
+	}
+	return nil, nil //nolint:nilnil // no live link is no field
 }
 
 // ackRecoveryNotice is DELETE /api/me/recovery-notice: the person saw the notice, so no session shows it again. 204,
