@@ -1,8 +1,9 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { ShieldHalf } from 'lucide-react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Account, ConsentTxn, Me } from '../lib/types'
-import type { CardSlotProps, Resource } from './context'
+import type { CardSlotProps, ConnectSlots, Resource } from './context'
 import { GatekeeperApp } from './GatekeeperApp'
 
 // The application's wiring end to end: the router, the shell with an extra tab, and the connect page filled from the
@@ -41,7 +42,7 @@ function End({ resource }: CardSlotProps) {
   return <span>end:{resource.id}</span>
 }
 
-function renderApp() {
+function renderApp(connect: Partial<ConnectSlots> = {}) {
   return render(
     <GatekeeperApp
       tabs={[
@@ -56,6 +57,7 @@ function renderApp() {
         BodyEnd,
         End,
         hintKey: (r) => ((r as AppModule).configured ? undefined : 'connect.title'),
+        ...connect,
       }}
       routes={[{ path: 'admin', element: <p>admin page</p>, handle: { page: 'admin', tab: 'admin', depth: 0 } }]}
     />,
@@ -129,6 +131,148 @@ describe('GatekeeperApp', () => {
     expect(within(left).getByText('end:left')).toBeInTheDocument()
     expect(within(left).queryByText(/body-end/)).toBeNull()
     expect(within(left).queryByLabelText('Адрес для подключения')).toBeNull()
+  })
+
+  describe('collapsible connect cards', () => {
+    const owners = () =>
+      fetchMock.mockImplementation(async (url) => {
+        const u = String(url)
+        if (u === '/api/me') return json(200, me)
+        if (u === '/api/account') return json(200, account)
+        if (u === '/api/account/connections') return json(200, [])
+        return json(404, { error: 'not_found' })
+      })
+    /** body reports what of a card shows below its header. */
+    const body = (card: HTMLElement) => ({
+      address: within(card).queryByLabelText('Адрес для подключения') !== null,
+      bodyEnd: within(card).queryByText(/^body-end:/) !== null,
+      end: within(card).queryByText(/^end:/) !== null,
+    })
+    const closed = { address: false, bodyEnd: false, end: false }
+    let scrolled: HTMLElement[]
+    beforeEach(() => {
+      scrolled = []
+      // jsdom has no scrollIntoView; record what the page scrolls to.
+      Element.prototype.scrollIntoView = function (this: HTMLElement) {
+        scrolled.push(this)
+      }
+    })
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    })
+
+    it('start closed to the header with its slots; a click opens one, another closes it, and several stay open', async () => {
+      owners()
+      renderApp({ collapsible: true })
+
+      const notes = await screen.findByRole('region', { name: 'Дневник' })
+      const off = screen.getByRole('region', { name: 'Выключен' })
+      // The header shows as on a page that does not collapse: the name, the badge and the description.
+      expect(within(notes).getByRole('heading', { level: 2 })).toHaveTextContent('Дневник')
+      expect(within(notes).getByText('badge:notes')).toBeInTheDocument()
+      expect(within(notes).getByText('Школа')).toBeInTheDocument()
+      expect(body(notes)).toEqual(closed)
+      // An off card hides its end slot (the owner's switch) too.
+      expect(body(off)).toEqual(closed)
+
+      const toggle = within(notes).getByRole('button', { name: 'Дневник: подробнее' })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await userEvent.click(toggle)
+      expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      const panel = document.getElementById(toggle.getAttribute('aria-controls') ?? '')
+      expect(panel).not.toBeNull()
+      expect(within(panel as HTMLElement).getByLabelText('Адрес для подключения')).toHaveTextContent('https://hub.example/mcp/notes')
+      expect(body(notes)).toEqual({ address: true, bodyEnd: true, end: true })
+
+      // Anywhere on the header opens too; the off card shows only its end slot.
+      const offToggle = within(off).getByRole('button', { name: 'Выключен: подробнее' })
+      await userEvent.click(offToggle.closest('h2')?.parentElement as HTMLElement)
+      expect(offToggle).toHaveAttribute('aria-expanded', 'true')
+      expect(body(off)).toEqual({ address: false, bodyEnd: false, end: true })
+      expect(body(notes)).toEqual({ address: true, bodyEnd: true, end: true })
+
+      // A click on the description closes it again.
+      await userEvent.click(within(notes).getByText('Школа'))
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await waitFor(() => expect(body(notes)).toEqual(closed))
+      expect(scrolled).toEqual([])
+    })
+
+    it('open and close from the keyboard: Enter and Space on the focused header button', async () => {
+      owners()
+      renderApp({ collapsible: true })
+
+      const notes = await screen.findByRole('region', { name: 'Дневник' })
+      const toggle = within(notes).getByRole('button', { name: 'Дневник: подробнее' })
+      toggle.focus()
+      await userEvent.keyboard('{Enter}')
+      expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      expect(body(notes).address).toBe(true)
+      await userEvent.keyboard(' ')
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      await waitFor(() => expect(body(notes)).toEqual(closed))
+    })
+
+    it('leave a click on a control a slot put in the header to that control', async () => {
+      owners()
+      const pressed = vi.fn()
+      renderApp({
+        collapsible: true,
+        Note: ({ resource }: CardSlotProps) => (
+          <button type="button" onClick={pressed}>
+            note:{resource.id}
+          </button>
+        ),
+      })
+
+      const notes = await screen.findByRole('region', { name: 'Дневник' })
+      await userEvent.click(within(notes).getByRole('button', { name: 'note:notes' }))
+      expect(pressed).toHaveBeenCalledOnce()
+      expect(within(notes).getByRole('button', { name: 'Дневник: подробнее' })).toHaveAttribute('aria-expanded', 'false')
+      expect(body(notes)).toEqual(closed)
+    })
+
+    it('open the card a #<resource id> deep link names and scroll to it', async () => {
+      owners()
+      window.history.replaceState(null, '', '/connect#off')
+      renderApp({ collapsible: true })
+
+      const off = await screen.findByRole('region', { name: 'Выключен' })
+      expect(within(off).getByRole('button', { name: 'Выключен: подробнее' })).toHaveAttribute('aria-expanded', 'true')
+      expect(body(off)).toEqual({ address: false, bodyEnd: false, end: true })
+      expect(body(screen.getByRole('region', { name: 'Дневник' }))).toEqual(closed)
+      await waitFor(() => expect(scrolled).toHaveLength(1))
+      expect(scrolled[0]).toContainElement(off)
+    })
+
+    it('open a card when the hash changes on the page, and scroll to it again once it has opened', async () => {
+      owners()
+      renderApp({ collapsible: true })
+
+      const notes = await screen.findByRole('region', { name: 'Дневник' })
+      expect(body(notes)).toEqual(closed)
+      window.history.pushState(null, '', '/connect#notes')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+      await waitFor(() => expect(within(notes).getByRole('button', { name: 'Дневник: подробнее' })).toHaveAttribute('aria-expanded', 'true'))
+      expect(body(notes).address).toBe(true)
+      // Once as it starts to open, once more when the page has grown.
+      await waitFor(() => expect(scrolled).toHaveLength(2))
+      expect(scrolled[1]).toContainElement(notes)
+    })
+
+    it('change nothing without the option: every card open, no toggle, and the hash scrolls nowhere', async () => {
+      owners()
+      window.history.replaceState(null, '', '/connect#off')
+      renderApp()
+
+      const notes = await screen.findByRole('region', { name: 'Дневник' })
+      expect(body(notes)).toEqual({ address: true, bodyEnd: true, end: true })
+      expect(body(screen.getByRole('region', { name: 'Выключен' }))).toEqual({ address: false, bodyEnd: false, end: true })
+      expect(screen.queryAllByRole('button', { expanded: false })).toEqual([])
+      expect(screen.queryAllByRole('button', { expanded: true })).toEqual([])
+      expect(within(notes).getByRole('heading', { level: 2, name: 'Дневник' })).toBeInTheDocument()
+      expect(scrolled).toEqual([])
+    })
   })
 
   it('reads the consent transaction’s resource', async () => {

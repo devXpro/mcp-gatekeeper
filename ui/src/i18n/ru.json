@@ -163,6 +163,7 @@
   "connect.site.revoke.text": "Сайт с этим ключом сразу перестанет получать данные. Новый ключ выдаёт администратор хаба.",
   "connect.site.revoked": "Ключ {{label}} отозван",
   "connect.title": "Сервисы",
+  "connect.toggle": "{{name}}: подробнее",
   "connect.used": "последний раз {{time}}",
   "consent.access.read": "Смотрит",
   "consent.access.write": "Меняет",

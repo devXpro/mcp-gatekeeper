@@ -125,8 +125,11 @@ before the bundle loads; it reads `<prefix>.theme` and `<prefix>.lang`.
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
 connections, shown only while the resource is enabled — start it with `<CardDivider />`), `End` (the card's end,
-shown always), `hintKey(resource, owner)` (another i18n key for the footnote under the assistant buttons) and
-`empty(me)` (`{ textKey?, action? }` for the empty page).
+shown always), `hintKey(resource, owner)` (another i18n key for the footnote under the assistant buttons),
+`empty(me)` (`{ textKey?, action? }` for the empty page) and `collapsible` (cards start collapsed to the header:
+tile, name, `Badge`, description, `Note` and a chevron; the header is a button that opens the rest, `End` included,
+several may be open, nothing is remembered across page loads, and `/connect#<resource id>` opens that card and
+scrolls to it; default `false`: every card open, as before).
 
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/account/deleted` outside the shell;
 `/connect`, `/account`, `/account/passkeys`, `/account/language`, `/account/appearance`, `/account/audit`,

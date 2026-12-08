@@ -65,6 +65,11 @@ export interface ConnectSlots {
   BodyEnd?: ComponentType<CardSlotProps>
   /** at the card's end, shown also when the resource is off (a multi-module hub: the owner's on/off switch) */
   End?: ComponentType<CardSlotProps>
+  /**
+   * cards start collapsed to their header (tile, name, Badge, description, Note); the header opens and closes the rest,
+   * End included, and `/connect#<resource id>` opens that card and scrolls to it. Default false: every card open.
+   */
+  collapsible?: boolean
   /** the empty page: another text key and an action (a multi-module hub: the superadmin's "Install a module") */
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }

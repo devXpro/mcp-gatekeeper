@@ -6,6 +6,14 @@ API).
 
 ## [Unreleased]
 
+### Added
+
+- **UI package:** `ConnectSlots.collapsible`: connect cards start collapsed to their header (tile, name, `Badge`,
+  description, `Note`, a chevron). The header is a button (`aria-expanded`, `aria-controls`, a focus ring, the label
+  `connect.toggle` in EN and RU) that opens the rest with the body's animation, `End` included; several cards may be
+  open, nothing is remembered across page loads, and `/connect#<resource id>` opens that card and scrolls to it.
+  Without the option the connect page is unchanged.
+
 ## [0.4.1] - 2026-12-07
 
 ### Added

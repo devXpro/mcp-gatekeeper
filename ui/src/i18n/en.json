@@ -159,6 +159,7 @@
   "connect.site.revoke.text": "The Site using this key stops getting data at once. A new key comes from the hub's admin.",
   "connect.site.revoked": "Key {{label}} revoked",
   "connect.title": "Services",
+  "connect.toggle": "{{name}}: details",
   "connect.used": "last used {{time}}",
   "consent.access.read": "Reads",
   "consent.access.write": "Changes",

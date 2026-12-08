@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Blocks, KeyRound, Unplug } from 'lucide-react'
+import { Blocks, ChevronDown, KeyRound, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useLocation } from 'react-router'
 import { useApp, type Resource } from '../../app/context'
 import { AssistantTile } from '../../components/assistant'
 import { Page } from '../../components/page'
@@ -15,6 +16,7 @@ import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import { assistantName } from '../../lib/assistant'
 import { api, seg } from '../../lib/api'
+import { cn } from '../../lib/cn'
 import { copyText } from '../../lib/clipboard'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
@@ -38,6 +40,28 @@ function resourceOf(c: Connection) {
   return typeof c.resource === 'string' ? c.resource : c.resource.id
 }
 
+/** hashTarget is the resource id a `#<id>` deep link names ("" without one). */
+function hashTarget(hash: string) {
+  const raw = hash.replace(/^#/, '')
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
+}
+
+/** A collapsible card scrolled to by a deep link stops below the fixed nav bar. */
+const DEEP_LINK_MARGIN = 'scroll-mt-[calc(56px+env(safe-area-inset-top))]'
+
+/** scrollToTop scrolls a card to the top of the page, under the nav bar (its scroll margin); jsdom has none. */
+const scrollToTop = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'start' })
+
+/** cardOf is the card of resource id on a collapsible page (its wrapper carries data-resource). */
+const cardOf = (id: string) => [...document.querySelectorAll<HTMLElement>('[data-resource]')].find((el) => el.dataset.resource === id) ?? null
+
+/** Controls a slot may put in a card's header: their clicks are theirs, not the header's. */
+const CONTROLS = 'a,button,input,select,textarea,label,summary,[role="button"],[role="link"],[role="switch"],[role="checkbox"]'
+
 export function ConnectPage() {
   const { t } = useTranslation()
   const app = useApp()
@@ -51,6 +75,42 @@ export function ConnectPage() {
   // everything the hub offers the family.
   const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
   const empty = app.connect.empty?.(me)
+
+  // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
+  // it is on the page. Nothing is remembered across page loads.
+  const collapsible = !!app.connect.collapsible
+  const { hash } = useLocation()
+  const target = collapsible ? hashTarget(hash) : ''
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(target ? [target] : []))
+  const [linked, setLinked] = useState(target)
+  if (linked !== target) {
+    setLinked(target)
+    if (target) setOpened((s) => new Set(s).add(target))
+  }
+  const scrolledTo = useRef('')
+  // A hash that changes on the page opens its card with the animation: the page grows only then, so the card is
+  // scrolled to again once it has opened, unless the person toggled a card meanwhile.
+  const settle = useRef('')
+  const toggle = (id: string) => {
+    settle.current = ''
+    setOpened((s) => {
+      const next = new Set(s)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
+  }
+  const onOpened = (id: string) => {
+    if (settle.current !== id) return
+    settle.current = ''
+    scrollToTop(cardOf(id))
+  }
+  const shown = resources.some((m) => m.id === target)
+  useEffect(() => {
+    if (!shown || scrolledTo.current === target) return
+    scrolledTo.current = target
+    settle.current = target
+    scrollToTop(cardOf(target))
+  }, [shown, target])
 
   return (
     <Page title={t('connect.title')}>
@@ -71,7 +131,8 @@ export function ConnectPage() {
           {resources.map((m, i) => (
             <motion.div
               key={m.id}
-              className={i > 0 ? 'mt-6' : undefined}
+              data-resource={collapsible ? m.id : undefined}
+              className={[i > 0 && 'mt-6', collapsible && DEEP_LINK_MARGIN].filter(Boolean).join(' ') || undefined}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...spring.smooth, delay: 0.04 * i }}
@@ -82,6 +143,9 @@ export function ConnectPage() {
                 meId={me?.person.id ?? ''}
                 connections={(connections.data ?? []).filter((c) => resourceOf(c) === m.id)}
                 connectionsLoading={connections.isPending}
+                open={collapsible ? opened.has(m.id) : undefined}
+                onToggle={() => toggle(m.id)}
+                onOpened={() => onOpened(m.id)}
               />
             </motion.div>
           ))}
@@ -97,16 +161,26 @@ function ServiceCard({
   meId,
   connections,
   connectionsLoading,
+  open,
+  onToggle,
+  onOpened,
 }: {
   resource: Resource
   owner: boolean
   meId: string
   connections: Connection[]
   connectionsLoading: boolean
+  /** a collapsible card's state; undefined: the card is not collapsible and shows everything */
+  open: boolean | undefined
+  onToggle: () => void
+  /** called when a collapsible card has finished opening */
+  onOpened: () => void
 }) {
   const { t } = useTranslation()
   const { ResourceTile, connect: slots } = useApp()
   const { Badge, Note, BodyEnd, End } = slots
+  const panelId = useId()
+  const collapsible = open !== undefined
 
   const copyAndOpen = (assistant: 'chatgpt' | 'claude') => {
     // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab.
@@ -115,64 +189,126 @@ function ServiceCard({
     })
   }
 
+  // A collapsible card's header toggles it on a click anywhere but on a control a slot put there. The name is the
+  // header's button (keyboard, screen readers), and its focus ring outlines the whole header.
+  const onHeaderClick = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.target instanceof Element && e.target.closest(CONTROLS)) return
+    onToggle()
+  }
+
   return (
     <Section className="mt-0" label={m.name}>
-      <div className="flex items-start gap-3 px-4 pt-4 pb-3.5">
+      <div
+        onClick={collapsible ? onHeaderClick : undefined}
+        className={cn(
+          'flex items-start gap-3 px-4 pt-4 pb-3.5',
+          collapsible &&
+            'relative cursor-pointer transition-colors duration-75 select-none active:bg-[var(--row-pressed)] hover:bg-[color-mix(in_srgb,var(--row-pressed)_45%,transparent)]',
+        )}
+      >
         <ResourceTile id={m.id} size="md" className={m.enabled ? undefined : 'opacity-50'} />
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex items-start justify-between gap-2">
-            <h2 className="pt-0.5 type-headline">{m.name}</h2>
+            <h2 className="pt-0.5 type-headline">
+              {collapsible ? (
+                <button
+                  type="button"
+                  onClick={onToggle}
+                  aria-expanded={open}
+                  aria-controls={panelId}
+                  aria-label={t('connect.toggle', { name: m.name })}
+                  className="text-left focus-visible:outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
+                >
+                  {m.name}
+                </button>
+              ) : (
+                m.name
+              )}
+            </h2>
             {Badge && <Badge resource={m} owner={owner} />}
           </div>
           {m.description && <p className="mt-0.5 type-subheadline text-label-2">{m.description}</p>}
           {Note && <Note resource={m} owner={owner} />}
         </div>
+        {collapsible && (
+          <motion.span aria-hidden className="mt-1 flex shrink-0 text-label-3" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={spring.smooth}>
+            <ChevronDown className="size-4" strokeWidth={2.5} />
+          </motion.span>
+        )}
       </div>
 
-      <AnimatePresence initial={false}>
-        {m.enabled && (
-          <motion.div
-            key="body"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={spring.smooth}
-            className="overflow-hidden"
-          >
-            <CardDivider />
-            <div className="px-4 pt-3 pb-4">
-              <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
-              <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
-              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                <ButtonAnchor
-                  href={CHATGPT_URL}
-                  variant="tinted"
-                  size="md"
-                  onClick={() => copyAndOpen('chatgpt')}
-                  icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
-                >
-                  {t('connect.chatgpt')}
-                </ButtonAnchor>
-                <ButtonAnchor
-                  href={CLAUDE_URL}
-                  variant="tinted"
-                  size="md"
-                  onClick={() => copyAndOpen('claude')}
-                  icon={<AssistantTile assistant="claude" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
-                >
-                  {t('connect.claude')}
-                </ButtonAnchor>
+      <Collapse open={open} id={panelId} onOpened={onOpened}>
+        <AnimatePresence initial={false}>
+          {m.enabled && (
+            <motion.div
+              key="body"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={spring.smooth}
+              className="overflow-hidden"
+            >
+              <CardDivider />
+              <div className="px-4 pt-3 pb-4">
+                <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
+                <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <ButtonAnchor
+                    href={CHATGPT_URL}
+                    variant="tinted"
+                    size="md"
+                    onClick={() => copyAndOpen('chatgpt')}
+                    icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+                  >
+                    {t('connect.chatgpt')}
+                  </ButtonAnchor>
+                  <ButtonAnchor
+                    href={CLAUDE_URL}
+                    variant="tinted"
+                    size="md"
+                    onClick={() => copyAndOpen('claude')}
+                    icon={<AssistantTile assistant="claude" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+                  >
+                    {t('connect.claude')}
+                  </ButtonAnchor>
+                </div>
+                <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? 'connect.hint')}</p>
               </div>
-              <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? 'connect.hint')}</p>
-            </div>
-            <CardDivider />
-            <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
-            {BodyEnd && <BodyEnd resource={m} owner={owner} />}
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {End && <End resource={m} owner={owner} />}
+              <CardDivider />
+              <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
+              {BodyEnd && <BodyEnd resource={m} owner={owner} />}
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {End && <End resource={m} owner={owner} />}
+      </Collapse>
     </Section>
+  )
+}
+
+/**
+ * Collapse is the part of a card under its header. Not collapsible (open undefined), it is just its children; else
+ * they open and close with the body's height and opacity animation.
+ */
+function Collapse({ open, id, onOpened, children }: { open: boolean | undefined; id: string; onOpened: () => void; children: ReactNode }) {
+  if (open === undefined) return <>{children}</>
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="panel"
+          id={id}
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: 'auto', opacity: 1 }}
+          exit={{ height: 0, opacity: 0 }}
+          transition={spring.smooth}
+          onAnimationComplete={onOpened}
+          className="overflow-hidden"
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
   )
 }
 
