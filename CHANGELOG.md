@@ -8,6 +8,9 @@ API).
 
 ### Added
 
+- UI: `AppOptions.AccountSection`, the application's own section of the account page, after «Вход» (a hub draws
+  «Уведомления и звонки» there).
+
 - **A session remembers the passkey it was opened with:** `core.Session.CredentialID`, the credential id of the passkey
   a sign-in asserted or a registration created (any kind of link, either transport). Rotations (sign out on other
   devices, passkey delete) keep it; a session opened before this release, or by a path with no passkey, reads it empty.

@@ -233,6 +233,8 @@ export function AccountPage() {
         )}
       </Section>
 
+      {app.AccountSection && me && <app.AccountSection me={me} />}
+
       <Section header={t('account.appearance')} id="account-appearance">
         <Row
           to="/account/language"

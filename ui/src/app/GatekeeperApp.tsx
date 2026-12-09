@@ -52,6 +52,12 @@ export interface AppOptions {
    */
   Overlay?: ComponentType<{ me: Me }>
   /**
+   * The application's own section of the account page (Семья), drawn after the security section («Вход») and before
+   * «Язык и оформление» (a multi-module hub: «Уведомления и звонки»). It renders its own Section(s) and rows, and links
+   * to its own routes. Without it (the default) the page is as before.
+   */
+  AccountSection?: ComponentType<{ me: Me }>
+  /**
    * Called as a hook on the people list. Return a text to turn invites off: it stands in place of the invite button
    * (a home hub: "invites are off in quick mode"). Return undefined (the default) to keep them on.
    */
@@ -81,6 +87,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     access: !!o.usePermissions,
     usePermissions: o.usePermissions ?? noPermissions,
     Overlay: o.Overlay ?? null,
+    AccountSection: o.AccountSection ?? null,
     useInvitesDisabled: o.useInvitesDisabled ?? invitesOn,
     appLinks: validAppLinks(o.appLinks),
   }

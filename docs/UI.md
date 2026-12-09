@@ -196,6 +196,9 @@ connections), so only `Badge`, `Note` and `End` fill it.
   account and then lands on the first visible tab; without tabs it is `/connect`, as before. Badges work by tab `id`
   for dynamic tabs too.
 - `Overlay` mounts one layer above every signed-in page.
+- `AccountSection: ({ me }) => …` is the application's own section of the account page («Семья»), drawn after the
+  security section («Вход») and before «Язык и оформление» (a hub: «Уведомления и звонки»). It draws its own `Section`
+  and rows and links to its own routes.
 - Call your API with `api.get/post/patch/put/del` (paths are under `/api`; writes send the CSRF header). Wrap a call
   that needs step-up in `useStepUp`, so a 403 `step_up_required` shows the passkey sheet and retries once.
 - `gatekeeperRoutes({ routes, publicRoutes, indexRoute })` returns the route table if you build your own router;

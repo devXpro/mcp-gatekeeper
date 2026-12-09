@@ -98,6 +98,8 @@ export interface AppSlots {
   live: LiveMode
   /** the application's layer over every signed-in page, mounted once by the shell (null without one) */
   Overlay: ComponentType<{ me: Me }> | null
+  /** the application's own section on the account page, after «Вход» (see AppOptions.AccountSection) */
+  AccountSection: ComponentType<{ me: Me }> | null
   /** called as a hook on the people list: a text means invites are off, and it stands in place of the invite button */
   useInvitesDisabled: () => string | null | undefined
   /** the application's native app: /connect-app, and «Открыть в приложении» and «Скачать в App Store» on an iPhone or iPad */
