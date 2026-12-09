@@ -10,7 +10,7 @@ Start with the [main README](../README.md) for what MCP Gatekeeper is and a shor
 | Review the threat model and your own duties | [SECURITY.md](SECURITY.md) |
 | Build the frontend with the admin UI package | [UI.md](UI.md), then [ui/README.md](../ui/README.md) |
 | Run it, recover access, upgrade between versions | [OPERATIONS.md](OPERATIONS.md) |
-| Build a native app on the account API (design of v0.5.0) | [NATIVE.md](NATIVE.md) |
+| Build a native app on the account API | [NATIVE.md](NATIVE.md) |
 | See what changed in each release | [CHANGELOG.md](../CHANGELOG.md) |
 
 ## The documents
@@ -34,9 +34,9 @@ Start with the [main README](../README.md) for what MCP Gatekeeper is and a shor
 - **[OPERATIONS.md](OPERATIONS.md):** migrations of both stores, retention and cleanup, the first run, lost access,
   restarts, logs and audit, settings that must stay stable, the tunnel, upgrade notes per version, development and
   CI.
-- **[NATIVE.md](NATIVE.md):** native clients (v0.5.0): the session transport for native apps,
-  the sessions list, device links, recovery links, the app authenticator's exact bytes, discovery, link formats, and
-  their threats.
+- **[NATIVE.md](NATIVE.md):** native clients (v0.5.0, app connect and App Attest since v0.6.0): the session
+  transport for native apps, the sessions list, device links, recovery links, app connect, the app authenticator's
+  exact bytes, discovery, link formats, and their threats.
 
 The Go package comments (`go doc github.com/devXpro/mcp-gatekeeper/<package>`) are the reference for every exported
 identifier.

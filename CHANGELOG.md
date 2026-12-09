@@ -6,7 +6,9 @@ API).
 
 ## [Unreleased]
 
-Planned as v0.6.0: app connect, the way every hub connects a native app through its own web page
+## [0.6.0] - 2026-12-09
+
+App connect, the way every hub connects a native app through its own web page
 ([docs/NATIVE.md](docs/NATIVE.md#app-connect)). Opt-in: with `auth.Options.AppConnect` off nothing changes, and with it
 on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrowserAnswersAreThoseOfV050`).
 
@@ -412,7 +414,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.1...v0.4.2
