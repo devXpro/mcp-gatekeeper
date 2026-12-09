@@ -193,6 +193,9 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
             {t('appconnect.text', { passkeys: quote(t('passkeys.title'), lang), sessions: quote(t('sessions.list.title'), lang) })}
           </p>
         </Rise>
+        <Rise delay={0.19}>
+          <p className="mt-3 type-callout font-semibold text-balance text-warning-text">{t('appconnect.warning')}</p>
+        </Rise>
         <Rise delay={0.22} className="mt-8 flex w-full flex-col gap-2">
           <Button variant="filled" size="lg" loading={busy} onClick={() => void approve()}>
             {t('appconnect.approve')}

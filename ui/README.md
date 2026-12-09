@@ -231,7 +231,8 @@ without the Go options sees the screens it saw before.
     `appLinks.scheme` «На этом хабе не настроено приложение». Signed out, the page signs in with the passkey first.
     The consent names the app (`appLinks.name`, neutral words without it), the person and the family, says the app
     gets the same access as the website on this device and can be removed under «Ключи входа» or «Где выполнен вход»,
-    and has «Подключить» and «Отмена».
+    has a warning line to continue only if the person started this in the app on this device (the `/join` continuation
+    shows the same), and has «Подключить» and «Отмена».
   - **«Подключить»** calls `POST /api/me/app-connect {challenge}`. On `403 step_up_required` the passkey sheet opens and
     the call is retried once (a sign-in or a registration just now counts as a step-up). On `201 {code}` the page goes
     to `<scheme>://connect?code=<code>&state=<state>` and says «Готово. Вернитесь в приложение». `409 conflict` (too

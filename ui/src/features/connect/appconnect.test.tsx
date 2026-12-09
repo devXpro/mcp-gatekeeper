@@ -97,6 +97,16 @@ describe('/connect-app', () => {
     expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument()
   })
 
+  it('the consent warns, under the explanation, to continue only if the person started it in the app on this device', async () => {
+    mockHub()
+    open(`#c=${C}&s=${S}`)
+    const explanation = await screen.findByText(/Приложение получит на этом устройстве тот же доступ/)
+    const warning = screen.getByText('Продолжайте, только если вы сами начали это в приложении на этом устройстве.')
+    expect(explanation.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // It is above the buttons, so it is read before «Подключить».
+    expect(warning.compareDocumentPosition(screen.getByRole('button', { name: 'Подключить' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('signed out: the passkey sign-in on this page, then the consent', async () => {
     const hub = mockHub({ signedOut: true })
     open(`#c=${C}&s=${S}`)
@@ -227,6 +237,13 @@ describe('/join with c and s', () => {
       expect(hub.calls.some((c) => c.url === '/api/auth/stepup/begin')).toBe(false)
     },
   )
+
+  it('the consent after the join carries the same warning', async () => {
+    mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
+    open(fragment, { appLinks }, '/join')
+    for (const name of STEPS.member) await userEvent.click(await screen.findByRole('button', { name }))
+    expect(await screen.findByText('Продолжайте, только если вы сами начали это в приложении на этом устройстве.')).toBeInTheDocument()
+  })
 
   it('«Отмена» after the join sends error=cancelled', async () => {
     mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
