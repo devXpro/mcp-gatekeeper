@@ -461,5 +461,6 @@
   "stepup.title": "Confirmez que c’est vous",
   "tab.account": "Famille",
   "tab.admin": "Admin",
-  "tab.connect": "Services"
+  "tab.connect": "Services",
+  "tab.more": "Plus"
 }

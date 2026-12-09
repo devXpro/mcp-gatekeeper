@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import { Navigate, type IndexRouteObject, type RouteObject } from 'react-router'
+import type { IndexRouteObject, RouteObject } from 'react-router'
 import { features } from '../config'
 import { AccountPage } from '../features/account/AccountPage'
 import { AppearancePage, LanguagePage } from '../features/account/ChoicePages'
@@ -15,6 +15,7 @@ import { ConsentPage } from '../features/consent/ConsentPage'
 import { NotFoundPage } from '../features/misc/NotFound'
 import { Onboarding } from '../features/onboarding/Onboarding'
 import { AppShell, type PageHandle } from '../features/shell/AppShell'
+import { IndexRedirect } from '../features/shell/IndexRedirect'
 
 const page = (path: string, Component: ComponentType, handle: PageHandle): RouteObject => ({ path, Component, handle })
 
@@ -47,7 +48,7 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute }:
       path: '/',
       Component: AppShell,
       children: [
-        indexRoute ? { ...indexRoute, index: true } : { index: true, element: <Navigate to="/connect" replace /> },
+        indexRoute ? { ...indexRoute, index: true } : { index: true, element: <IndexRedirect /> },
         page('connect', ConnectPage, { page: 'connect', tab: 'connect', depth: 0 }),
         page('account', AccountPage, { page: 'account', tab: 'account', depth: 0 }),
         page('account/passkeys', PasskeysPage, { page: 'account/passkeys', tab: 'account', depth: 1 }),

@@ -15,6 +15,13 @@ API).
   ([docs/NATIVE.md](docs/NATIVE.md#the-passkey-a-session-was-opened-with)). SQLite migration 6 (a nullable `BLOB`
   column); MongoDB gets an additive `credential_id` field. A store adapter of your own keeps the field and runs
   `store/storetest`.
+- **UI: dynamic tabs.** `AppOptions.useTabs?: (me) => TabDef[]`, a hook called inside the signed-in shell like
+  `useBadges`, returning extra tabs drawn before the static `tabs` (a hub returns one per module that has a tab, and `[]`
+  while its account loads). Their routes are the application's own; a page under a dynamic tab's `root` lights it, and
+  badges work by `id`. The tab bar (under 1024 px) shows at most 5 items: with more, the first 4 and «Ещё» (`tab.more`,
+  in all 14 languages) with a sheet of the rest, where the selected tab keeps its highlight through «Ещё»; the sidebar
+  lists all. With `useTabs`, `/` waits for the account and lands on the first visible tab; without tabs, or without the
+  option, it is `/connect` as before ([ui/README.md](ui/README.md), [docs/UI.md](docs/UI.md#your-own-pages)).
 
 ## [0.6.0] - 2026-12-09
 

@@ -1,8 +1,10 @@
-import { LogOut } from 'lucide-react'
+import { Ellipsis, LogOut } from 'lucide-react'
 import { motion } from 'motion/react'
-import type { MouseEvent } from 'react'
+import { useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { Row, Section } from '../../components/ui/list'
+import { Sheet } from '../../components/ui/sheet'
 import { AppIcon, Avatar } from '../../components/ui/tile'
 import { cn } from '../../lib/cn'
 import { fade } from '../../lib/motion'
@@ -28,15 +30,27 @@ function Dot() {
   return <span aria-hidden className="absolute -top-0.5 -end-1 size-2 rounded-full bg-danger ring-2 ring-[var(--bg)]" />
 }
 
+/** The tab bar holds at most this many items; with more tabs the last slot is «Ещё» and the rest sit in its sheet. */
+export const TAB_BAR_MAX = 5
+
+const barItem = 'flex flex-1 flex-col items-center justify-center gap-0.5 pt-1 outline-offset-[-2px]'
+
 /** TabBar: the phone and tablet navigation, fixed at the bottom over the content. */
 export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: TabId; badges: Partial<Record<TabId, boolean>> }) {
   const { t } = useTranslation()
+  const { key } = useLocation()
   const onClick = useTabClick(current)
+  // The sheet is open for the location it was opened on: any navigation closes it, with no effect to do it.
+  const [openAt, setOpenAt] = useState<string | null>(null)
+  const overflow = tabs.length > TAB_BAR_MAX
+  const shown = overflow ? tabs.slice(0, TAB_BAR_MAX - 1) : tabs
+  const rest = overflow ? tabs.slice(TAB_BAR_MAX - 1) : []
+  const moreActive = rest.some((x) => x.id === current)
   return (
     <div className="fixed inset-x-0 bottom-0 z-30 lg:hidden">
       <nav aria-label={t('nav.sections')} className="material hairline-t pb-[env(safe-area-inset-bottom)]">
         <ul className="mx-auto flex h-[49px] max-w-[600px] items-stretch">
-          {tabs.map((tab) => {
+          {shown.map((tab) => {
             const active = tab.id === current
             const Icon = tab.icon
             return (
@@ -45,10 +59,7 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
                   to={tab.root}
                   onClick={(e) => onClick(e, tab)}
                   aria-current={active ? 'page' : undefined}
-                  className={cn(
-                    'flex flex-1 flex-col items-center justify-center gap-0.5 pt-1 outline-offset-[-2px]',
-                    active ? 'text-accent' : 'text-tab-inactive',
-                  )}
+                  className={cn(barItem, active ? 'text-accent' : 'text-tab-inactive')}
                 >
                   <span className="relative">
                     <Icon aria-hidden className="size-6" strokeWidth={active ? 2.2 : 1.9} />
@@ -59,8 +70,47 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
               </li>
             )
           })}
+          {overflow && (
+            <li className="flex flex-1">
+              <button
+                type="button"
+                onClick={() => setOpenAt(key)}
+                aria-haspopup="dialog"
+                aria-current={moreActive ? 'page' : undefined}
+                className={cn(barItem, moreActive ? 'text-accent' : 'text-tab-inactive')}
+              >
+                <span className="relative">
+                  <Ellipsis aria-hidden className="size-6" strokeWidth={moreActive ? 2.2 : 1.9} />
+                  {rest.some((x) => badges[x.id]) && <Dot />}
+                </span>
+                <span className="type-caption-2">{t('tab.more')}</span>
+              </button>
+            </li>
+          )}
         </ul>
       </nav>
+      {overflow && (
+        <Sheet open={openAt === key} onClose={() => setOpenAt(null)} title={t('tab.more')} titleVariant="small">
+          <Section label={t('tab.more')}>
+            {rest.map((tab) => {
+              const active = tab.id === current
+              const Icon = tab.icon
+              return (
+                <Row
+                  key={tab.id}
+                  to={active ? tab.root : tabPath(tab.id, tab.root)}
+                  title={t(tab.label)}
+                  aria-current={active ? 'page' : undefined}
+                  accent={active}
+                  leading={<Icon aria-hidden className={cn('size-6', active ? 'text-accent' : 'text-label-2')} strokeWidth={2} />}
+                  trailing={badges[tab.id] ? <span aria-hidden className="size-2 rounded-full bg-danger" /> : undefined}
+                  chevron
+                />
+              )
+            })}
+          </Section>
+        </Sheet>
+      )}
     </div>
   )
 }

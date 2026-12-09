@@ -81,8 +81,12 @@ export interface AppSlots {
   resources: (account: Account) => Resource[]
   /** a resource's icon tile: 30 px in rows, 44 px in lists, 64 px in headers */
   ResourceTile: ComponentType<ResourceTileProps>
-  /** red dots on tabs, by tab id; called as a hook inside the signed-in shell */
+  /** red dots on tabs, by tab id (the dynamic tabs' too); called as a hook inside the signed-in shell */
   useBadges: (me: Me) => Partial<Record<string, boolean>>
+  /** extra tabs drawn before `tabs`, called as a hook inside the signed-in shell (a no-op without the option) */
+  useTabs: (me: Me) => TabDef[]
+  /** the application gave `useTabs`: "/" waits for the account, then lands on the first visible tab */
+  dynamicTabs: boolean
   connect: ConnectSlots
   /** where "Get started" leads after the first-run setup link (a multi-module hub: "/admin") */
   setupDoneTo: string

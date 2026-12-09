@@ -13,6 +13,7 @@ import { validAppLinks, type AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
 const noResources = (): Resource[] => []
+const noTabs = (): TabDef[] => []
 const noBadges = (): Partial<Record<string, boolean>> => ({})
 const noPermissions = (): PermissionInfo[] | undefined => undefined
 const invitesOn = (): string | null | undefined => undefined
@@ -24,6 +25,14 @@ export interface AppOptions {
   resources?: (account: Account) => Resource[]
   /** a resource's tile; default ResourceTile (a block on a colour picked from the id) */
   ResourceTile?: ComponentType<ResourceTileProps>
+  /**
+   * Extra tabs drawn BEFORE `tabs`, called as a hook inside the signed-in shell like `useBadges` (a multi-module hub: one
+   * tab per module that has one, from its account data; `[]` while that loads). Their routes are the application's own
+   * (give them to `routes`; a dynamic tab's `root` is that route, and a page under it lights the tab). The tab bar shows
+   * at most 5 items: with more, the first 4 and «Ещё» with a sheet of the rest; the sidebar lists all. With tabs, "/"
+   * lands on the first visible one once the account has loaded. Default none.
+   */
+  useTabs?: (me: Me) => TabDef[]
   /** red dots on tabs, called as a hook inside the signed-in shell */
   useBadges?: (me: Me) => Partial<Record<string, boolean>>
   connect?: ConnectSlots
@@ -64,6 +73,8 @@ function slotsOf(o: AppOptions): StaticSlots {
     tabs: o.tabs ?? DEFAULT_TABS,
     resources: o.resources ?? noResources,
     ResourceTile: o.ResourceTile ?? ResourceTile,
+    useTabs: o.useTabs ?? noTabs,
+    dynamicTabs: !!o.useTabs,
     useBadges: o.useBadges ?? noBadges,
     connect: o.connect ?? {},
     setupDoneTo: o.setupDoneTo ?? '/connect',

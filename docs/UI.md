@@ -188,6 +188,13 @@ connections), so only `Badge`, `Note` and `End` fill it.
 - Add signed-in pages with `routes` (give each a `handle: { page, tab, depth }`), public pages with `publicRoutes`,
   a home page with `indexRoute`, and tabs with `tabs` (`TabDef`: `superadmin`, `owner` or `visible(me)` decide who sees
   it).
+- Tabs that depend on data (a hub's one tab per module) come from `useTabs: (me) => TabDef[]`, a hook called in the
+  signed-in shell like `useBadges`. They are drawn before `tabs`; their routes are yours (a `tab/:id` route in `routes`,
+  the tab's `root` pointing at it) and a page under a dynamic tab's `root` lights that tab. The tab bar on phones shows
+  at most 5 items: with more, the first 4 and «Ещё» (`tab.more`) opening a sheet with the rest, where the selected tab
+  stays highlighted through «Ещё»; the sidebar from 1024 px lists all of them. With `useTabs`, `/` waits for the
+  account and then lands on the first visible tab; without tabs it is `/connect`, as before. Badges work by tab `id`
+  for dynamic tabs too.
 - `Overlay` mounts one layer above every signed-in page.
 - Call your API with `api.get/post/patch/put/del` (paths are under `/api`; writes send the CSRF header). Wrap a call
   that needs step-up in `useStepUp`, so a 403 `step_up_required` shows the passkey sheet and retries once.

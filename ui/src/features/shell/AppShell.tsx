@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, ScrollRestoration, useLocation, useMatches, useNavigate, useNavigationType, useOutlet } from 'react-router'
-import { tabVisible, useApp } from '../../app/context'
+import { useApp } from '../../app/context'
 import { Page } from '../../components/page'
 import { Button, ButtonLink } from '../../components/ui/button'
 import { EmptyState, ErrorState } from '../../components/ui/feedback'
@@ -19,6 +19,7 @@ import { DirectionContext } from './direction'
 import { RecoveryNotice } from './RecoveryNotice'
 import { recordNavigation, rememberTabPath, type TabId } from './navstack'
 import { Sidebar, TabBar } from './tabs'
+import { currentTab, useShellTabs } from './usetabs'
 
 /** PageHandle is the `handle` of every signed-in route: which page it shows, in which tab, how deep. */
 export interface PageHandle {
@@ -133,8 +134,8 @@ function Frame({ me }: { me: Me }) {
   const app = useApp()
   // The application's badges (a multi-module hub: a service that needs the owner, a module that failed).
   const badges = app.useBadges(me)
-  const tab = handle?.tab
-  const tabs = app.tabs.filter((x) => tabVisible(x, me))
+  const { tabs, dynamic } = useShellTabs(me)
+  const tab = currentTab(handle?.tab, dynamic, location.pathname)
   const Overlay = app.Overlay
 
   useEffect(() => {
