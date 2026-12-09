@@ -1,14 +1,13 @@
-import { Copy, Share, Smartphone } from 'lucide-react'
+import { Share, Smartphone } from 'lucide-react'
 import { lazy, Suspense, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../app/context'
 import { useLang } from '../i18n'
-import { appLinkUrl, openAppLink, type AppLinkKind } from '../lib/applinks'
-import { copyText } from '../lib/clipboard'
+import { appLinkUrl, openAppLink } from '../lib/applinks'
 import { cn } from '../lib/cn'
-import { fmtDateTime, fmtDuration, ltr } from '../lib/format'
+import { fmtDateTime, fmtDuration } from '../lib/format'
 import { useNow } from '../lib/hooks'
-import { toast } from '../lib/toast'
+import { deviceClass } from '../lib/platform'
 import { Button, ButtonAnchor } from './ui/button'
 import { CopyField } from './ui/copy'
 import { Skeleton } from './ui/feedback'
@@ -46,7 +45,7 @@ export function InviteLink({ url, expiresAt, shareText }: { url: string; expires
 
 /**
  * TimedLink is a one-time link made for someone right now (a device link, a recovery link): the QR code, the link to
- * copy, the share sheet, the time left counting down, and the application's app links. Once it has expired the QR
+ * copy, the share sheet and the time left counting down. Once it has expired the QR
  * code dims and only the footnote and the "expired" line stay; the caller offers a new one.
  */
 export function TimedLink({
@@ -54,7 +53,6 @@ export function TimedLink({
   expiresAt,
   shareText,
   footnote,
-  appLink,
   qrLabel,
   linkLabel,
 }: {
@@ -62,8 +60,6 @@ export function TimedLink({
   expiresAt: string
   shareText: string
   footnote: ReactNode
-  /** the kind hint for «Открыть в приложении»; without it no app links show */
-  appLink?: AppLinkKind
   qrLabel: string
   linkLabel: string
 }) {
@@ -97,7 +93,6 @@ export function TimedLink({
               {t('invite.share')}
             </Button>
           )}
-          {appLink && <AppLinkButtons url={url} kind={appLink} className="mt-3" />}
         </>
       )}
       <p className="mt-3 px-1 text-center type-footnote text-label-2">{footnote}</p>
@@ -107,45 +102,27 @@ export function TimedLink({
 
 /**
  * AppLinkButtons are «Открыть в приложении» (with `appLinks.scheme`) and «Скачать в App Store» (with
- * `appLinks.appStoreUrl`); nothing without `appLinks`.
- * Opening only navigates to `<scheme>://open?hub=…&kind=…`: it never touches the clipboard and never carries the token
- * (any app may claim the scheme). Copying the https link is the person's own, explicit tap: beside the button
- * (`withCopy`, on the join page, which has no other copy control) or at the link field above it. The hint under the
- * button names the one app to paste it into.
- * A recovery link is the most valuable token: it gets no «Открыть в приложении» at all, only the App Store page.
+ * `appLinks.appStoreUrl`), on an iPhone or iPad only; nothing on Android, a desktop, or without `appLinks`.
+ * Opening only navigates to `<scheme>://open?hub=<origin>&kind=connect`: no token, nothing copied (any app may claim
+ * the scheme). The app then opens the hub's own page in a system sheet, where the person connects it.
  */
-export function AppLinkButtons({ url, kind, withCopy, className }: { url: string; kind: AppLinkKind; withCopy?: boolean; className?: string }) {
+export function AppLinkButtons({ className }: { className?: string }) {
   const { t } = useTranslation()
-  const lang = useLang()
   const { appLinks } = useApp()
-  // A recovery link is never offered to «Открыть в приложении»: scan its QR code from another screen instead.
-  const scheme = kind === 'recovery' ? undefined : appLinks?.scheme
-  if (!appLinks || (!scheme && !appLinks.appStoreUrl)) return null
-  const copy = async () => {
-    if (await copyText(url)) toast(t('applinks.copied'), 'info')
-  }
+  const scheme = appLinks?.scheme
+  if (deviceClass() !== 'ios' || !appLinks || (!scheme && !appLinks.appStoreUrl)) return null
   return (
     <div className={cn('flex w-full flex-col gap-2', className)}>
       {scheme && (
-        <>
-          <Button
-            variant="tinted"
-            size="md"
-            className="w-full"
-            icon={<Smartphone aria-hidden className="size-5" />}
-            onClick={() => openAppLink(appLinkUrl(scheme, url, kind))}
-          >
-            {t('applinks.open')}
-          </Button>
-          {withCopy && (
-            <Button variant="tinted" size="md" className="w-full" icon={<Copy aria-hidden className="size-5" />} onClick={() => void copy()}>
-              {t('applinks.copy')}
-            </Button>
-          )}
-          <p className="px-1 text-center type-footnote text-label-2">
-            {appLinks.name ? t('applinks.hint.named', { app: ltr(appLinks.name, lang) }) : t('applinks.hint')}
-          </p>
-        </>
+        <Button
+          variant="tinted"
+          size="md"
+          className="w-full"
+          icon={<Smartphone aria-hidden className="size-5" />}
+          onClick={() => openAppLink(appLinkUrl(scheme, window.location.origin))}
+        >
+          {t('applinks.open')}
+        </Button>
       )}
       {appLinks.appStoreUrl && (
         <ButtonAnchor href={appLinks.appStoreUrl} variant="plain" size="md" className="w-full">

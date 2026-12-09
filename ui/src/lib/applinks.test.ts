@@ -4,10 +4,10 @@ import { appLinkUrl, validAppLinks } from './applinks'
 // App links never carry a token (docs/NATIVE.md, Custom-scheme hijacking): only the server's origin and a kind hint.
 
 describe('app links', () => {
-  it('carry the origin and the kind, never a path, a fragment or a token', () => {
-    expect(appLinkUrl('familyhub', 'https://hub.example.org/join#t=secret-token', 'device')).toBe('familyhub://open?hub=https%3A%2F%2Fhub.example.org&kind=device')
-    expect(appLinkUrl('familyhub', 'https://hub.example.org:8443/join?t=x#t=y')).toBe('familyhub://open?hub=https%3A%2F%2Fhub.example.org%3A8443')
-    expect(appLinkUrl('familyhub', 'https://hub.example.org/join#t=secret-token', 'recovery')).not.toContain('secret')
+  it('carry the origin and kind=connect, never a path, a fragment or a token', () => {
+    expect(appLinkUrl('familyhub', 'https://hub.example.org/join#t=secret-token')).toBe('familyhub://open?hub=https%3A%2F%2Fhub.example.org&kind=connect')
+    expect(appLinkUrl('familyhub', 'https://hub.example.org:8443/join?t=x#t=y')).toBe('familyhub://open?hub=https%3A%2F%2Fhub.example.org%3A8443&kind=connect')
+    expect(appLinkUrl('familyhub', 'https://hub.example.org/join#t=secret-token')).not.toContain('secret')
   })
 
   it('accept only a usable custom scheme and an https store page', () => {

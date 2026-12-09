@@ -13,10 +13,12 @@ import { EmptyState, SuccessCheck } from '../../components/ui/feedback'
 import { Spinner } from '../../components/ui/spinner'
 import { AppIcon } from '../../components/ui/tile'
 import { RecoveryConsequences } from '../account/RecoverySheet'
+import { AppConnectConsent } from '../connect/AppConnect'
 import { Halo, Rise } from '../auth/SignIn'
 import { OfflineScreen } from '../shell/AppShell'
 import { useLang } from '../../i18n'
 import { api, isApiError, isOffline } from '../../lib/api'
+import { readConnectParams, type ConnectParams } from '../../lib/appconnect'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { quote } from '../../lib/format'
@@ -24,7 +26,7 @@ import { inlineSign, spring } from '../../lib/motion'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
 import { qk } from '../../lib/queries'
-import type { Begin, InviteKind, TokenInfo } from '../../lib/types'
+import type { Begin, InviteKind, Me, TokenInfo } from '../../lib/types'
 
 // The first run (/setup) and invites (/join): open the one-time link, read what it is for, name
 // yourself (and the family, for a new one), create the passkey. One step per screen; both routes take any kind of
@@ -32,16 +34,23 @@ import type { Begin, InviteKind, TokenInfo } from '../../lib/types'
 // person who made it, and a recovery link replaces a person's passkeys: neither asks for a name, and the recovery's
 // consequences are spelled out before the passkey prompt.
 
-let captured: string | null | undefined
+interface Taken {
+  token: string | null
+  /** the native app's challenge and state (`#t=…&c=…&s=…`): after the join, the page continues to «Подключить приложение» */
+  connect: 'none' | 'bad' | ConnectParams
+}
+
+let captured: Taken | undefined
 
 /**
- * takeToken reads `#t=`, keeps it in memory and removes it from the address bar, so a second read (StrictMode, a
- * remount) still has it. A new `#t=` in the address bar replaces the one kept.
+ * takeToken reads `#t=` (and the app's `c` and `s`), keeps them in memory and removes them from the address bar, so a
+ * second read (StrictMode, a remount) still has them. A new `#t=` in the address bar replaces the ones kept.
  */
-function takeToken(): string | null {
-  const m = /(?:^#|[#&])t=([^&]+)/.exec(window.location.hash)
-  if (m || captured === undefined) captured = m ? decodeURIComponent(m[1]) : null
-  if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+function takeToken(): Taken {
+  const hash = window.location.hash
+  const m = /(?:^#|[#&])t=([^&]+)/.exec(hash)
+  if (m || captured === undefined) captured = { token: m ? decodeURIComponent(m[1]) : null, connect: readConnectParams(hash) }
+  if (hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   return captured
 }
 
@@ -55,22 +64,23 @@ function stepsFor(kind: InviteKind, coOwner: boolean): Step[] {
   return kind === 'member' || coOwner ? ['welcome', 'name', 'passkey', 'done'] : ['welcome', 'name', 'family', 'passkey', 'done']
 }
 
-/** The kind hint of «Открыть в приложении» for a kind of link; a setup link is web only. */
-function appLinkKind(kind: InviteKind) {
-  if (kind === 'setup') return undefined
-  return kind === 'device' || kind === 'recovery' ? kind : 'invite'
-}
-
 export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   const { t } = useTranslation()
   const lang = useLang()
   const qc = useQueryClient()
   const navigate = useNavigate()
-  const { setupDoneTo } = useApp()
-  const [token] = useState(takeToken)
+  const { setupDoneTo, appLinks } = useApp()
+  const [taken] = useState(takeToken)
+  const { token } = taken
+  const connect = route === 'join' ? taken.connect : 'none'
+  // The native app's sheet (`c` and `s` in the fragment): a broken pair, or a hub without the app's scheme, is said
+  // before the link is used, so a one-time link is not spent on a flow that cannot end.
+  const appFlow = connect !== 'none'
+  const unusable = connect === 'bad' || (appFlow && !appLinks?.scheme)
+  const [connecting, setConnecting] = useState(false)
+  const [problem, setProblem] = useState<Problem | undefined>(() => (token && !unusable ? undefined : 'invalid'))
+  const [step, setStep] = useState<Step>(() => (token && !unusable ? 'checking' : 'problem'))
   const [info, setInfo] = useState<TokenInfo>()
-  const [problem, setProblem] = useState<Problem | undefined>(() => (token ? undefined : 'invalid'))
-  const [step, setStep] = useState<Step>(() => (token ? 'checking' : 'problem'))
   const [dir, setDir] = useState(1)
   const [name, setName] = useState('')
   const [family, setFamily] = useState('')
@@ -79,7 +89,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   const [note, setNote] = useState<{ text: string; danger?: boolean }>()
 
   useEffect(() => {
-    if (!token) return
+    if (!token || unusable) return
     let live = true
     api
       .post<TokenInfo>('/auth/token', { token })
@@ -98,7 +108,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
     return () => {
       live = false
     }
-  }, [token])
+  }, [token, unusable])
 
   // An owner invite into an account that has an owner (POST /api/auth/token says co_owner): join it as it is.
   const coOwner = info?.kind === 'owner' && !!info.co_owner
@@ -134,7 +144,12 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
       phase = 'finish'
       await api.post('/auth/register/finish', { credential })
       await qc.invalidateQueries({ queryKey: qk.me })
-      go('done')
+      // The registration just used a passkey: the app's connection needs no second step-up.
+      if (appFlow) {
+        // The consent step names the person and the family: have them before it shows.
+        await qc.fetchQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 0 })
+        setConnecting(true)
+      } else go('done')
     } catch (err) {
       if (isApiError(err, 'not_found')) {
         setProblem('invalid')
@@ -154,6 +169,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   }
 
   if (step === 'problem' && problem === 'offline') return <OfflineScreen onRetry={() => window.location.reload()} />
+  if (connecting && typeof connect === 'object' && appLinks?.scheme) return <AppConnectConsent params={connect} scheme={appLinks.scheme} />
 
   const kind = info?.kind ?? (route === 'setup' ? 'setup' : 'member')
   // The copy of the welcome and done steps: a co-owner has its own.
@@ -176,14 +192,18 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
           <EmptyState
             icon={Link2Off}
             iconClassName="text-warning"
-            title={problem === 'error' ? t('error.generic') : t('onboarding.invalid')}
-            text={t(
-              route === 'setup'
-                ? 'onboarding.invalid.setup'
-                : info?.kind === 'device' || info?.kind === 'recovery'
-                  ? `onboarding.invalid.${info.kind}`
-                  : 'onboarding.invalid.join',
-            )}
+            title={problem === 'error' ? t('error.generic') : unusable ? t(connect === 'bad' ? 'appconnect.broken.title' : 'appconnect.noapp.title') : t('onboarding.invalid')}
+            text={
+              unusable
+                ? t(connect === 'bad' ? 'appconnect.broken.text' : 'appconnect.noapp.text')
+                : t(
+                    route === 'setup'
+                      ? 'onboarding.invalid.setup'
+                      : info?.kind === 'device' || info?.kind === 'recovery'
+                        ? `onboarding.invalid.${info.kind}`
+                        : 'onboarding.invalid.join',
+                  )
+            }
           />
         </div>
       )
@@ -191,12 +211,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
     case 'welcome':
       content =
         kind === 'device' || kind === 'recovery' ? (
-          <PersonalWelcome
-            info={info}
-            kind={kind}
-            family={quote(info?.account_name ?? '', lang)}
-            appLink={token && <AppLinkButtons url={joinUrl(token)} kind={kind} withCopy />}
-          />
+          <PersonalWelcome info={info} kind={kind} family={quote(info?.account_name ?? '', lang)} />
         ) : (
           <div className="flex flex-1 flex-col items-center pt-12 text-center">
             <Halo>
@@ -212,11 +227,6 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             <Rise delay={0.16}>
               <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t(`onboarding.welcome.${copy}.text`)}</p>
             </Rise>
-            {token && appLinkKind(kind) && (
-              <Rise delay={0.24} className="mt-8 w-full">
-                <AppLinkButtons url={joinUrl(token)} kind={appLinkKind(kind) ?? 'invite'} withCopy />
-              </Rise>
-            )}
           </div>
         )
       action = (
@@ -329,6 +339,12 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
               {t(`onboarding.done.${copy}`, { family: quote(family.trim() || (info?.account_name ?? ''), lang) })}
             </p>
           </Rise>
+          {/* An iPhone or iPad can pick up the app here; a recovery and a first-run setup are web only. */}
+          {kind !== 'setup' && kind !== 'recovery' && (
+            <Rise delay={0.36} className="mt-8 w-full">
+              <AppLinkButtons />
+            </Rise>
+          )}
         </div>
       )
       action = (
@@ -404,13 +420,8 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   )
 }
 
-/** joinUrl is the link this page was opened with, for the explicit «Копировать ссылку» button (the address bar lost it). */
-function joinUrl(token: string) {
-  return `${window.location.origin}/join#t=${encodeURIComponent(token)}`
-}
-
 /** PersonalWelcome is the first step of a device link and of a recovery link: whose they are, and what they do. */
-function PersonalWelcome({ info, kind, family, appLink }: { info: TokenInfo | undefined; kind: 'device' | 'recovery'; family: string; appLink: ReactNode }) {
+function PersonalWelcome({ info, kind, family }: { info: TokenInfo | undefined; kind: 'device' | 'recovery'; family: string }) {
   const { t } = useTranslation()
   const name = info?.name ?? ''
   return (
@@ -442,11 +453,6 @@ function PersonalWelcome({ info, kind, family, appLink }: { info: TokenInfo | un
           <RecoveryConsequences name={name} side="person" className="mt-6" />
         )}
       </Rise>
-      {appLink && (
-        <Rise delay={0.24} className="mt-8 w-full">
-          {appLink}
-        </Rise>
-      )}
     </div>
   )
 }

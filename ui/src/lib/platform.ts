@@ -18,7 +18,17 @@ function platformInfo() {
   // iPadOS reports itself as a Mac; the touch points give it away.
   const ipad = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch)
   const mac = !ipad && (/Macintosh|Mac OS X/.test(ua) || platform === 'macOS')
-  return { iphone, ipad, mac }
+  const android = /Android/.test(ua) || platform === 'Android'
+  return { iphone, ipad, mac, android }
+}
+
+/** The device class the app buttons care about: only an iPhone or iPad has the app; a desktop can show a QR code of it. */
+export type DeviceClass = 'ios' | 'android' | 'desktop'
+
+export function deviceClass(): DeviceClass {
+  const p = platformInfo()
+  if (p.iphone || p.ipad) return 'ios'
+  return p.android ? 'android' : 'desktop'
 }
 
 export function passkeyKind(): PasskeyKind {

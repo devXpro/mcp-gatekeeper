@@ -8,10 +8,11 @@ import { openAppLink } from '../../lib/applinks'
 import { copyText } from '../../lib/clipboard'
 import type * as Passkeys from '../../lib/passkeys'
 import { mockHub } from '../../test/hub'
+import { IPHONE, resetAgent, useAgent } from '../../test/platform'
 
 // «Подключить устройство» on the passkeys page (docs/NATIVE.md, Device links): shown only when the server has device
 // links, step-up before the link is made, the QR code, the link and the time left, the pending links with «Отозвать»,
-// the five-link limit, an expired link made again, the app's name on its passkeys, and the optional app links.
+// the five-link limit, an expired link made again, the app's name on its passkeys, and no app buttons on the sheet.
 
 vi.mock('../../lib/passkeys', async (importOriginal) => ({
   ...(await importOriginal<typeof Passkeys>()),
@@ -41,6 +42,7 @@ describe('device links', () => {
     vi.unstubAllGlobals()
     vi.mocked(openAppLink).mockClear()
     vi.mocked(copyText).mockClear()
+    resetAgent()
     window.history.replaceState(null, '', '/')
   })
 
@@ -140,38 +142,27 @@ describe('device links', () => {
     expect(screen.getByRole('button', { name: /^Mac/ }).querySelector('svg.lucide-fingerprint')).not.toBeNull()
   })
 
-  describe('«Открыть в приложении»', () => {
-    const appLinks = { scheme: 'familyhub', appStoreUrl: 'https://apps.apple.com/app/id0000000000' }
+  describe('the app', () => {
+    const appLinks = { scheme: 'familyhub', appStoreUrl: 'https://apps.apple.com/app/id0000000000', name: 'AI Family Hub' }
 
-    it('only opens the app: nothing is copied, the app link carries no token; «Скачать в App Store»', async () => {
+    it('the device-link sheet offers no app button, no hint and no store link, even on an iPhone', async () => {
+      useAgent(IPHONE)
       mockHub({ stepUp: true })
       renderPasskeys({ appLinks })
       const sheet = await openSheet()
-      await userEvent.click(await within(sheet).findByRole('button', { name: 'Открыть в приложении' }))
-
-      expect(copyText).not.toHaveBeenCalled()
-      expect(openAppLink).toHaveBeenCalledWith('familyhub://open?hub=https%3A%2F%2Fhub.example.org&kind=device')
-      expect(String(vi.mocked(openAppLink).mock.calls[0][0])).not.toContain('tok0001')
-      expect(within(sheet).getByRole('link', { name: 'Скачать в App Store' })).toHaveAttribute('href', 'https://apps.apple.com/app/id0000000000')
+      expect(await within(sheet).findByRole('img', { name: 'QR-код для устройства' })).toBeInTheDocument()
+      expect(within(sheet).queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+      expect(within(sheet).queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
+      expect(within(sheet).queryByText(/Откроет приложение|только в приложение/)).toBeNull()
     })
 
-    it('copying is the explicit «Скопировать» of the link field; the hint says to paste it only into the app', async () => {
+    it('copying is the explicit «Скопировать» of the link field', async () => {
       mockHub({ stepUp: true })
       renderPasskeys({ appLinks })
       const sheet = await openSheet()
-      expect(await within(sheet).findByText('Откроет приложение на этом хабе. Чтобы продолжить в нём, скопируйте ссылку и вставьте её только в приложение.')).toBeInTheDocument()
-      // The sheet has the link field's own button, and no second copy button.
-      expect(within(sheet).queryByRole('button', { name: 'Копировать ссылку' })).toBeNull()
-      await userEvent.click(within(sheet).getByRole('button', { name: 'Скопировать' }))
+      await userEvent.click(await within(sheet).findByRole('button', { name: 'Скопировать' }))
       expect(copyText).toHaveBeenCalledWith(`https://hub.example.org/join#t=${'tok0001'.padEnd(43, 'x')}`)
       expect(openAppLink).not.toHaveBeenCalled()
-    })
-
-    it('names the application\'s app in the hint when the package knows it', async () => {
-      mockHub({ stepUp: true })
-      renderPasskeys({ appLinks: { ...appLinks, name: 'AI Family Hub' } })
-      const sheet = await openSheet()
-      expect(await within(sheet).findByText('Откроет приложение на этом хабе. Чтобы продолжить в нём, скопируйте ссылку и вставьте её только в приложение AI Family Hub.')).toBeInTheDocument()
     })
   })
 })

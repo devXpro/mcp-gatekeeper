@@ -48,6 +48,10 @@ export interface HubState {
   rotationBody: boolean
   /** POST /api/auth/token */
   tokens: Record<string, TokenInfo>
+  /** GET /api/me answers 401 no_session until a passkey sign-in (POST /api/auth/login/finish) or a registration */
+  signedOut: boolean
+  /** POST /api/me/app-connect: the challenges of the grants made, the code answered, and a refusal to answer instead */
+  appConnect: { challenges: string[]; code: string; refuse?: { status: number; code: string } }
   seq: number
 }
 
@@ -103,6 +107,8 @@ export function defaultState(): HubState {
     linkTtlMs: 24 * 3_600_000,
     rotationBody: false,
     tokens: {},
+    signedOut: false,
+    appConnect: { challenges: [], code: token(77) },
     seq: 0,
   }
 }
@@ -157,7 +163,14 @@ function handle(s: HubState, method: string, url: string, body: Record<string, u
   let m: RegExpExecArray | null
 
   // ---------------------------------------------------------------- auth
-  if (route === 'GET /api/me') return json(200, s.me)
+  if (route === 'GET /api/me') return s.signedOut ? error(401, 'no_session') : json(200, s.me)
+  if (route === 'POST /api/auth/login/begin') return json(200, { options: { challenge: 'Y2hhbGxlbmdl', rpId: 'hub.example.org' } })
+  if (route === 'POST /api/auth/login/finish') {
+    // A sign-in counts as a fresh step-up.
+    s.signedOut = false
+    s.stepUp = true
+    return json(200, s.me)
+  }
   if (route === 'POST /api/auth/stepup/begin') return json(200, { options: { challenge: 'Y2hhbGxlbmdl', rpId: 'hub.example.org' } })
   if (route === 'POST /api/auth/stepup/finish') {
     s.stepUp = true
@@ -172,11 +185,23 @@ function handle(s: HubState, method: string, url: string, body: Record<string, u
     return s.tokens[String(body?.token)] ? json(200, { options: { challenge: 'Y2hhbGxlbmdl', rp: { id: 'hub.example.org' } } }) : error(404, 'not_found')
   }
   if (route === 'POST /api/auth/register/finish') {
+    // A registration signs the person in and counts as a fresh step-up.
+    s.signedOut = false
+    s.stepUp = true
     return json(200, { person: { id: 'per_bella33333333333', name: 'Bella', role: 'member', superadmin: false }, account: s.me.account })
   }
 
   // ---------------------------------------------------------------- me
   if (route === 'GET /api/me/passkeys') return json(200, s.passkeys)
+  if (route === 'POST /api/me/app-connect') {
+    if (s.signedOut) return error(401, 'no_session')
+    const refused = needStepUp(s)
+    if (refused) return refused
+    if (s.appConnect.refuse) return error(s.appConnect.refuse.status, s.appConnect.refuse.code)
+    if (!/^[A-Za-z0-9_-]{43}$/.test(String(body?.challenge))) return error(400, 'invalid')
+    s.appConnect.challenges.push(String(body?.challenge))
+    return json(201, { code: s.appConnect.code, expires_at: iso(Date.now() + 300_000) })
+  }
   if (route === 'DELETE /api/me/recovery-notice') {
     delete s.me.recovery_notice
     return noContent()

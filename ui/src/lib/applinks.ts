@@ -1,23 +1,19 @@
-// App links (docs/NATIVE.md, Links, QR codes and app links): an application with a native app passes
-// `appLinks` to GatekeeperApp, and the join page and the device-link sheet offer "Open in the app" and "Get the app".
-// A custom-scheme link never carries a token: any app may claim the scheme, so the token travels only in the https
-// link, which the person copies with an explicit tap and pastes only into the application's own app. "Open in the app"
-// never copies, and a recovery link is never offered to it.
+// App links: an application with a native app passes `appLinks` to GatekeeperApp. On an iPhone or iPad the join page's
+// done screen and the passkeys page offer "Open in the app" and "Get the app"; on a desktop the passkeys page shows a
+// QR code of the same link. A custom-scheme link never carries a secret: any app may claim the scheme, so it holds only
+// the hub's address and a hint. The app then connects through the hub's own page (/connect-app), see lib/appconnect.ts.
 
 /**
  * The application's native app, each part optional: its custom URL scheme (without "://") for «Открыть в приложении»
  * and its App Store page for «Скачать в App Store» (a TestFlight-only app has a scheme and no store page). `name` is
- * the app's name as the person sees it under its icon; the hint beside «Открыть в приложении» names it ("paste the
- * link only into the … app"), or says "the app" without it.
+ * the app's name as the person sees it under its icon; the consent page names it ("Connect … to your account?"), or
+ * says "the app" without it.
  */
 export interface AppLinks {
   scheme?: string
   appStoreUrl?: string
   name?: string
 }
-
-/** The kind hint of an app link: what the app says while it waits for the pasted link. */
-export type AppLinkKind = 'invite' | 'device' | 'recovery'
 
 const SCHEME = /^[a-z][a-z0-9+.-]*$/i
 
@@ -34,10 +30,9 @@ export function validAppLinks(v: AppLinks | undefined): AppLinks | null {
   return name ? { scheme, appStoreUrl, name } : { scheme, appStoreUrl }
 }
 
-/** appLinkUrl is `<scheme>://open?hub=<origin>&kind=<kind>`: the server's address and a hint, never a token. */
-export function appLinkUrl(scheme: string, hub: string, kind?: AppLinkKind): string {
-  const q = new URLSearchParams({ hub: new URL(hub).origin })
-  if (kind) q.set('kind', kind)
+/** appLinkUrl is `<scheme>://open?hub=<origin>&kind=connect`: the server's address and a hint, never a secret. */
+export function appLinkUrl(scheme: string, hub: string): string {
+  const q = new URLSearchParams({ hub: new URL(hub).origin, kind: 'connect' })
   return `${scheme}://open?${q.toString()}`
 }
 

@@ -128,7 +128,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
-| `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name? }`, each part optional ([below](#device-links-sessions-and-recovery)). | none: nothing about an app shows |
+| `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
@@ -139,7 +139,7 @@ tile, name, `Badge`, description, `Note` and a chevron; the header is a button t
 several may be open, nothing is remembered across page loads, and `/connect#<resource id>` opens that card and
 scrolls to it; default `false`: every card open, as before).
 
-The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/account/deleted` outside the shell;
+The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` outside the shell;
 `/connect`, `/account`, `/account/passkeys`, `/account/sessions`, `/account/language`, `/account/appearance`, `/account/audit`,
 `/account/delete` and a not-found page inside it. `gatekeeperRoutes({ routes, publicRoutes, indexRoute })` returns the route
 table for an application that builds its own router; `AppProvider` gives the screens their slots without one.
@@ -223,16 +223,33 @@ without the Go options sees the screens it saw before.
   (`{ created_by: { id, name }, expires_at }`, absent otherwise), the account and passkeys pages show a read-only
   banner: who made the link, until when, and to tell them if the person did not ask for it. There is no button: the
   person cannot withdraw it.
-- **App links:** with `appLinks.scheme`, `/join` (invites and device links) and the device-link sheet offer «Открыть в
-  приложении». A tap only navigates to `<scheme>://open?hub=<origin>&kind=<invite|device>`, which never carries the
-  token (any app may claim a scheme); it **never touches the clipboard**. Copying the `https://…/join#t=…` link is
-  the person's own tap: the link field's «Скопировать» in the device-link sheet, «Копировать ссылку» on `/join`. A
-  hint under the button says to paste the link only into the application's app: by name with `appLinks.name`
-  («…только в приложение AI Family Hub»; a short plain label, no `/ : @ < >`), otherwise "the app". **A recovery link
-  is never offered «Открыть в приложении»** (nor a copy button or the hint), on `/join` or anywhere else: it is the
-  most valuable token, and its QR code or a universal link reaches the app. With `appLinks.appStoreUrl` (an `https`
-  URL) the pages offer «Скачать в App Store», recovery links included. Each part shows on its own (a TestFlight-only
-  app passes a scheme alone); a scheme that is not a custom one (`http`, `https`, `javascript`, …) is ignored.
+- **The app: «Подключить приложение»** (the hub's own page in the native app's system sheet). The app opens
+  `/connect-app#c=<challenge>&s=<state>`, or `/join#t=<token>&c=<challenge>&s=<state>` for a one-time link; the values
+  travel in the URL fragment, and the page reads them and removes them from the address bar. It needs `appLinks.scheme`
+  and the server's `auth.Options.AppConnect` ([docs/NATIVE.md](../docs/NATIVE.md)).
+  - **`/connect-app`:** `c` must be 43 and `s` 16 to 64 base64url characters, else «Эта ссылка повреждена»; without
+    `appLinks.scheme` «На этом хабе не настроено приложение». Signed out, the page signs in with the passkey first.
+    The consent names the app (`appLinks.name`, neutral words without it), the person and the family, says the app
+    gets the same access as the website on this device and can be removed under «Ключи входа» or «Где выполнен вход»,
+    and has «Подключить» and «Отмена».
+  - **«Подключить»** calls `POST /api/me/app-connect {challenge}`. On `403 step_up_required` the passkey sheet opens and
+    the call is retried once (a sign-in or a registration just now counts as a step-up). On `201 {code}` the page goes
+    to `<scheme>://connect?code=<code>&state=<state>` and says «Готово. Вернитесь в приложение». `409 conflict` (too
+    many pending connections) is worded as «Завершите другое подключение или подождите». **«Отмена»** goes to
+    `<scheme>://connect?error=cancelled&state=<state>`.
+  - **`/join` with `c` and `s`:** after the passkey of an invite, owner, device or recovery link, the page shows the
+    same consent for the person now signed in, in place of its done screen, with no second step-up. A broken `c` or
+    `s`, or a hub without `appLinks.scheme`, is said before the one-time link is used.
+- **App buttons on the ordinary pages**, only with `appLinks` and only on an iPhone or iPad (`lib/platform.ts`;
+  Android and desktop browsers see none, except the QR code below):
+  - the `/join` done screen of an invite, an owner's, a co-owner's or a device link: «Открыть в приложении» (with
+    `appLinks.scheme`) and «Скачать в App Store» (with `appLinks.appStoreUrl`). The first screen of `/join`, a recovery
+    link, a first-run setup link, the device-link sheet and the recovery sheet have no app buttons;
+  - the passkeys page: «Подключить приложение», the same app link on an iPhone or iPad, and on a desktop a sheet with a
+    QR code of it, which the iPhone camera opens in the app (needs `appLinks.scheme`).
+  - The app link is `<scheme>://open?hub=<origin>&kind=connect`. It carries the hub's address and nothing else, never a
+    token (any app may claim a scheme) and never touches the clipboard. A scheme that is not a custom one (`http`,
+    `https`, `javascript`, …) is ignored.
 
 ### Sign-in and join with these options
 

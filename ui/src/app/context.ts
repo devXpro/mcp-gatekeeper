@@ -96,7 +96,7 @@ export interface AppSlots {
   Overlay: ComponentType<{ me: Me }> | null
   /** called as a hook on the people list: a text means invites are off, and it stands in place of the invite button */
   useInvitesDisabled: () => string | null | undefined
-  /** the application's native app: «Открыть в приложении» and «Скачать в App Store» on /join and the device-link sheet */
+  /** the application's native app: /connect-app, and «Открыть в приложении» and «Скачать в App Store» on an iPhone or iPad */
   appLinks: AppLinks | null
 }
 

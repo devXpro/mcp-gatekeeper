@@ -95,7 +95,6 @@ function DeviceLinkFlow({ onClose }: { onClose: () => void }) {
         expiresAt={state.link.expires_at}
         shareText={t('device.link.share_text')}
         footnote={t('device.link.footnote', { name })}
-        appLink="device"
         qrLabel={t('device.link.qr')}
         linkLabel={t('device.link.link')}
       />

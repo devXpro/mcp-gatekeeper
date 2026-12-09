@@ -49,9 +49,10 @@ export interface AppOptions {
   useInvitesDisabled?: () => string | null | undefined
   /**
    * The application's native app (docs/NATIVE.md, app links), each part optional. With `scheme` (without "://") the
-   * join page and the device-link sheet offer «Открыть в приложении» (copies the link, then opens
-   * `<scheme>://open?hub=…&kind=…`, never with a token); with `appStoreUrl`, «Скачать в App Store». Without either (the
-   * default) nothing about an app shows.
+   * app can connect through `/connect-app` and `/join`, and an iPhone or iPad is offered «Открыть в приложении»
+   * (`<scheme>://open?hub=…&kind=connect`, never a token) on the join page's done screen and «Подключить приложение» on
+   * the passkeys page (a QR code of the link on a desktop); with `appStoreUrl`, «Скачать в App Store». `name` is how the
+   * consent page calls the app. Without either part (the default) nothing about an app shows.
    */
   appLinks?: AppLinks
 }

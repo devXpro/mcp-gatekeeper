@@ -19,6 +19,7 @@ import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { absent, qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Begin, Passkey } from '../../lib/types'
+import { ConnectAppButton } from './ConnectApp'
 import { DeviceLinkSheet, PendingDeviceLinks } from './DeviceLinks'
 import { PendingRecoveryBanner } from './PendingRecovery'
 import { SignOutOthers } from './SessionsPage'
@@ -112,9 +113,10 @@ export function PasskeysPage() {
                 {t('device.link.title')}
               </Button>
               <p className="mt-2 px-4 type-footnote text-label-2">{t('device.link.footer')}</p>
-              <PendingDeviceLinks links={deviceLinks.data} />
             </>
           )}
+          <ConnectAppButton />
+          {deviceLinks.data && <PendingDeviceLinks links={deviceLinks.data} />}
           {signOutHere && <SignOutOthers footer={t('sessions.footer')} />}
         </>
       )}

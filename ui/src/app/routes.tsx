@@ -9,6 +9,7 @@ import { PasskeysPage } from '../features/account/PasskeysPage'
 import { SessionsPage } from '../features/account/SessionsPage'
 import { AccountAuditPage } from '../features/audit/AuditPage'
 import { LoginPage } from '../features/auth/LoginPage'
+import { ConnectAppPage } from '../features/connect/AppConnect'
 import { ConnectPage } from '../features/connect/ConnectPage'
 import { ConsentPage } from '../features/consent/ConsentPage'
 import { NotFoundPage } from '../features/misc/NotFound'
@@ -39,6 +40,7 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute }:
     { path: '/setup', element: <Onboarding key="setup" route="setup" /> },
     { path: '/join', element: <Onboarding key="join" route="join" /> },
     { path: '/consent', Component: ConsentPage },
+    { path: '/connect-app', Component: ConnectAppPage },
     { path: '/account/deleted', Component: Farewell },
     ...publicRoutes,
     {
