@@ -6,6 +6,12 @@ API).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-09
+
+For apps that push to their people and give their modules tabs: a session remembers its passkey, and the UI package
+takes dynamic tabs and an account-page section of the application's own. Additive: an application that uses none of it
+sees no change.
+
 ### Added
 
 - UI: `AppOptions.AccountSection`, the application's own section of the account page, after «Вход» (a hub draws
@@ -434,7 +440,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.2...v0.4.3
