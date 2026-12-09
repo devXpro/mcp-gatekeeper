@@ -92,6 +92,11 @@ type Options struct {
 	// /api/auth/app-connect/token), which it redeems with the header transport. It needs NativeSessions and
 	// DeviceLinks. Off, both routes are absent and Discovery does not report it.
 	AppConnect bool
+	// AppAttest, when set, makes the app connect exchange require Apple's App Attest (docs/NATIVE.md, "App Attest"):
+	// an attestation, by a genuine copy of one of AppIDs, of a key over the site, the code and the verifier. A
+	// missing or failed one is 400 attestation_invalid, checked before the code, which stays live. Discovery reports
+	// "app_attest": true. It needs AppConnect. Nil, the exchange is v0.6.0's and discovery does not mention it.
+	AppAttest *AppAttest
 }
 
 // Auth is the passkey, session and invite service. It is safe for concurrent use.
@@ -111,6 +116,7 @@ type Auth struct {
 	recovery      bool
 	operatorLinks bool
 	appConnect    bool
+	attest        *attester // Options.AppAttest; nil when unset
 	apps          []App
 
 	ceremonies *ceremonies
@@ -153,6 +159,15 @@ func New(o Options) (*Auth, error) {
 		return nil, errors.New("auth: AppConnect hands a native app a device link that it redeems with the header " +
 			"transport, so it needs NativeSessions and DeviceLinks")
 	}
+	var attest *attester
+	if o.AppAttest != nil {
+		if !o.AppConnect {
+			return nil, errors.New("auth: AppAttest guards the app connect exchange, so it needs AppConnect")
+		}
+		if attest, err = newAttester(o.AppAttest); err != nil {
+			return nil, err
+		}
+	}
 	apps, err := checkApps(o.Apps)
 	if err != nil {
 		return nil, err
@@ -181,7 +196,7 @@ func New(o Options) (*Auth, error) {
 		adminCLI: adminCLI, steps: append([]ResetStep(nil), o.ResetSteps...), onReset: o.OnAccessReset,
 		ceremonies: newCeremonies(), limits: newLimits(), fails: newFailedLogins(),
 		native: o.NativeSessions, deviceLinks: o.DeviceLinks, recovery: o.Recovery, operatorLinks: o.OperatorLinks,
-		appConnect: o.AppConnect, apps: apps,
+		appConnect: o.AppConnect, attest: attest, apps: apps,
 	}
 	if o.Admin != nil {
 		if err := o.Admin.Add(a.AdminCommands()...); err != nil {

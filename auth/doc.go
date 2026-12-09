@@ -38,6 +38,8 @@
 // discovery document. Options.AppConnect lets a native app connect through the site's own web page in a system browser
 // sheet: the person approves with their passkey (POST /api/me/app-connect, a one-time code bound to the app's PKCE
 // challenge), and the app exchanges the code with its verifier for a device link (POST /api/auth/app-connect/token).
+// Options.AppAttest makes that exchange require Apple's App Attest: an attestation by a genuine copy of an allowed iOS
+// app, verified offline against Apple's App Attestation Root CA (400 attestation_invalid otherwise).
 // The contract is docs/NATIVE.md.
 //
 // # Access terms

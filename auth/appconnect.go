@@ -140,6 +140,9 @@ type appLinkJSON struct {
 // and a wrong verifier does not use the grant up. The audit entry carries the address the grant was approved from
 // (approved_from) beside its own, and whether they differ (address_changed): a code relayed to another party shows as
 // a change, though a phone's private relay can make one too, so it is a sign for a person to read, never a refusal.
+// With Options.AppAttest the body also carries "key_id" and "attestation", checked first (appattest.go): any failure
+// is 400 attestation_invalid with one message, the grant untouched; the audit entry then names the attested app
+// (attested_app).
 func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 	for _, h := range browserHeaders {
 		if len(r.Header.Values(h)) > 0 {
@@ -149,14 +152,29 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var body struct {
-		Code     string `json:"code"`
-		Verifier string `json:"verifier"`
+		Code        string `json:"code"`
+		Verifier    string `json:"verifier"`
+		KeyID       string `json:"key_id"`
+		Attestation string `json:"attestation"`
 	}
 	if err := decode(w, r, &body); err != nil {
 		a.fail(w, r, err)
 		return
 	}
 	now := a.now()
+	attestedApp := ""
+	if a.attest != nil {
+		// Before any code check, outside the transaction: a refusal here neither reads nor uses the grant.
+		app, failed := a.attest.verify(body.KeyID, body.Attestation,
+			appConnectClientDataHash(a.site.PublicURL, body.Code, body.Verifier), now)
+		if failed != "" {
+			a.log.Info("auth: an app connect attestation was refused", slog.String("check", failed),
+				slog.String("client", a.clientIP(r)))
+			a.fail(w, r, errAttestation)
+			return
+		}
+		attestedApp = app
+	}
 	var (
 		reason string // the check that failed, for the log: never the code or the verifier
 		grant  core.Invite
@@ -216,9 +234,12 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := a.clientIP(r)
+	detail := map[string]string{"grant": grant.ID, "invite": link.ID, "approved_from": grant.ApprovedFrom,
+		"address_changed": strconv.FormatBool(grant.ApprovedFrom != ip)}
+	if attestedApp != "" {
+		detail["attested_app"] = attestedApp
+	}
 	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: person.AccountID, Actor: person.ID,
-		Action: "auth.app-connect.exchange", Target: string(person.ID),
-		Detail: map[string]string{"grant": grant.ID, "invite": link.ID, "approved_from": grant.ApprovedFrom,
-			"address_changed": strconv.FormatBool(grant.ApprovedFrom != ip)}, IP: ip})
+		Action: "auth.app-connect.exchange", Target: string(person.ID), Detail: detail, IP: ip})
 	writeJSON(w, http.StatusOK, appLinkJSON{Token: token, ExpiresAt: rfc3339(link.ExpiresAt)})
 }

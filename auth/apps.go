@@ -150,11 +150,15 @@ type Discovery struct {
 	Recovery       bool   `json:"recovery"`
 	// AppConnect is Options.AppConnect; absent while it is off, so the document is v0.5.0's.
 	AppConnect bool `json:"app_connect,omitempty"`
+	// AppAttest is whether Options.AppAttest is set: the app connect exchange then needs an App Attest attestation
+	// over SHA-256("mcp-gatekeeper-app-connect-v1\n" + PublicURL + "\n" + code + "\n" + verifier), PublicURL exactly
+	// as this document states it. Absent while unset.
+	AppAttest bool `json:"app_attest,omitempty"`
 }
 
 // Discovery returns the gatekeeper's part of the discovery document. It holds nothing secret.
 func (a *Auth) Discovery() Discovery {
 	return Discovery{NativeLevel: NativeLevel, PublicURL: a.site.PublicURL, RPID: a.site.RPID,
 		CSRFHeader: a.brand.CSRFHeader, SessionScheme: SessionScheme, NativeSessions: a.native,
-		DeviceLinks: a.deviceLinks, Recovery: a.recovery, AppConnect: a.appConnect}
+		DeviceLinks: a.deviceLinks, Recovery: a.recovery, AppConnect: a.appConnect, AppAttest: a.attest != nil}
 }
