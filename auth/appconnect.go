@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/devXpro/mcp-gatekeeper/core"
@@ -24,8 +25,10 @@ import (
 // else's request (device-code phishing) gets the attacker nothing.
 
 const (
-	// AppConnectTTL is the life of an app connect grant, the one-time code the page hands to the app.
-	AppConnectTTL = 5 * time.Minute
+	// AppConnectTTL is the life of an app connect grant, the one-time code the page hands to the app. The app is
+	// waiting on the callback and exchanges the code within seconds; a longer life would only help someone who has to
+	// relay a code or wait for a victim.
+	AppConnectTTL = 2 * time.Minute
 	// AppConnectLinkTTL is the life of the device link an exchange makes; the app redeems it at once.
 	AppConnectLinkTTL = 10 * time.Minute
 	// maxAppGrants is how many live grants one person may have.
@@ -39,6 +42,9 @@ var (
 	errAppGrant = &apiError{status: http.StatusNotFound, code: httpsec.CodeNotFound,
 		message: "the code is not valid: it is unknown, used or expired, or the verifier does not match it",
 		cause:   core.ErrNotFound}
+	// errAppLinkTransport refuses a cookie redemption of the device link an exchange made: it is for the native app.
+	errAppLinkTransport = &apiError{status: http.StatusBadRequest, code: httpsec.CodeInvalid,
+		message: `this device link is for the native app: redeem it with session_transport "header"`}
 	errAppConnectNative = &apiError{status: http.StatusBadRequest, code: httpsec.CodeInvalid,
 		message: "a native app is connected from the web page in a browser, not by a native client"}
 )
@@ -62,9 +68,9 @@ type appCodeJSON struct {
 
 // approveAppConnect is POST /api/me/app-connect {"challenge": "<43 base64url>"} (a browser's session, step-up): the
 // signed-in person lets the app that holds the challenge's verifier connect to them. It stores a grant (an invite of
-// kind core.InviteAppConnect: the code's hash, the challenge, the person and account) that lives 5 minutes and is used
-// once, at most 5 live per person. The transaction checks the session again (StillSignedIn) and locks the person
-// before it counts, as device links do. 201 with the code, which is answered once and never stored, logged or
+// kind core.InviteAppConnect: the code's hash, the challenge, the person and account, and the client address) that
+// lives 2 minutes and is used once, at most 5 live per person. The transaction checks the session again
+// (StillSignedIn) and locks the person before it counts, as device links do. 201 with the code, which is answered once and never stored, logged or
 // audited; 409 conflict with 5 grants live already.
 func (a *Auth) approveAppConnect(w http.ResponseWriter, r *http.Request) {
 	var body struct {
@@ -83,7 +89,7 @@ func (a *Auth) approveAppConnect(w http.ResponseWriter, r *http.Request) {
 	code := newToken()
 	grant := core.Invite{ID: core.NewID(core.PrefixInvite), TokenHash: hashToken(code), Kind: core.InviteAppConnect,
 		AccountID: v.Account.ID, Name: v.Person.Name, CreatedBy: v.Person.ID, PersonID: v.Person.ID, CreatedAt: now,
-		ExpiresAt: now.Add(AppConnectTTL), Challenge: body.Challenge}
+		ExpiresAt: now.Add(AppConnectTTL), Challenge: body.Challenge, ApprovedFrom: a.clientIP(r)}
 	err := a.st.Tx(r.Context(), func(ctx context.Context) error {
 		if err := a.StillSignedIn(ctx, v); err != nil {
 			return err
@@ -130,8 +136,10 @@ type appLinkJSON struct {
 // and its person must exist, be active and be in its account. Then, in one transaction, the grant is used (of two
 // exchanges one wins) and a device link of the person is made: 10 minutes, not counted among the person's pending
 // device links, marked with the grant (core.Invite.AppGrant). 200 with the link's token, which the app redeems with
-// register/begin and register/finish. Every refusal is the same 404 not_found, and a wrong verifier does not use the
-// grant up.
+// register/begin and register/finish with session_transport "header" only. Every refusal is the same 404 not_found,
+// and a wrong verifier does not use the grant up. The audit entry carries the address the grant was approved from
+// (approved_from) beside its own, and whether they differ (address_changed): a code relayed to another party shows as
+// a change, though a phone's private relay can make one too, so it is a sign for a person to read, never a refusal.
 func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 	for _, h := range browserHeaders {
 		if len(r.Header.Values(h)) > 0 {
@@ -207,8 +215,10 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	ip := a.clientIP(r)
 	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: person.AccountID, Actor: person.ID,
 		Action: "auth.app-connect.exchange", Target: string(person.ID),
-		Detail: map[string]string{"grant": grant.ID, "invite": link.ID}, IP: a.clientIP(r)})
+		Detail: map[string]string{"grant": grant.ID, "invite": link.ID, "approved_from": grant.ApprovedFrom,
+			"address_changed": strconv.FormatBool(grant.ApprovedFrom != ip)}, IP: ip})
 	writeJSON(w, http.StatusOK, appLinkJSON{Token: token, ExpiresAt: rfc3339(link.ExpiresAt)})
 }

@@ -305,16 +305,16 @@ func testLockConflicts(t *testing.T, open Open) {
 	}
 }
 
-// testInviteAppConnect: an app connect grant keeps its challenge, and the device link its exchange made names the
-// grant (docs/NATIVE.md, "App connect"); every other invite has neither.
+// testInviteAppConnect: an app connect grant keeps its challenge and the address it was approved from, and the device
+// link its exchange made names the grant (docs/NATIVE.md, "App connect"); every other invite has neither.
 func testInviteAppConnect(t *testing.T, open Open) {
 	ctx := t.Context()
 	s := open(t)
 	now := ms()
 	a := seedAccount(t, s, "Family")
 	grant := core.Invite{ID: "inv_grant", TokenHash: hash("code"), Kind: core.InviteAppConnect, AccountID: a.ID,
-		Name: "Alice", CreatedBy: "per_alice", PersonID: "per_alice", CreatedAt: now, ExpiresAt: now.Add(5 * time.Minute),
-		Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}
+		Name: "Alice", CreatedBy: "per_alice", PersonID: "per_alice", CreatedAt: now, ExpiresAt: now.Add(2 * time.Minute),
+		Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", ApprovedFrom: "2001:db8::7"}
 	link := core.Invite{ID: "inv_link", TokenHash: hash("link"), Kind: core.InviteDevice, AccountID: a.ID,
 		Name: "Alice", CreatedBy: "per_alice", PersonID: "per_alice", CreatedAt: now.Add(time.Second),
 		ExpiresAt: now.Add(10 * time.Minute), AppGrant: "inv_grant"}
@@ -334,6 +334,7 @@ func testInviteAppConnect(t *testing.T, open Open) {
 	require.NoError(t, err)
 	assert.Empty(t, got.Challenge, "the other kinds have none")
 	assert.Empty(t, got.AppGrant)
+	assert.Empty(t, got.ApprovedFrom)
 
 	list, err := s.Invites().ListByAccount(ctx, a.ID)
 	require.NoError(t, err)

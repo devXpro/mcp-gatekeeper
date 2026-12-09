@@ -31,6 +31,8 @@ type inviteDoc struct {
 	Challenge string `bson:"challenge,omitempty"`
 	// Only on a device link an app connect exchange made.
 	AppGrant string `bson:"app_grant,omitempty"`
+	// Only on an app connect grant.
+	ApprovedFrom string `bson:"approved_from,omitempty"`
 }
 
 func (d inviteDoc) toCore() core.Invite {
@@ -39,7 +41,7 @@ func (d inviteDoc) toCore() core.Invite {
 		Name: d.Name, CreatedBy: core.PersonID(d.CreatedBy), CreatedAt: utc(d.CreatedAt), ExpiresAt: utc(d.ExpiresAt),
 		UsedAt: optTime(d.UsedAt), RevokedAt: optTime(d.RevokedAt),
 		AccessUntil: optTime(d.AccessUntil), Permissions: d.Permissions, PersonID: core.PersonID(d.PersonID),
-		Challenge: d.Challenge, AppGrant: d.AppGrant,
+		Challenge: d.Challenge, AppGrant: d.AppGrant, ApprovedFrom: d.ApprovedFrom,
 	}
 }
 
@@ -51,7 +53,7 @@ func (i inviteStore) Create(ctx context.Context, inv core.Invite) error {
 		CreatedBy: string(inv.CreatedBy), CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt,
 		UsedAt: optTime(inv.UsedAt), RevokedAt: optTime(inv.RevokedAt),
 		AccessUntil: optTime(inv.AccessUntil), Permissions: inv.Permissions, PersonID: string(inv.PersonID),
-		Challenge: inv.Challenge, AppGrant: inv.AppGrant,
+		Challenge: inv.Challenge, AppGrant: inv.AppGrant, ApprovedFrom: inv.ApprovedFrom,
 	})
 }
 

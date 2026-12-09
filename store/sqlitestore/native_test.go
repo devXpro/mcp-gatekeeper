@@ -141,3 +141,45 @@ func TestMigrationToTheAppConnectColumns(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, grant, got)
 }
+
+// A database of v0.6.0-rc.2 (migrations 1 to 4) is upgraded by migration 5 in place: its grant reads without the
+// approving address, and the new column works.
+func TestMigrationToTheApprovingAddress(t *testing.T) {
+	ctx := t.Context()
+	path := dbPath(t)
+	s := open(t, sqlitestore.Options{Path: path})
+	for _, stmt := range []string{
+		`ALTER TABLE gk_invites DROP COLUMN approved_from`,
+		`DELETE FROM gk_schema_migrations WHERE component = 'gatekeeper' AND version = 5`,
+	} {
+		_, err := s.Conn(ctx).ExecContext(ctx, stmt)
+		require.NoError(t, err, stmt)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	_, err := s.Conn(ctx).ExecContext(ctx, `INSERT INTO gk_invites (id, token_hash, kind, account_id, name, created_by,
+		created_at, expires_at, person_id, challenge) VALUES ('inv_1', ?, 'app-connect', 'acc_1', 'Alice', 'per_1', ?, ?,
+		'per_1', 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM')`,
+		[]byte("code-1"), now.UnixMilli(), now.Add(2*time.Minute).UnixMilli())
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+
+	log, rec := testlog.New()
+	up, err := sqlitestore.Open(ctx, sqlitestore.Options{Path: path, Logger: log})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = up.Close() })
+	require.Len(t, rec.Records(), 1, "only the fifth step runs")
+	assert.Equal(t, "5", rec.Records()[0].Attrs["version"])
+
+	old, err := up.Invites().Peek(ctx, []byte("code-1"), now)
+	require.NoError(t, err)
+	assert.Equal(t, core.InviteAppConnect, old.Kind)
+	assert.Empty(t, old.ApprovedFrom)
+
+	grant := core.Invite{ID: "inv_2", TokenHash: []byte("code-2"), Kind: core.InviteAppConnect, AccountID: "acc_1",
+		Name: "Alice", CreatedBy: "per_1", PersonID: "per_1", CreatedAt: now, ExpiresAt: now.Add(2 * time.Minute),
+		Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", ApprovedFrom: "198.51.100.10"}
+	require.NoError(t, up.Invites().Create(ctx, grant))
+	got, err := up.Invites().Peek(ctx, grant.TokenHash, now)
+	require.NoError(t, err)
+	assert.Equal(t, grant, got)
+}

@@ -71,14 +71,14 @@ func TestCompatNative(t *testing.T) {
 }
 
 // TestCompatAppConnect pins the documents of v0.6.0's app connect (testdata/compat/appconnect.invites.json): a grant
-// with its challenge and the device link of an exchange with its grant. Every other invite keeps its document
-// without the two fields (TestCompatWrite, TestCompatNative).
+// with its challenge and approving address, and the device link of an exchange with its grant. Every other invite
+// keeps its document without these fields (TestCompatWrite, TestCompatNative).
 func TestCompatAppConnect(t *testing.T) {
 	ctx := t.Context()
 	invites := []core.Invite{
 		{ID: "inv_appgrant", TokenHash: []byte("tok-grant"), Kind: core.InviteAppConnect, AccountID: "acc_fixture1",
-			Name: "Alice", CreatedBy: "per_owner", PersonID: "per_owner", CreatedAt: t0, ExpiresAt: t0.Add(5 * time.Minute),
-			Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+			Name: "Alice", CreatedBy: "per_owner", PersonID: "per_owner", CreatedAt: t0, ExpiresAt: t0.Add(2 * time.Minute),
+			Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", ApprovedFrom: "198.51.100.10"},
 		{ID: "inv_applink", TokenHash: []byte("tok-applink"), Kind: core.InviteDevice, AccountID: "acc_fixture1",
 			Name: "Alice", CreatedBy: "per_owner", PersonID: "per_owner", CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute),
 			AppGrant: "inv_appgrant"},

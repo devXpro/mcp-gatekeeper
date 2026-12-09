@@ -114,8 +114,9 @@ func TestAppConnectEndToEnd(t *testing.T) {
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
 	code := decodeAs[appCodeBody](t, rec)
 	e.secret(code.Code)
-	assert.Equal(t, rfc3339(e.clock.Now().Add(5*time.Minute)), code.ExpiresAt)
+	assert.Equal(t, rfc3339(e.clock.Now().Add(2*time.Minute)), code.ExpiresAt)
 	grant := e.grantOf(code.Code)
+	assert.Equal(t, web.ip, grant.ApprovedFrom)
 	assert.Equal(t, core.InviteAppConnect, grant.Kind)
 	assert.Equal(t, challenge, grant.Challenge)
 	assert.Equal(t, core.PersonID(vecUserHandle), grant.PersonID)
@@ -131,6 +132,7 @@ func TestAppConnectEndToEnd(t *testing.T) {
 	// The app exchanges the code with its verifier.
 	app := e.app()
 	e.clock.Add(time.Minute)
+	assert.Equal(t, web.ip, app.ip, "the same phone, the same address")
 	rec = app.exchangeApp(code.Code, verifier)
 	wantStatus(t, rec, http.StatusOK)
 	assert.Equal(t, "no-store", rec.Header().Get("Cache-Control"))
@@ -148,7 +150,9 @@ func TestAppConnectEndToEnd(t *testing.T) {
 	assert.Equal(t, "auth.app-connect.exchange", entry.Action)
 	assert.Equal(t, core.PersonID(vecUserHandle), entry.Actor)
 	assert.Equal(t, vecUserHandle, entry.Target)
-	assert.Equal(t, map[string]string{"grant": grant.ID, "invite": stored.ID}, entry.Detail)
+	assert.Equal(t, map[string]string{"grant": grant.ID, "invite": stored.ID, "approved_from": web.ip,
+		"address_changed": "false"}, entry.Detail)
+	assert.Equal(t, app.ip, entry.IP)
 	wantError(t, app.exchangeApp(code.Code, verifier), http.StatusNotFound, "not_found")
 
 	// Not one of the person's pending device links.
@@ -164,6 +168,16 @@ func TestAppConnectEndToEnd(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(opts, &o))
 	e.fixChallenge(o.Challenge, v.Registration.Challenge)
+	// The link is for the native app: a cookie redemption is refused before the ceremony is taken, which stays.
+	for _, transport := range []string{"", "cookie"} {
+		body := map[string]any{"credential": v.Registration.Credential}
+		if transport != "" {
+			body["session_transport"] = transport
+		}
+		refused := wantError(t, app.do(http.MethodPost, "/api/auth/register/finish", body), http.StatusBadRequest,
+			"invalid")
+		assert.Contains(t, refused.Message, `session_transport "header"`)
+	}
 	rec = app.do(http.MethodPost, "/api/auth/register/finish", map[string]any{"credential": v.Registration.Credential,
 		"session_transport": "header"})
 	wantStatus(t, rec, http.StatusOK)
@@ -302,6 +316,12 @@ func TestAppConnectExchange(t *testing.T) {
 	assert.True(t, e.logged("auth: an app connect exchange was refused", "reason", "verifier"))
 	link := app.exchanged(code, verifier)
 	assert.NotNil(t, e.grantOf(code).UsedAt)
+	// Approved from one address and exchanged from another: the audit entry shows both and says so.
+	entry := e.lastAudit()
+	assert.Equal(t, "auth.app-connect.exchange", entry.Action)
+	assert.Equal(t, app.ip, entry.IP)
+	assert.Equal(t, web.ip, entry.Detail["approved_from"])
+	assert.Equal(t, "true", entry.Detail["address_changed"])
 
 	// Used: refused the same way.
 	notFound(app.exchangeApp(code, verifier), "a used code")

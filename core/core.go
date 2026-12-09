@@ -217,6 +217,9 @@ type Invite struct {
 	Challenge string
 	// AppGrant is the id of the app connect grant whose exchange made this device link; empty for every other link.
 	AppGrant string
+	// ApprovedFrom is the client address an app connect grant was approved from, which the exchange's audit entry
+	// puts beside its own; empty for the other kinds.
+	ApprovedFrom string
 }
 
 // Assistant is the AI product behind an OAuth client.

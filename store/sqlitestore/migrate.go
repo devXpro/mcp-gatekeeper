@@ -178,6 +178,11 @@ ALTER TABLE gk_invites ADD COLUMN challenge TEXT NOT NULL DEFAULT '';
 -- A device link made by an app connect exchange names its grant; '' for every other link.
 ALTER TABLE gk_invites ADD COLUMN app_grant TEXT NOT NULL DEFAULT '';
 `},
+	{Version: 5, Name: "app connect: the approving address", SQL: `
+-- An app connect grant keeps the client address it was approved from, for the exchange's audit entry; '' for the
+-- other kinds.
+ALTER TABLE gk_invites ADD COLUMN approved_from TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // validateMigrations checks an application's list.

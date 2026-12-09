@@ -134,6 +134,7 @@ type registration struct {
 	newAccount  bool           // the first setup: the account is created
 	accountName string         // the new account's name; otherwise a new name ("" keeps it)
 	exclude     bool           // excludeCredentials lists the person's passkeys (a setup link after reset-access, a device link)
+	appLink     bool           // a device link an app connect exchange made: redeemed only into a header session
 }
 
 // registerBegin starts a passkey registration with a setup link, an invite, a device link or a recovery link. name is
@@ -204,8 +205,9 @@ func (a *Auth) planRegistration(ctx context.Context, inv core.Invite, name, acco
 			return nil, "", err
 		}
 		// A recovery wipes the old passkeys, so none is excluded: an authenticator that still holds one makes another.
-		return &registration{kind: inv.Kind, inviteID: inv.ID, tokenHash: inv.TokenHash, person: person.ID,
-			account: person.AccountID, exclude: inv.Kind == core.InviteDevice}, person.Name, nil
+		reg := &registration{kind: inv.Kind, inviteID: inv.ID, tokenHash: inv.TokenHash, person: person.ID,
+			account: person.AccountID, exclude: inv.Kind == core.InviteDevice, appLink: inv.AppGrant != ""}
+		return reg, person.Name, nil
 	}
 	name, err := optionalName("name", name)
 	if err != nil {
@@ -267,8 +269,9 @@ func cmpOr(v ...string) string {
 
 // registerFinish verifies the new passkey and, in one transaction, uses the token, creates the person (and the first
 // account) or, for a device or recovery link, finds the person again under the link's rules, stores the passkey and
-// opens a session of the transport the body asks for (session_transport, checked before the ceremony is taken). A
-// recovery link also wipes the person's passkeys, sessions and pending links and leaves them the recovery notice; one
+// opens a session of the transport the body asks for (session_transport, checked before the ceremony is taken; the
+// device link of an app connect exchange takes only "header", else 400 invalid and the ceremony stays). A recovery
+// link also wipes the person's passkeys, sessions and pending links and leaves them the recovery notice; one
 // whose rules no longer hold stays used. Then it answers as a sign-in does.
 func (a *Auth) registerFinish(w http.ResponseWriter, r *http.Request) {
 	var body finishBody
@@ -288,7 +291,20 @@ func (a *Auth) registerFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, errNotVerified)
 		return
 	}
-	cer, ok := a.ceremonies.take(parsed.Response.CollectedClientData.Challenge, now, isKind(kindRegister))
+	// The device link of an app connect exchange is for the native app that holds the verifier: a cookie redemption
+	// is refused, and its ceremony stays for the app.
+	cookieForApp := false
+	cer, ok := a.ceremonies.take(parsed.Response.CollectedClientData.Challenge, now, func(c *ceremony) bool {
+		if c.kind != kindRegister {
+			return false
+		}
+		cookieForApp = c.reg.appLink && kind != core.SessionApp
+		return !cookieForApp
+	})
+	if cookieForApp {
+		a.fail(w, r, errAppLinkTransport)
+		return
+	}
 	if !ok {
 		a.fail(w, r, errCeremony)
 		return
@@ -324,6 +340,9 @@ func (a *Auth) registerFinish(w http.ResponseWriter, r *http.Request) {
 		}
 		if inv.ID != reg.inviteID || inv.Kind != reg.kind || termEnded(inv, now) {
 			return errToken
+		}
+		if inv.AppGrant != "" && kind != core.SessionApp {
+			return errAppLinkTransport
 		}
 		var owner core.PersonID // the person whose passkey the credential may already be: a recovery replaces it
 		switch inv.Kind {
