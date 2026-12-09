@@ -43,6 +43,8 @@ func runRaces(t *testing.T, open func(*testing.T) store.Store, pause pauseMode) 
 	t.Run("RecoveryEvictsRequestsInFlight", func(t *testing.T) { testRecoveryEvictsRequestsInFlight(t, open, pause) })
 	t.Run("DeviceLinkLimit", func(t *testing.T) { testDeviceLinkLimitRace(t, open) })
 	t.Run("OneLiveRecoveryLink", func(t *testing.T) { testOneLiveRecoveryLink(t, open) })
+	t.Run("AppGrantLimit", func(t *testing.T) { testAppGrantLimitRace(t, open) })
+	t.Run("AppConnectExchangeOnce", func(t *testing.T) { testAppConnectExchangeOnce(t, open) })
 }
 
 // pauseMode is where pausingStore holds a request of the old session.
@@ -99,7 +101,7 @@ func (s pausingSessions) Lock(ctx context.Context, idHash []byte) error {
 	return s.SessionStore.Lock(ctx, idHash)
 }
 
-// raceSite is one site over a real store: Auth with native sessions, device links and recovery, Alice (owner and
+// raceSite is one site over a real store: Auth with native sessions, device links, recovery and app connect, Alice (owner and
 // superadmin), Bella (member) and Dana (co-owner).
 type raceSite struct {
 	*env
@@ -116,7 +118,7 @@ func newRaceSite(t *testing.T, st store.Store) *raceSite {
 	a, err := New(Options{
 		Site:  core.Site{PublicURL: testOrigin, RPID: testHost, ClientIP: core.ClientIPCloudflare},
 		Brand: testBrand, Store: st, Logger: log, Clock: clk.Now, NativeSessions: true, DeviceLinks: true,
-		Recovery: true,
+		Recovery: true, AppConnect: true,
 	})
 	require.NoError(t, err)
 	mux := http.NewServeMux()
@@ -272,4 +274,56 @@ func testOneLiveRecoveryLink(t *testing.T, open func(*testing.T) store.Store) {
 	require.NotNil(t, me.PendingRecovery)
 	assert.Equal(t, live[0].CreatedBy, me.PendingRecovery.CreatedBy.ID)
 	assert.Equal(t, rfc3339(live[0].ExpiresAt), me.PendingRecovery.ExpiresAt)
+}
+
+// testAppGrantLimitRace: approvals from several sessions of one person at once never get past five live app connect
+// grants.
+func testAppGrantLimitRace(t *testing.T, open func(*testing.T) store.Store) {
+	s := newRaceSite(t, open(t))
+	tabs := make([]*browser, 3)
+	for i := range tabs {
+		tabs[i] = s.signedIn(s.bella)
+	}
+	_, challenge := s.pkce()
+	for range maxAppGrants - 1 {
+		tabs[0].approved(challenge)
+	}
+	const n = 6
+	codes := make([]int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { codes[i] = tabs[i%len(tabs)].approveApp(challenge).Code })
+	}
+	wg.Wait()
+	created := 0
+	for _, c := range codes {
+		if c == http.StatusCreated {
+			created++
+		} else {
+			assert.Equal(t, http.StatusConflict, c)
+		}
+	}
+	assert.Equal(t, 1, created, "one request takes the fifth place: %v", codes)
+	assert.Len(t, s.liveLinks(core.InviteAppConnect, s.bella.ID), maxAppGrants)
+}
+
+// testAppConnectExchangeOnce: exchanges of one code at once make one device link; the others are refused.
+func testAppConnectExchangeOnce(t *testing.T, open func(*testing.T) store.Store) {
+	s := newRaceSite(t, open(t))
+	verifier, challenge := s.pkce()
+	code := s.signedIn(s.dana).approved(challenge).Code
+	const n = 4
+	codes := make([]int, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		b := s.app()
+		b.ip = fmt.Sprintf("203.0.113.%d", i+1)
+		wg.Go(func() { codes[i] = b.exchangeApp(code, verifier).Code })
+	}
+	wg.Wait()
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusNotFound, http.StatusNotFound, http.StatusNotFound}, codes)
+	links := s.liveLinks(core.InviteDevice, s.dana.ID)
+	require.Len(t, links, 1)
+	assert.NotEmpty(t, links[0].AppGrant)
+	assert.Empty(t, s.liveLinks(core.InviteAppConnect, s.dana.ID), "the grant is used")
 }

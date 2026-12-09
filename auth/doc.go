@@ -35,7 +35,10 @@
 // for package people (core.MayRecover). StillSignedIn (core.SessionChecker) checks a session again inside the
 // transaction of a write that hands out access, so a recovery that commits meanwhile wins. Options.Apps names an app's passkeys and sessions, Options.ExtraOrigins adds WebAuthn origins,
 // Options.OperatorLinks adds the issue-link admin command, and Discovery is the gatekeeper's part of an application's
-// discovery document. The contract is docs/NATIVE.md.
+// discovery document. Options.AppConnect lets a native app connect through the site's own web page in a system browser
+// sheet: the person approves with their passkey (POST /api/me/app-connect, a one-time code bound to the app's PKCE
+// challenge), and the app exchanges the code with its verifier for a device link (POST /api/auth/app-connect/token).
+// The contract is docs/NATIVE.md.
 //
 // # Access terms
 //
@@ -88,7 +91,8 @@
 // Every mutating call needs Brand.CSRFHeader: 1 (e.g. X-Acme-Hub), and an Origin and a Sec-Fetch-Site, when
 // the browser sends them, of the public URL and same-origin. Rate limits have separate buckets per class: auth/token
 // and registration per client address (20 a minute); sign-in per client address, counting begins (30) and failed
-// finishes (10); step-up and a new passkey per session the same way. No bucket is shared by all clients.
+// finishes (10); step-up and a new passkey per session the same way; the app connect approval per session (30) and
+// its exchange per client address (20). No bucket is shared by all clients.
 // The client address is core.ClientIP; IPv6 counts per /64.
 //
 // # Audit and logs
@@ -96,12 +100,13 @@
 // Audit actions: auth.register, auth.join, auth.login, auth.login.fail (a system entry), auth.stepup,
 // auth.stepup.fail, auth.logout, auth.sessions.revoke, auth.session.revoke, auth.passkey.add, auth.passkey.rename,
 // auth.passkey.delete, auth.device-link.create, auth.device-link.revoke, auth.device, auth.recover,
-// admin.setup-link, admin.reset-access and admin.issue-link. auth.login.fail is coalesced: at most one entry per address group (an IPv4
-// address or an IPv6 /64, which is also its IP) a minute, with detail count = the failures since the group's
-// previous entry. admin.setup-link and admin.reset-access name the admin socket's peer (detail peer_pid and
-// peer_exe, when the socket knew them, and peer_chain, who started it, when known; review GK-5); an in-process setup
-// link has detail via=in-process. Tokens, cookies, links, challenges and credentials never reach a log or an audit
-// entry; a failed ceremony logs only the name of the check that failed.
+// auth.app-connect.approve, auth.app-connect.exchange, admin.setup-link, admin.reset-access and admin.issue-link.
+// auth.login.fail is coalesced: at most one entry per address group (an IPv4 address or an IPv6 /64, which is also
+// its IP) a minute, with detail count = the failures since the group's previous entry. admin.setup-link and
+// admin.reset-access name the admin socket's peer (detail peer_pid and peer_exe, when the socket knew them, and
+// peer_chain, who started it, when known; review GK-5); an in-process setup link has detail via=in-process. Tokens,
+// cookies, links, challenges, app connect codes and verifiers, and credentials never reach a log or an audit entry; a
+// failed ceremony logs only the name of the check that failed.
 //
 // The hourly sweep also purges what has expired from a store that cannot expire rows by itself (store.Purger, e.g.
 // sqlitestore; review GK-3). Texts that name the application use core.Brand.AppWord ("hub" by default, review
@@ -130,4 +135,6 @@
 //	POST   /api/me/device-links         session + step-up (Options.DeviceLinks)
 //	GET    /api/me/device-links         session (Options.DeviceLinks)
 //	DELETE /api/me/device-links/{id}    session (Options.DeviceLinks)
+//	POST   /api/me/app-connect           browser session + step-up (Options.AppConnect)
+//	POST   /api/auth/app-connect/token   a native client, no session (Options.AppConnect)
 package auth

@@ -86,6 +86,12 @@ type Options struct {
 	// OperatorLinks adds the admin command issue-link (with Admin set): a device link with a token the operator
 	// supplies on standard input, e.g. for a demo server that is reset every night. It needs DeviceLinks.
 	OperatorLinks bool
+	// AppConnect adds app connect (docs/NATIVE.md, "App connect"): a native app opens the site's own web page in a
+	// system browser sheet with a PKCE challenge, the person approves it there (POST /api/me/app-connect), and the
+	// app exchanges the one-time code it gets back with its verifier for a device link (POST
+	// /api/auth/app-connect/token), which it redeems with the header transport. It needs NativeSessions and
+	// DeviceLinks. Off, both routes are absent and Discovery does not report it.
+	AppConnect bool
 }
 
 // Auth is the passkey, session and invite service. It is safe for concurrent use.
@@ -104,6 +110,7 @@ type Auth struct {
 	deviceLinks   bool
 	recovery      bool
 	operatorLinks bool
+	appConnect    bool
 	apps          []App
 
 	ceremonies *ceremonies
@@ -142,6 +149,10 @@ func New(o Options) (*Auth, error) {
 	if o.OperatorLinks && !o.DeviceLinks {
 		return nil, errors.New("auth: OperatorLinks issues device links, so it needs DeviceLinks")
 	}
+	if o.AppConnect && (!o.NativeSessions || !o.DeviceLinks) {
+		return nil, errors.New("auth: AppConnect hands a native app a device link that it redeems with the header " +
+			"transport, so it needs NativeSessions and DeviceLinks")
+	}
 	apps, err := checkApps(o.Apps)
 	if err != nil {
 		return nil, err
@@ -170,7 +181,7 @@ func New(o Options) (*Auth, error) {
 		adminCLI: adminCLI, steps: append([]ResetStep(nil), o.ResetSteps...), onReset: o.OnAccessReset,
 		ceremonies: newCeremonies(), limits: newLimits(), fails: newFailedLogins(),
 		native: o.NativeSessions, deviceLinks: o.DeviceLinks, recovery: o.Recovery, operatorLinks: o.OperatorLinks,
-		apps: apps,
+		appConnect: o.AppConnect, apps: apps,
 	}
 	if o.Admin != nil {
 		if err := o.Admin.Add(a.AdminCommands()...); err != nil {
@@ -325,6 +336,11 @@ func (a *Auth) sweep(ctx context.Context) {
 //	POST   /api/me/device-links         session + step-up: a one-time link that adds a passkey to the person
 //	GET    /api/me/device-links         session: the person's pending device links
 //	DELETE /api/me/device-links/{id}    session: withdraw one
+//
+// With Options.AppConnect:
+//
+//	POST   /api/me/app-connect           browser session + step-up: approve a native app, answer its one-time code
+//	POST   /api/auth/app-connect/token   a native client, no session: the code and its verifier for a device link
 func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 	route := func(pattern string, h http.HandlerFunc, mw ...core.Middleware) {
 		var next http.Handler = h
@@ -355,6 +371,11 @@ func (a *Auth) RegisterRoutes(mux *http.ServeMux) {
 		route("POST /api/me/device-links", a.createDeviceLink, a.RequireViewer, a.RequireStepUp)
 		route("GET /api/me/device-links", a.listDeviceLinks, a.RequireViewer)
 		route("DELETE /api/me/device-links/{id}", a.revokeDeviceLink, a.RequireViewer)
+	}
+	if a.appConnect {
+		route("POST /api/me/app-connect", a.approveAppConnect, a.guard(rateAppConnect), a.RequireViewer, a.browserOnly,
+			a.RequireStepUp)
+		route("POST /api/auth/app-connect/token", a.exchangeAppConnect, a.guard(rateAppExchange))
 	}
 }
 

@@ -32,7 +32,7 @@ const (
 
 // native turns on everything of native clients.
 func native(o *Options) {
-	o.NativeSessions, o.DeviceLinks, o.OperatorLinks, o.Recovery = true, true, true, true
+	o.NativeSessions, o.DeviceLinks, o.OperatorLinks, o.Recovery, o.AppConnect = true, true, true, true, true
 	o.Apps = []App{{Name: appName, AAGUID: appAAGUID, Product: "ExampleApp"}}
 }
 
@@ -989,12 +989,12 @@ func TestDiscovery(t *testing.T) {
 	e := newEnv(t, native)
 	d := e.a.Discovery()
 	assert.Equal(t, Discovery{NativeLevel: 1, PublicURL: testOrigin, RPID: testHost, CSRFHeader: csrfHeader,
-		SessionScheme: "Session", NativeSessions: true, DeviceLinks: true, Recovery: true}, d)
+		SessionScheme: "Session", NativeSessions: true, DeviceLinks: true, Recovery: true, AppConnect: true}, d)
 	raw, err := json.Marshal(d)
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"native_level":1,"public_url":"https://hub.example.com","rp_id":"hub.example.com",
 		"csrf_header":"X-Acme-Hub","session_scheme":"Session","native_sessions":true,"device_links":true,
-		"recovery":true}`, string(raw))
+		"recovery":true,"app_connect":true}`, string(raw))
 	assert.False(t, newEnv(t).a.Discovery().Recovery, "recovery is reported as auth.Options.Recovery says")
 }
 

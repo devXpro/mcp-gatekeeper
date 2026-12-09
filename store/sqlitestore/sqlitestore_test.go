@@ -95,9 +95,9 @@ func TestMigrations(t *testing.T) {
 	// A fresh file gets the gatekeeper's schema and the application's first step.
 	s, err := sqlitestore.Open(ctx, sqlitestore.Options{Path: path, Migrations: []sqlitestore.Migration{app1}, Logger: log})
 	require.NoError(t, err)
-	assert.Equal(t, []int{1, 2, 3}, versions(s, "gatekeeper"))
+	assert.Equal(t, []int{1, 2, 3, 4}, versions(s, "gatekeeper"))
 	assert.Equal(t, []int{1}, versions(s, "app"))
-	assert.Len(t, rec.Records(), 4, "one log line per applied step")
+	assert.Len(t, rec.Records(), 5, "one log line per applied step")
 	require.NoError(t, s.Accounts().Create(ctx, core.Account{ID: "acc_1", Name: "A", CreatedAt: time.Now()}))
 	_, err = s.Conn(ctx).ExecContext(ctx, `INSERT INTO notes (body) VALUES ('kept')`)
 	require.NoError(t, err)

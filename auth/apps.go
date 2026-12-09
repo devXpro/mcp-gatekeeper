@@ -148,11 +148,13 @@ type Discovery struct {
 	NativeSessions bool   `json:"native_sessions"`
 	DeviceLinks    bool   `json:"device_links"`
 	Recovery       bool   `json:"recovery"`
+	// AppConnect is Options.AppConnect; absent while it is off, so the document is v0.5.0's.
+	AppConnect bool `json:"app_connect,omitempty"`
 }
 
 // Discovery returns the gatekeeper's part of the discovery document. It holds nothing secret.
 func (a *Auth) Discovery() Discovery {
 	return Discovery{NativeLevel: NativeLevel, PublicURL: a.site.PublicURL, RPID: a.site.RPID,
 		CSRFHeader: a.brand.CSRFHeader, SessionScheme: SessionScheme, NativeSessions: a.native,
-		DeviceLinks: a.deviceLinks, Recovery: a.recovery}
+		DeviceLinks: a.deviceLinks, Recovery: a.recovery, AppConnect: a.appConnect}
 }

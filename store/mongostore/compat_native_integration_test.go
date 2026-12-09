@@ -69,3 +69,31 @@ func TestCompatNative(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []core.Invite{invites[0]}, live)
 }
+
+// TestCompatAppConnect pins the documents of v0.6.0's app connect (testdata/compat/appconnect.invites.json): a grant
+// with its challenge and the device link of an exchange with its grant. Every other invite keeps its document
+// without the two fields (TestCompatWrite, TestCompatNative).
+func TestCompatAppConnect(t *testing.T) {
+	ctx := t.Context()
+	invites := []core.Invite{
+		{ID: "inv_appgrant", TokenHash: []byte("tok-grant"), Kind: core.InviteAppConnect, AccountID: "acc_fixture1",
+			Name: "Alice", CreatedBy: "per_owner", PersonID: "per_owner", CreatedAt: t0, ExpiresAt: t0.Add(5 * time.Minute),
+			Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		{ID: "inv_applink", TokenHash: []byte("tok-applink"), Kind: core.InviteDevice, AccountID: "acc_fixture1",
+			Name: "Alice", CreatedBy: "per_owner", PersonID: "per_owner", CreatedAt: t0, ExpiresAt: t0.Add(10 * time.Minute),
+			AppGrant: "inv_appgrant"},
+	}
+	s, dbName := newStoreDB(t)
+	db := rawDB(t, dbName)
+	for _, v := range invites {
+		require.NoError(t, s.Invites().Create(ctx, v))
+	}
+	assert.Equal(t, loadDocs(t, "appconnect.invites.json"), dumpDocs(t, db, "invites"))
+
+	r, dbName := newStoreDB(t)
+	_, err := rawDB(t, dbName).Collection("invites").InsertMany(ctx, loadDocs(t, "appconnect.invites.json"))
+	require.NoError(t, err)
+	live, err := r.Invites().ListByAccount(ctx, "acc_fixture1")
+	require.NoError(t, err)
+	assert.Equal(t, invites, live)
+}

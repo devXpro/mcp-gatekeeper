@@ -25,7 +25,9 @@ var (
 		message: "no such device link", cause: core.ErrNotFound}
 )
 
-// pendingDeviceLinks are the live device links of person p in account acc (ctx may carry a transaction).
+// pendingDeviceLinks are the live device links person p made in account acc (ctx may carry a transaction): what the
+// person lists, withdraws and is limited to five of. The links of app connect exchanges are not among them: they live
+// 10 minutes, and the app that holds one redeems it at once.
 func (a *Auth) pendingDeviceLinks(ctx context.Context, acc core.AccountID, p core.PersonID,
 	now time.Time) ([]core.Invite, error) {
 	list, err := a.st.Invites().ListByAccount(ctx, acc)
@@ -33,19 +35,22 @@ func (a *Auth) pendingDeviceLinks(ctx context.Context, acc core.AccountID, p cor
 		return nil, fmt.Errorf("auth: list the links: %w", err)
 	}
 	return slices.DeleteFunc(list, func(inv core.Invite) bool {
-		return inv.Kind != core.InviteDevice || inv.PersonID != p || inv.CreatedBy != p || !inv.ExpiresAt.After(now)
+		return inv.Kind != core.InviteDevice || inv.PersonID != p || inv.CreatedBy != p || inv.AppGrant != "" ||
+			!inv.ExpiresAt.After(now)
 	}), nil
 }
 
-// withdrawDeviceLinks withdraws every live device link of person p in account acc, the operator's included, inside the
-// caller's transaction (ctx): the remedies of a stolen session or device (rotateIn) end them with the sessions.
+// withdrawDeviceLinks withdraws every live device link of person p in account acc, the operator's and app connect's
+// included, and every live app connect grant of p, inside the caller's transaction (ctx): the remedies of a stolen
+// session or device (rotateIn) end them with the sessions.
 func (a *Auth) withdrawDeviceLinks(ctx context.Context, acc core.AccountID, p core.PersonID, now time.Time) error {
 	list, err := a.st.Invites().ListByAccount(ctx, acc)
 	if err != nil {
 		return fmt.Errorf("auth: list the links: %w", err)
 	}
 	for _, inv := range list {
-		if inv.Kind == core.InviteDevice && inv.PersonID == p && inv.ExpiresAt.After(now) {
+		if (inv.Kind == core.InviteDevice || inv.Kind == core.InviteAppConnect) && inv.PersonID == p &&
+			inv.ExpiresAt.After(now) {
 			if err := a.st.Invites().Revoke(ctx, inv.ID, now); err != nil {
 				return fmt.Errorf("auth: withdraw a device link: %w", err)
 			}
@@ -54,11 +59,13 @@ func (a *Auth) withdrawDeviceLinks(ctx context.Context, acc core.AccountID, p co
 	return nil
 }
 
-// storeDeviceLink stores a device link of person p with token, inside the caller's transaction (ctx).
-func (a *Auth) storeDeviceLink(ctx context.Context, p core.Person, token string, now time.Time) (IssuedInvite, error) {
+// storeDeviceLink stores a device link of person p with token that lives ttl, inside the caller's transaction (ctx).
+// grant is the id of the app connect grant whose exchange makes it, "" otherwise.
+func (a *Auth) storeDeviceLink(ctx context.Context, p core.Person, token string, now time.Time, ttl time.Duration,
+	grant string) (IssuedInvite, error) {
 	inv := core.Invite{ID: core.NewID(core.PrefixInvite), TokenHash: hashToken(token), Kind: core.InviteDevice,
 		AccountID: p.AccountID, Name: p.Name, CreatedBy: p.ID, PersonID: p.ID, CreatedAt: now,
-		ExpiresAt: now.Add(InviteTTL)}
+		ExpiresAt: now.Add(ttl), AppGrant: grant}
 	if err := a.st.Invites().Create(ctx, inv); err != nil {
 		return IssuedInvite{}, fmt.Errorf("auth: store a device link: %w", err)
 	}
@@ -97,7 +104,7 @@ func (a *Auth) createDeviceLink(w http.ResponseWriter, r *http.Request) {
 		if len(pending) >= maxDeviceLinks {
 			return errTooManyDeviceLinks
 		}
-		link, err = a.storeDeviceLink(ctx, v.Person, newToken(), now)
+		link, err = a.storeDeviceLink(ctx, v.Person, newToken(), now, InviteTTL, "")
 		return err
 	})
 	if err != nil {
@@ -184,7 +191,7 @@ func (a *Auth) cmdIssueLink(ctx context.Context, inv adminsock.Invocation) error
 			return err
 		}
 		// The token hash is unique in the store: a token issued before is a conflict.
-		link, err = a.storeDeviceLink(ctx, p, token, now)
+		link, err = a.storeDeviceLink(ctx, p, token, now, InviteTTL, "")
 		return err
 	})
 	if err != nil {

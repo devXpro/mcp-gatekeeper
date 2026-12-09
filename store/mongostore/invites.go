@@ -25,8 +25,12 @@ type inviteDoc struct {
 	// Absent on an invite that offers neither, like the original documents.
 	AccessUntil *time.Time `bson:"access_until,omitempty"`
 	Permissions []string   `bson:"permissions,omitempty"`
-	// Only on device and recovery links.
+	// Only on device and recovery links and app connect grants.
 	PersonID string `bson:"person_id,omitempty"`
+	// Only on an app connect grant.
+	Challenge string `bson:"challenge,omitempty"`
+	// Only on a device link an app connect exchange made.
+	AppGrant string `bson:"app_grant,omitempty"`
 }
 
 func (d inviteDoc) toCore() core.Invite {
@@ -35,6 +39,7 @@ func (d inviteDoc) toCore() core.Invite {
 		Name: d.Name, CreatedBy: core.PersonID(d.CreatedBy), CreatedAt: utc(d.CreatedAt), ExpiresAt: utc(d.ExpiresAt),
 		UsedAt: optTime(d.UsedAt), RevokedAt: optTime(d.RevokedAt),
 		AccessUntil: optTime(d.AccessUntil), Permissions: d.Permissions, PersonID: core.PersonID(d.PersonID),
+		Challenge: d.Challenge, AppGrant: d.AppGrant,
 	}
 }
 
@@ -46,6 +51,7 @@ func (i inviteStore) Create(ctx context.Context, inv core.Invite) error {
 		CreatedBy: string(inv.CreatedBy), CreatedAt: inv.CreatedAt, ExpiresAt: inv.ExpiresAt,
 		UsedAt: optTime(inv.UsedAt), RevokedAt: optTime(inv.RevokedAt),
 		AccessUntil: optTime(inv.AccessUntil), Permissions: inv.Permissions, PersonID: string(inv.PersonID),
+		Challenge: inv.Challenge, AppGrant: inv.AppGrant,
 	})
 }
 

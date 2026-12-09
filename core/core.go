@@ -187,6 +187,10 @@ const (
 	InviteDevice InviteKind = "device"
 	// InviteRecovery replaces PersonID's passkeys and sessions with a new passkey, made by CreatedBy (MayRecover).
 	InviteRecovery InviteKind = "recovery"
+	// InviteAppConnect is an app connect grant: PersonID approved a native app on the web page, and the one-time code
+	// (whose hash is TokenHash) gets the app a device link only with the verifier of Challenge. It is never a link:
+	// POST /api/auth/token and the registration refuse it.
+	InviteAppConnect InviteKind = "app-connect"
 )
 
 // Invite is a one-time link. Only the sha256 of the token is stored.
@@ -205,9 +209,14 @@ type Invite struct {
 	// Person). ExpiresAt is the link's life; AccessUntil is the person's.
 	AccessUntil *time.Time
 	Permissions []string
-	// PersonID is the person a device link adds a passkey to, or whom a recovery link restores; empty for the other
-	// kinds.
+	// PersonID is the person a device link adds a passkey to, or whom a recovery link restores, or who approved an
+	// app connect grant; empty for the other kinds.
 	PersonID PersonID
+	// Challenge is an app connect grant's PKCE challenge, base64url(SHA-256(verifier)) without padding; empty for the
+	// other kinds.
+	Challenge string
+	// AppGrant is the id of the app connect grant whose exchange made this device link; empty for every other link.
+	AppGrant string
 }
 
 // Assistant is the AI product behind an OAuth client.

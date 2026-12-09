@@ -304,3 +304,46 @@ func testLockConflicts(t *testing.T, open Open) {
 		assert.Len(t, made, 1, "%s: one link, whatever ran at the same time", tc.kind)
 	}
 }
+
+// testInviteAppConnect: an app connect grant keeps its challenge, and the device link its exchange made names the
+// grant (docs/NATIVE.md, "App connect"); every other invite has neither.
+func testInviteAppConnect(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	now := ms()
+	a := seedAccount(t, s, "Family")
+	grant := core.Invite{ID: "inv_grant", TokenHash: hash("code"), Kind: core.InviteAppConnect, AccountID: a.ID,
+		Name: "Alice", CreatedBy: "per_alice", PersonID: "per_alice", CreatedAt: now, ExpiresAt: now.Add(5 * time.Minute),
+		Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"}
+	link := core.Invite{ID: "inv_link", TokenHash: hash("link"), Kind: core.InviteDevice, AccountID: a.ID,
+		Name: "Alice", CreatedBy: "per_alice", PersonID: "per_alice", CreatedAt: now.Add(time.Second),
+		ExpiresAt: now.Add(10 * time.Minute), AppGrant: "inv_grant"}
+	member := core.Invite{ID: "inv_member", TokenHash: hash("member"), Kind: core.InviteMember, AccountID: a.ID,
+		Name: "Bella", CreatedBy: "per_alice", CreatedAt: now.Add(2 * time.Second), ExpiresAt: now.Add(24 * time.Hour)}
+	for _, inv := range []core.Invite{grant, link, member} {
+		require.NoError(t, s.Invites().Create(ctx, inv))
+	}
+
+	got, err := s.Invites().Peek(ctx, grant.TokenHash, now)
+	require.NoError(t, err)
+	assert.Equal(t, grant, got)
+	got, err = s.Invites().Peek(ctx, link.TokenHash, now)
+	require.NoError(t, err)
+	assert.Equal(t, link, got)
+	got, err = s.Invites().Peek(ctx, member.TokenHash, now)
+	require.NoError(t, err)
+	assert.Empty(t, got.Challenge, "the other kinds have none")
+	assert.Empty(t, got.AppGrant)
+
+	list, err := s.Invites().ListByAccount(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Equal(t, []core.Invite{grant, link, member}, list)
+
+	used, err := s.Invites().Consume(ctx, grant.TokenHash, now)
+	require.NoError(t, err)
+	require.NotNil(t, used.UsedAt)
+	used.UsedAt = nil
+	assert.Equal(t, grant, used, "Consume returns the grant with its challenge")
+	_, err = s.Invites().Consume(ctx, grant.TokenHash, now)
+	assert.ErrorIs(t, err, core.ErrUsed)
+}

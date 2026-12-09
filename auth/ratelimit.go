@@ -16,7 +16,7 @@ import (
 // is shared by every client: a few addresses could spend it and lock everybody out, and
 // invite tokens are 256-bit, so there is no guessing a shared bucket would slow down.
 const (
-	tokenPerAddress = 20 // auth/token and register begin and finish: requests per minute per client address
+	tokenPerAddress = 20 // auth/token, register begin and finish, the app connect exchange: per minute per address
 	beginsPerKey    = 30 // login, step-up and passkey begins per minute per client address (login) or session
 	failuresPerKey  = 10 // failed login, step-up and passkey finishes per minute per client address or session
 	maxBuckets      = 4096
@@ -149,18 +149,23 @@ const (
 	rateStepUpFinish                       // per session, as rateLoginFinish
 	ratePasskeyBegin                       // per session, as rateLoginBegin
 	ratePasskeyFinish                      // per session, as rateLoginFinish
+	rateAppConnect                         // per session: every approval of an app connect
+	rateAppExchange                        // per client address: every app connect exchange
 )
 
 // limits are the buckets of the auth endpoints.
 type limits struct {
-	token   *limiter // auth/token, register/begin, register/finish, per client address
-	login   *gate    // login/begin and login/finish, per client address
-	stepUp  *gate    // stepup/begin and stepup/finish, per session
-	passkey *gate    // me/passkeys/begin and me/passkeys/finish, per session
+	token    *limiter // auth/token, register/begin, register/finish, per client address
+	login    *gate    // login/begin and login/finish, per client address
+	stepUp   *gate    // stepup/begin and stepup/finish, per session
+	passkey  *gate    // me/passkeys/begin and me/passkeys/finish, per session
+	approve  *limiter // me/app-connect, per session, as many as the ceremony begins
+	exchange *limiter // auth/app-connect/token, per client address, as many as auth/token
 }
 
 func newLimits() limits {
-	return limits{token: newLimiter(tokenPerAddress), login: newGate(), stepUp: newGate(), passkey: newGate()}
+	return limits{token: newLimiter(tokenPerAddress), login: newGate(), stepUp: newGate(), passkey: newGate(),
+		approve: newLimiter(beginsPerKey), exchange: newLimiter(tokenPerAddress)}
 }
 
 func (l limits) admit(rc rateClass, key string, now time.Time) (bool, time.Duration) {
@@ -179,6 +184,10 @@ func (l limits) admit(rc rateClass, key string, now time.Time) (bool, time.Durat
 		return l.passkey.begin(key, now)
 	case ratePasskeyFinish:
 		return l.passkey.finish(key, now)
+	case rateAppConnect:
+		return l.approve.take(key, now)
+	case rateAppExchange:
+		return l.exchange.take(key, now)
 	}
 	return true, 0
 }
@@ -192,13 +201,14 @@ func (l limits) failed(rc rateClass, key string, now time.Time) {
 		l.stepUp.failed(key, now)
 	case ratePasskeyFinish:
 		l.passkey.failed(key, now)
-	case rateToken, rateLoginBegin, rateStepUpBegin, ratePasskeyBegin:
+	case rateToken, rateLoginBegin, rateStepUpBegin, ratePasskeyBegin, rateAppConnect, rateAppExchange:
 	}
 }
 
 // perSession reports whether a class counts per session rather than per client address.
 func (rc rateClass) perSession() bool {
-	return rc == rateStepUpBegin || rc == rateStepUpFinish || rc == ratePasskeyBegin || rc == ratePasskeyFinish
+	return rc == rateStepUpBegin || rc == rateStepUpFinish || rc == ratePasskeyBegin || rc == ratePasskeyFinish ||
+		rc == rateAppConnect
 }
 
 // guard is the start of every auth ceremony endpoint: the CSRF checks and the endpoint's rate limit. After the

@@ -172,6 +172,12 @@ ALTER TABLE gk_people ADD COLUMN recovered_at INTEGER;
 ALTER TABLE gk_people ADD COLUMN recovered_by TEXT;
 ALTER TABLE gk_people ADD COLUMN recovered_by_name TEXT;
 `},
+	{Version: 4, Name: "app connect", SQL: `
+-- An app connect grant (kind 'app-connect') keeps its PKCE challenge; '' for the other kinds.
+ALTER TABLE gk_invites ADD COLUMN challenge TEXT NOT NULL DEFAULT '';
+-- A device link made by an app connect exchange names its grant; '' for every other link.
+ALTER TABLE gk_invites ADD COLUMN app_grant TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // validateMigrations checks an application's list.

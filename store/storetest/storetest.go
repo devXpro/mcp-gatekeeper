@@ -73,6 +73,7 @@ func Run(t *testing.T, open Open) {
 		{"InviteAccess", testInviteAccess},
 		{"InviteConsumeConcurrent", testInviteConsumeConcurrent},
 		{"InvitePerson", testInvitePerson},
+		{"InviteAppConnect", testInviteAppConnect},
 		{"RecoveryNotice", testRecoveryNotice},
 		{"Lock", testLock},
 		{"LockConflicts", testLockConflicts},

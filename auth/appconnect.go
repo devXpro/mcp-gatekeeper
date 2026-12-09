@@ -1,0 +1,214 @@
+package auth
+
+import (
+	"context"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/devXpro/mcp-gatekeeper/core"
+	"github.com/devXpro/mcp-gatekeeper/httpsec"
+)
+
+// App connect (docs/NATIVE.md, "App connect"), OAuth for native apps (RFC 8252) with PKCE (RFC 7636): a native app
+// opens the site's own web page in a system browser sheet with a challenge, base64url(SHA-256(verifier)). The person,
+// signed in there with their passkey, approves (POST /api/me/app-connect) and the page hands the one-time code to the
+// app through the sheet's callback. The app exchanges the code with its verifier (POST /api/auth/app-connect/token)
+// for a device link, which it redeems like any other. A code is worthless without the verifier, which never left the
+// app; it goes back only to the app that opened the sheet, on the person's own phone, so a link to approve someone
+// else's request (device-code phishing) gets the attacker nothing.
+
+const (
+	// AppConnectTTL is the life of an app connect grant, the one-time code the page hands to the app.
+	AppConnectTTL = 5 * time.Minute
+	// AppConnectLinkTTL is the life of the device link an exchange makes; the app redeems it at once.
+	AppConnectLinkTTL = 10 * time.Minute
+	// maxAppGrants is how many live grants one person may have.
+	maxAppGrants = 5
+)
+
+var (
+	errTooManyAppGrants = &apiError{status: http.StatusConflict, code: httpsec.CodeConflict,
+		message: "finish or wait out the other connection: at most 5 may wait", cause: core.ErrConflict}
+	// errAppGrant is every refusal of an exchange, whatever failed: the code, the verifier or the person.
+	errAppGrant = &apiError{status: http.StatusNotFound, code: httpsec.CodeNotFound,
+		message: "the code is not valid: it is unknown, used or expired, or the verifier does not match it",
+		cause:   core.ErrNotFound}
+	errAppConnectNative = &apiError{status: http.StatusBadRequest, code: httpsec.CodeInvalid,
+		message: "a native app is connected from the web page in a browser, not by a native client"}
+)
+
+// browserOnly is middleware after RequireViewer: 400 invalid for a native client's session (the header transport).
+// The approval of app connect happens on the web page, in the browser sheet the app opened.
+func (a *Auth) browserOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if kindOf(viewerOf(r).Session) != core.SessionBrowser {
+			a.fail(w, r, errAppConnectNative)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+type appCodeJSON struct {
+	Code      string `json:"code"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// approveAppConnect is POST /api/me/app-connect {"challenge": "<43 base64url>"} (a browser's session, step-up): the
+// signed-in person lets the app that holds the challenge's verifier connect to them. It stores a grant (an invite of
+// kind core.InviteAppConnect: the code's hash, the challenge, the person and account) that lives 5 minutes and is used
+// once, at most 5 live per person. The transaction checks the session again (StillSignedIn) and locks the person
+// before it counts, as device links do. 201 with the code, which is answered once and never stored, logged or
+// audited; 409 conflict with 5 grants live already.
+func (a *Auth) approveAppConnect(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Challenge string `json:"challenge"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if !wellFormedToken(body.Challenge) {
+		a.fail(w, r, invalid("challenge must be 43 base64url characters: base64url(SHA-256(verifier)) without padding"))
+		return
+	}
+	v := viewerOf(r)
+	now := a.now()
+	code := newToken()
+	grant := core.Invite{ID: core.NewID(core.PrefixInvite), TokenHash: hashToken(code), Kind: core.InviteAppConnect,
+		AccountID: v.Account.ID, Name: v.Person.Name, CreatedBy: v.Person.ID, PersonID: v.Person.ID, CreatedAt: now,
+		ExpiresAt: now.Add(AppConnectTTL), Challenge: body.Challenge}
+	err := a.st.Tx(r.Context(), func(ctx context.Context) error {
+		if err := a.StillSignedIn(ctx, v); err != nil {
+			return err
+		}
+		if err := a.st.People().Lock(ctx, v.Person.ID); err != nil {
+			return fmt.Errorf("auth: lock the person: %w", err)
+		}
+		list, err := a.st.Invites().ListByAccount(ctx, v.Account.ID)
+		if err != nil {
+			return fmt.Errorf("auth: list the links: %w", err)
+		}
+		live := 0
+		for _, inv := range list {
+			if inv.Kind == core.InviteAppConnect && inv.PersonID == v.Person.ID && inv.ExpiresAt.After(now) {
+				live++
+			}
+		}
+		if live >= maxAppGrants {
+			return errTooManyAppGrants
+		}
+		if err := a.st.Invites().Create(ctx, grant); err != nil {
+			return fmt.Errorf("auth: store an app connect grant: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: v.Account.ID, Actor: v.Person.ID,
+		Action: "auth.app-connect.approve", Target: string(v.Person.ID), Detail: map[string]string{"grant": grant.ID},
+		IP: a.clientIP(r)})
+	writeJSON(w, http.StatusCreated, appCodeJSON{Code: code, ExpiresAt: rfc3339(grant.ExpiresAt)})
+}
+
+type appLinkJSON struct {
+	Token     string `json:"token"`
+	ExpiresAt string `json:"expires_at"`
+}
+
+// exchangeAppConnect is POST /api/auth/app-connect/token {"code": "<43>", "verifier": "<43>"}, for a native client
+// only (a request with a browser's headers is 400 invalid, as for session_transport "header"), without a session.
+// The code must be a live grant's, base64url(SHA-256(verifier)) must equal its challenge (compared in constant time),
+// and its person must exist, be active and be in its account. Then, in one transaction, the grant is used (of two
+// exchanges one wins) and a device link of the person is made: 10 minutes, not counted among the person's pending
+// device links, marked with the grant (core.Invite.AppGrant). 200 with the link's token, which the app redeems with
+// register/begin and register/finish. Every refusal is the same 404 not_found, and a wrong verifier does not use the
+// grant up.
+func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
+	for _, h := range browserHeaders {
+		if len(r.Header.Values(h)) > 0 {
+			a.fail(w, r, invalid("the app connect exchange is for native clients; a browser's request (it sent %s) is "+
+				"refused", h))
+			return
+		}
+	}
+	var body struct {
+		Code     string `json:"code"`
+		Verifier string `json:"verifier"`
+	}
+	if err := decode(w, r, &body); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	now := a.now()
+	var (
+		reason string // the check that failed, for the log: never the code or the verifier
+		grant  core.Invite
+		person core.Person
+		link   IssuedInvite
+		token  = newToken()
+	)
+	err := a.st.Tx(r.Context(), func(ctx context.Context) error {
+		reason = ""
+		if !wellFormedToken(body.Code) || !wellFormedToken(body.Verifier) {
+			reason = "malformed"
+			return errAppGrant
+		}
+		codeHash := hashToken(body.Code)
+		g, err := a.st.Invites().Peek(ctx, codeHash, now)
+		if errors.Is(err, core.ErrNotFound) || errors.Is(err, core.ErrUsed) || errors.Is(err, core.ErrExpired) ||
+			err == nil && g.Kind != core.InviteAppConnect {
+			reason = "code"
+			return errAppGrant
+		}
+		if err != nil {
+			return fmt.Errorf("auth: peek an app connect grant: %w", err)
+		}
+		sum := sha256.Sum256([]byte(body.Verifier))
+		if subtle.ConstantTimeCompare([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(g.Challenge)) != 1 {
+			reason = "verifier"
+			return errAppGrant
+		}
+		p, err := a.st.People().Get(ctx, g.PersonID)
+		if errors.Is(err, core.ErrNotFound) || err == nil && (!p.Active(now) || p.AccountID != g.AccountID) {
+			reason = "person"
+			return errAppGrant
+		}
+		if err != nil {
+			return fmt.Errorf("auth: load the person: %w", err)
+		}
+		_, err = a.st.Invites().Consume(ctx, codeHash, now)
+		if errors.Is(err, core.ErrNotFound) || errors.Is(err, core.ErrUsed) || errors.Is(err, core.ErrExpired) {
+			reason = "code"
+			return errAppGrant
+		}
+		if err != nil {
+			return fmt.Errorf("auth: use an app connect grant: %w", err)
+		}
+		if link, err = a.storeDeviceLink(ctx, p, token, now, AppConnectLinkTTL, g.ID); err != nil {
+			return err
+		}
+		grant, person = g, p
+		return nil
+	})
+	if err != nil {
+		if reason != "" {
+			a.log.Info("auth: an app connect exchange was refused", slog.String("reason", reason),
+				slog.String("client", a.clientIP(r)))
+		}
+		a.fail(w, r, err)
+		return
+	}
+	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: person.AccountID, Actor: person.ID,
+		Action: "auth.app-connect.exchange", Target: string(person.ID),
+		Detail: map[string]string{"grant": grant.ID, "invite": link.ID}, IP: a.clientIP(r)})
+	writeJSON(w, http.StatusOK, appLinkJSON{Token: token, ExpiresAt: rfc3339(link.ExpiresAt)})
+}
