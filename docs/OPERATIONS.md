@@ -172,6 +172,27 @@ application's app connects through the site's own web page in a system browser s
   `verifier`, `person`) and the client address. Many `verifier` refusals from one address mean someone holds codes
   without the app's verifier.
 
+### App Attest
+
+With `auth.Options.AppAttest` (it needs `AppConnect`) the exchange takes a code only from a genuine copy of an allowed
+iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
+
+- `AppIDs` lists the allowed apps as `<Team ID>.<bundle ID>`, at least one. An application that ships an official app
+  sets that app's ID by default and lets the operator replace the list (people who build their own copy of the app,
+  under their own team, add or substitute theirs) or switch the option off.
+- `AllowDevelopment` also accepts keys of Apple's development environment (an app built with the App Attest
+  environment entitlement set to `development`). Leave it off unless you are testing such a build.
+- The check is offline: Apple's App Attestation Root CA is built in (its fingerprint is in NATIVE.md); the server needs
+  no access to Apple and stores nothing new.
+- Discovery reports `app_attest: true`; an app that sees it sends `key_id` and `attestation` with the exchange.
+- A refusal is `400 attestation_invalid` and logs `auth: an app connect attestation was refused` with the failed
+  check (`body`, `object`, `chain`, `nonce`, `key`, `app`, `counter`, `environment`, `credential`, `category`,
+  `version`) and the client address. It does not use the code up. `app` refusals are another app (or a copy built under
+  another team) trying to connect; `environment` a development build while `AllowDevelopment` is off; `body` an
+  app too old to send an attestation, or any other client.
+- A successful exchange's audit detail adds `attested_app`, the app ID that matched.
+- Switching the option off returns the exchange to plain app connect at once; nothing is stored either way.
+
 ## Restarts and shutdown
 
 - `httpsec.Server.Stop` lets requests in flight finish for up to 10 s, then closes the rest (long event streams).

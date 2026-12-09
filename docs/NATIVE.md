@@ -42,6 +42,7 @@ comes from the embedding application's options.
 | Operator links | The admin socket issues a device link with a token the operator supplies (a demo server for app review) | `auth.Options.OperatorLinks` | off |
 | Discovery fields | The gatekeeper's part of an application's discovery document | `(*auth.Auth).Discovery()` | a helper, serves nothing |
 | App connect (v0.6.0) | A native app connects through the site's web page in a system browser sheet: the person approves with their passkey, the app exchanges a one-time code with its PKCE verifier for a device link | `auth.Options.AppConnect` | off |
+| App Attest (v0.6.0) | The app connect exchange takes a code only from a genuine copy of an allowed iOS app, proven by Apple's App Attest and verified offline | `auth.Options.AppAttest` (needs `AppConnect`) | unset |
 
 With every option off, every existing answer is v0.4.3's, byte for byte, and the browser's cookie path never changes.
 With `AppConnect` off or on, every answer of v0.5.0 to a browser stays v0.5.0's, byte for byte.
@@ -767,6 +768,123 @@ For the record, what the UI package and the app build against this:
 - The app's callback parser requires `iss` exactly once, an origin as it reads hub addresses, and compares it with
   the origin it opened the sheet on before anything else is done with the code.
 
+### App Attest
+
+**v0.6.0, `auth.Options.AppAttest`** (it needs `AppConnect`; `auth.New` refuses it without). With it, the exchange
+hands a device link only to a genuine copy of an allowed iOS app: the app proves itself with Apple's
+[App Attest](https://developer.apple.com/documentation/devicecheck/validating-apps-that-connect-to-your-server), and
+the server verifies the proof offline against Apple's App Attestation Root CA, which is built into the code. It closes
+the [installed-app risk](#residual-risk-an-installed-app-any-scheme-no-link-needed): a hostile app on the same phone
+can still open the sheet and receive a code for its own challenge, but it cannot get an attestation for another
+team's app ID, so its exchange is refused. Nothing is needed outside Apple's developer programme; no call goes to
+Apple.
+
+```go
+auth.Options{
+	// …
+	AppConnect: true,
+	AppAttest: &auth.AppAttest{
+		AppIDs:           []string{"ABCDE12345.org.example.familyapp"}, // <Team ID>.<bundle ID>, at least one
+		AllowDevelopment: false,                                      // accept keys of Apple's development environment
+	},
+}
+```
+
+- **Set:** the exchange requires a valid attestation, and discovery says `"app_attest": true`.
+- **Unset (nil):** the exchange is as above, the two body fields are ignored, and discovery has no `app_attest` key:
+  the document and every answer are byte for byte those without the option.
+- An app ID is the Team ID (10 upper-case letters or digits), a dot and the bundle ID; `auth.New` refuses anything
+  else, and a duplicate. Several apps may be listed (a hub that also accepts a self-built copy).
+
+**The binding.** The app attests a key over a hash bound to this hub, the code and the verifier:
+
+```text
+clientData     = UTF-8 of "mcp-gatekeeper-app-connect-v1\n" + <public_url> + "\n" + <code> + "\n" + <verifier>
+clientDataHash = SHA-256(clientData)
+```
+
+`<public_url>` is discovery's `gatekeeper.public_url`, the same string byte for byte (`Site.PublicURL` as
+`Discovery()` prints it, which the server hashes too; `TestAppConnectAttested` pins it). `<code>` and `<verifier>` are
+the exchange's own values. The code is single-use and the hash names one hub, so an attestation replayed, or
+presented at another hub, fails; the server keeps no key.
+
+**The app**, for each connection to a hub whose discovery says `app_attest: true`: `DCAppAttestService.shared`
+must be supported (otherwise it stops: "This iPhone can't prove the app is genuine"); `generateKey()` gives a key ID,
+`attestKey(keyId, clientDataHash:)` the attestation object. Its entitlement
+`com.apple.developer.devicecheck.appattest-environment` is `production` in every build, and its App ID has the App
+Attest capability.
+
+```http
+POST /api/auth/app-connect/token
+Content-Type: application/json
+X-Family-Hub: 1
+User-Agent: FamilyHub/1.0.0 (iPhone; iOS 26.1)
+
+{"code": "<43 characters>", "verifier": "<43 characters>",
+ "key_id": "<base64url of the key ID's 32 bytes: 43 characters>",
+ "attestation": "<base64url of the CBOR attestation object>"}
+```
+
+base64url without padding, as everywhere here; Apple hands the key ID in standard base64, which the app re-encodes.
+
+**The checks**, in this order, before any check of the code ([appattest.go](../auth/appattest.go)). Steps 1 to 9 are
+Apple's steps 1 to 9; 10 and 11 are Apple's own last two, which Apple added to its guide:
+
+| # | Check (the name logged) | Refused when |
+|---|---|---|
+| 1 | `body` | `key_id` is not 43 base64url characters of 32 bytes, or `attestation` is missing, not base64url, or longer than 32 KiB of text |
+| 2 | `object` | not CBOR (duplicate keys and indefinite lengths are refused too), `fmt` is not `"apple-appattest"`, `attStmt.x5c` does not hold the credential certificate and 1 to 3 CA certificates, a certificate does not parse, or `authData` is not RP ID hash, flags, counter, aaguid, credential ID, one COSE key and at most one extensions map, nothing after |
+| 3 | `chain` | the credential certificate does not chain through the intermediate to Apple's App Attestation Root CA, valid at the request's time |
+| 4 | `nonce` | `SHA-256(authData ‖ clientDataHash)` is not the octet string in the credential certificate's extension `1.2.840.113635.100.8.2` (a DER sequence holding `[1] EXPLICIT OCTET STRING`, parsed strictly) |
+| 5 | `key` | the credential certificate's key is not P-256, or `SHA-256` of its uncompressed point (`04 ‖ X ‖ Y`) is not the key ID |
+| 6 | `app` | `authData`'s RP ID hash is not `SHA-256` of one of `AppIDs` |
+| 7 | `counter` | the sign count is not 0 |
+| 8 | `environment` | the aaguid is not `"appattest"` followed by seven `0x00` bytes (production), or `"appattestdevelop"` with `AllowDevelopment` |
+| 9 | `credential` | the credential ID is not the key ID |
+| 10 | `category` | `authData`'s extensions carry `apple_validation_category_01` (a UInt32, 4 bytes little-endian) that is not a build of an iOS app: 2 TestFlight, 3 development signing, 4 App Store, 5 ad hoc or enterprise. 0, 1 (the system), 6 (Developer ID), 7 to 9 and 10 are refused |
+| 11 | `version` | the extensions carry `apple_bundle_version_01` that is not a non-empty text |
+
+- Steps 10 and 11 apply when the extensions are there; an older system attests without them. They cannot be
+  stripped: the nonce covers the whole `authData`. No minimum version is enforced.
+- **Any failure answers `400 attestation_invalid`, with the same body every time:**
+  `{"error": "attestation_invalid", "message": "the app could not prove it is a genuine copy of an app this server
+  accepts"}`. The log line `auth: an app connect attestation was refused` names only the check and the client
+  address. Then, after a valid attestation, the code checks run as before, with their single `404 not_found`.
+- **A failure never uses the grant up**: the attestation is checked before the transaction, which it never enters.
+- The audit entry `auth.app-connect.exchange` gains `"attested_app": "<the matching app ID>"`.
+- The rate limit is unchanged: 20 exchanges a minute per address, refused attestations included.
+- **The root:** Apple's App Attestation Root CA, from
+  `https://www.apple.com/certificateauthority/Apple_App_Attestation_Root_CA.pem` (P-384, valid 2020-03-18 to
+  2045-03-15), SHA-256 fingerprint
+  `1C:B9:82:3B:A2:8B:A6:AD:2D:33:A0:06:94:1D:E2:AE:4F:51:3E:F1:D4:E8:31:B9:F7:E0:FA:7B:62:42:C9:32`, embedded as PEM
+  (`TestAppAttestRoot` checks the fingerprint).
+
+**Not done**, on purpose:
+
+- *Assertions.* The attestation is the one proof, at the one step that hands over access; later requests ride the
+  session the device link opens, as for any app.
+- *The receipt and Apple's fraud metric.* They need a server-to-server call to Apple and a stored key per device.
+  The receipt is read past, not verified or kept.
+- *The key is not stored* ("a public key not already associated with another user" in Apple's guide): an attestation
+  is useful once, bound to a single-use code.
+- *macOS.* Apple's guide adds a check of the key's access-control blob (`1.2.840.113635.100.8.6`) for keys attested
+  on macOS, where the RP ID is the signing identifier. The allowed apps are iPhone apps, and this check is not made:
+  an operator whose app is also offered on Apple silicon Macs ("iPhone and iPad apps on Mac") should turn that
+  availability off, or accept that an attestation from a Mac with System Integrity Protection off passes.
+
+**Tests:** attestations built under a test root, intermediate and leaf, one refusal per check
+(`TestAppAttestChecks`), production and development (`TestAppAttestEnvironment`), the options
+(`TestAppAttestOptions`), the exchange end to end with the test root injected (`TestAppConnectAttested`,
+`TestAppConnectNotAttested`), the browser's answers unchanged with the option set
+(`TestBrowserAnswersAreThoseOfV050`), and **Apple's own sample** from the
+[Attestation Object Validation Guide](https://developer.apple.com/documentation/devicecheck/attestation-object-validation-guide)
+(`auth/testdata/apple-appattest-sample.b64`, `TestAppAttestAppleSample`): it passes steps 1 to 9 under Apple's real
+root at its certificate's time, and is refused at step 10 by the default policy, since its category is 1. Apple
+publishes the sample as a reference for checking an implementation, with no licence of its own. Two oddities of the
+sample, for anyone comparing: its app passed the raw bytes of `"example_server_challenge"` as `clientDataHash`, and
+the guide's "expected public key SHA256 hash" (`inGj…`) is not the key ID, although step 5 says it must be; the key
+ID equals `SHA-256` of the uncompressed point, and that is what this code checks.
+
 ## The app authenticator
 
 On a server whose domain is not built into the app, the app is itself the WebAuthn authenticator and client. This is
@@ -1040,7 +1158,8 @@ provides its part; the application names the path and adds its own fields. Famil
     "native_sessions": true,
     "device_links": true,
     "recovery": true,
-    "app_connect": true
+    "app_connect": true,
+    "app_attest": true
   },
   "app": {"scheme": "familyhub", "app_store_url": "https://apps.apple.com/app/id0000000000"}
 }
@@ -1059,6 +1178,7 @@ provides its part; the application names the path and adds its own fields. Famil
 | `device_links` | bool | `DeviceLinks` is on. |
 | `recovery` | bool | `auth.Options.Recovery` is on (turn it on together with `people.Options.Recovery`). |
 | `app_connect` | bool, only when `true` | `auth.Options.AppConnect` is on: the app connects through the sheet ([app connect](#app-connect)). Absent, not `false`, while it is off, so the document is v0.5.0's. `native_level` stays `1`: the change is additive. |
+| `app_attest` | bool, only when `true` | `auth.Options.AppAttest` is set: the app connect exchange needs an App Attest attestation over `public_url`, the code and the verifier ([App Attest](#app-attest)). Absent while unset. |
 
 **The application's part** (Family Hub; the hub implements it):
 
@@ -1355,7 +1475,8 @@ filtered in the process.
 
 ## Errors
 
-One new code. Everything else uses the existing codes of `httpsec` and `auth`.
+Two new codes, `recovery_refused` and (v0.6.0) `attestation_invalid`. Everything else uses the existing codes of
+`httpsec` and `auth`.
 
 | Code | Status | Where | Meaning |
 |---|---|---|---|
@@ -1368,6 +1489,7 @@ One new code. Everything else uses the existing codes of `httpsec` and `auth`.
 | `conflict` | 409 | `POST /api/me/app-connect` (v0.6.0) | five grants of the person are live already |
 | `invalid` | 400 | `POST /api/auth/app-connect/token` (v0.6.0) | a request with a browser's headers (`Origin`, `Sec-Fetch-Site`, `Sec-Fetch-Mode`) |
 | `not_found` | 404 | `POST /api/auth/app-connect/token` (v0.6.0) | every refusal of the code, the verifier or the person, with one message |
+| `attestation_invalid` (`auth.CodeAttestationInvalid`) | 400 | `POST /api/auth/app-connect/token` with `auth.Options.AppAttest` (v0.6.0) | the App Attest attestation is missing or did not verify, with one message whatever check failed; checked before the code, which stays live ([App Attest](#app-attest)) |
 
 **What a native client must handle:**
 
@@ -1381,6 +1503,7 @@ One new code. Everything else uses the existing codes of `httpsec` and `auth`.
 | `not_found` | 404 | for a link: "this link is not valid any more"; otherwise refresh the screen |
 | `conflict` | 409 | the message says what (a passkey already registered, the last passkey, too many pending links) |
 | `invalid` | 400 | for a ceremony: start it again; otherwise the message names the field |
+| `attestation_invalid` | 400 | at the app connect exchange: this copy of the app could not prove itself; say so in the app's own words, do not retry the same attestation |
 | `rate_limited` | 429 | wait `Retry-After` seconds |
 | `upstream` | 502 | the application's own: a module failed (the body may carry `module`, `reason`) |
 | `internal` | 500 | "something went wrong" |
@@ -1453,7 +1576,7 @@ system sheet offer the person's real passkey of that domain, and relay the asser
 | `POST /api/me/app-connect` with a stolen session | a session thief | approve an app of their own | needs a browser's session (a native token is refused) and a step-up, so the passkey or a sign-in less than 5 minutes old; at most 5 live; audited; withdrawn by "sign out on other devices" and deleting a passkey |
 | An app connect code | whoever reads the callback URL (another app, a screen recording, a log on the phone) | exchange it | worthless without the verifier (PKCE); 2 minutes; single use; withdrawn with the device links ([below](#app-connect-device-code-phishing-and-the-callback)) |
 | A hostile hub that bounces the sheet to the real hub (mix-up) | anyone who runs a server that passes the app's discovery and gets the person to open it in the app (a link, a QR code, "the hub moved") | have the real hub's code, and the app's verifier, sent to itself, exchange them at the real hub and add its own passkey to the person | the callback carries `iss`, the page's own origin, and the app drops a callback whose `iss` is not the hub it opened, before any exchange ([mix-up](#app-connect-mix-up-and-the-issuer)); the consent names the hub; the exchange's audit shows `address_changed` |
-| An installed app, any scheme, no link needed | the maker of an app the person installed (a look-alike "Family Hub", or any app) | open its own sheet on the person's real hub with its own challenge, ride Safari's sign-in (one tap while it is less than 5 minutes old, else the person's passkey once, on the genuine site), get the code and exchange it: the full power of the device link below | the system alert names the calling app; the consent names the app the hub expects, the hub and the person, and warns to continue only right after a sign-in or a scan in the app; a session the page made itself is signed out at once; 2 minutes, at most 5 live; audited; App Store review. Not closed: see the [residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed) |
+| An installed app, any scheme, no link needed | the maker of an app the person installed (a look-alike "Family Hub", or any app) | open its own sheet on the person's real hub with its own challenge, ride Safari's sign-in (one tap while it is less than 5 minutes old, else the person's passkey once, on the genuine site), get the code and exchange it: the full power of the device link below | **with App Attest (`auth.Options.AppAttest`) the exchange is refused**: it needs an attestation, over the hub, the code and the verifier, by a genuine copy of an allowed app, which the hostile app cannot get for another team's app ID ([App Attest](#app-attest)). Besides, and alone on a hub without it: the system alert names the calling app; the consent names the app the hub expects, the hub and the person, and warns to continue only right after a sign-in or a scan in the app; a session the page made itself is signed out at once; 2 minutes, at most 5 live; audited; App Store review. Without App Attest not closed; what remains with it: see the [residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed) |
 | The exchange from a page's script | an injected script on the site's origin | carry a device link away | refused with a browser's headers (`Origin`, `Sec-Fetch-*`), as the header transport; it would still need the code and the verifier |
 | Guessing a code or a verifier | anyone | get a device link | 256-bit values; 20 exchanges a minute per address; one answer for every refusal; a wrong verifier does not burn the grant, which only spares the real app a race, not an attacker a guess |
 | The device link of an exchange | whoever gets the token from the app, or exchanges a code with its verifier (the mix-up and installed-app rows above) | become the person: redeeming it opens a full session with a fresh step-up, so for 5 minutes the holder can also make more device links and grants, delete the person's other passkeys (locking them out) and, as an owner, issue recovery links | handed only to the holder of the verifier; 10 minutes; single use; redeemed only into a native (header) session, never a browser cookie; withdrawn like any device link; audited (`auth.app-connect.exchange`, `auth.device`); the new passkey and session show under Passkeys and "Where you are signed in" |
@@ -1506,10 +1629,26 @@ scheme. The page cannot tell its caller apart: this is the generic weakness of c
   withdraws every pending grant and link;
 - App Store review lowers the odds of such an app reaching the phone.
 
-The strong fix is a claimed `https` callback (`ASWebAuthenticationSession.Callback.https(host:path:)`, iOS 17.4),
+**What closes it: App Attest** ([App Attest](#app-attest), `auth.Options.AppAttest`; security review R3-02). The
+hostile app still gets through step 4 up to the exchange: it holds a code and its own verifier. The exchange then
+requires an App Attest attestation over the hub, that code and that verifier, by a key Apple attested for one of the
+allowed app IDs. Apple attests a key only for the app that generated it, and an app ID carries its developer's Team
+ID: the hostile app's attestation names its own app (refused at the `app` check), and it cannot get one for the allowed
+app. It gets `400 attestation_invalid`, and the code expires unused. What remains with App Attest on:
+
+- a phone whose system is compromised (a jailbreak that hooks the genuine app and has it attest the attacker's code
+  and verifier), as for every app on such a phone. Apple's fraud receipt, which would count such keys, is not used;
+- an allowed app also offered on Apple silicon Macs, whose attestation's access-control blob is not checked
+  ([not done](#app-attest)): turn that availability off;
+- the person still sees, and may approve, the consent in the hostile app's sheet; that approval gives a code that
+  cannot be exchanged, which expires in 2 minutes and counts against the 5 live grants;
+- a hub without the option (an older gatekeeper, or an operator who turned it off): there the risk above stands.
+
+The other fix would be a claimed `https` callback (`ASWebAuthenticationSession.Callback.https(host:path:)`, iOS 17.4),
 which the system completes only for the app that the callback domain's `apple-app-site-association` names. It needs one
-callback domain owned by the app's developer, the same for every hub, and is an application decision; until then this
-risk stands. The same hostile app was already the residual risk of v0.5.0's paste path.
+callback domain owned by the app's developer, the same for every hub; App Attest needs no domain, only Apple's
+developer programme. The same hostile app was already the residual risk of v0.5.0's paste path, which App Attest does
+not cover.
 
 ### App connect: mix-up and the issuer
 
@@ -1544,7 +1683,11 @@ that is the application's job (it serves the page).
   `core.Invite.AppGrant` and `core.Invite.ApprovedFrom`; `auth.AppConnectTTL` (2 minutes) and `auth.AppConnectLinkTTL`;
   `app_connect` in discovery (only while on); SQLite migrations 4 and 5; the audit actions `auth.app-connect.approve`
   and `auth.app-connect.exchange`; the callback's `iss`.
-- **Unchanged:** every answer of v0.5.0 to a browser, with the option off or on (`TestBrowserAnswersAreThoseOfV050`);
+- **Added:** [App Attest](#app-attest) at the exchange (`auth.Options.AppAttest`, `auth.AppAttest`, needs
+  `AppConnect`): `key_id` and `attestation` in the exchange's body, `400 attestation_invalid`
+  (`auth.CodeAttestationInvalid`), `app_attest` in discovery (only while set), `attested_app` in the exchange's audit
+  entry; Apple's App Attestation Root CA built in.
+- **Unchanged:** every answer of v0.5.0 to a browser, with the options off or on (`TestBrowserAnswersAreThoseOfV050`);
   `native_level` stays `1`; the WebAuthn checks.
 - **Your own store adapter:** keep `Invite.Challenge`, `Invite.AppGrant` and `Invite.ApprovedFrom` (`Create`, `Peek`,
   `Consume`, `ListByAccount`) and run `store/storetest` (`InviteAppConnect`). No new method.
@@ -1560,6 +1703,7 @@ that is the application's job (it serves the page).
 | Option | Type | Default | Effect when set |
 |---|---|---|---|
 | `auth.Options.AppConnect` | bool | `false` | the two app connect routes and `app_connect` in discovery (needs `NativeSessions` and `DeviceLinks`) |
+| `auth.Options.AppAttest` | `*auth.AppAttest` | `nil` | the exchange requires an App Attest attestation by one of `AppIDs` (development keys only with `AllowDevelopment`); `app_attest` in discovery (needs `AppConnect`) |
 
 ### v0.5.0
 

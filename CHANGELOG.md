@@ -49,6 +49,23 @@ on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrows
   its real time bound: the step-up window, the grant and the device link, at most 17 minutes), and the threats
   (device-code phishing and why a callback with PKCE, callback interception, the mix-up and the issuer, an installed
   app that runs the flow itself, the full power of the exchange's device link).
+- **App Attest at the app connect exchange** (`auth.Options.AppAttest` = `&auth.AppAttest{AppIDs, AllowDevelopment}`,
+  needs `AppConnect`; security review R3-02): the exchange takes a code only from a genuine copy of an allowed iOS app.
+  - The body gains `key_id` (base64url of the 32-byte key ID) and `attestation` (base64url of Apple's CBOR
+    attestation object), made over `SHA-256("mcp-gatekeeper-app-connect-v1\n" + public_url + "\n" + code + "\n" +
+    verifier)`, `public_url` exactly as discovery prints it.
+  - Verified offline before any code check, in Apple's order: the object, the chain to Apple's App Attestation Root CA
+    (built in, SHA-256 `1C:B9:82:3B:…:62:42:C9:32`) at the request's time, the nonce extension, the key ID, the app
+    ID, the counter, the production environment (development only with `AllowDevelopment`), the credential ID, and,
+    when present, Apple's launch validation category (an iOS app's build only) and bundle version.
+  - Any failure is `400 attestation_invalid` (`auth.CodeAttestationInvalid`) with one message; the log names the
+    check; the grant is not used up. The audit entry `auth.app-connect.exchange` gains `attested_app`.
+  - `app_attest: true` in `auth.Discovery` while set (absent otherwise). Unset, nothing changes.
+  - Tests against attestations built under a test root (one refusal per check) and against Apple's own sample
+    attestation under Apple's real root. CBOR through `fxamacker/cbor` and DER through `x/crypto/cryptobyte`, both
+    already in the module graph (now direct requirements).
+- `docs/NATIVE.md`: "App Attest"; the installed-app threat and its residual risk now say what App Attest closes and
+  what remains.
 
 ## [0.5.0] - 2026-12-08
 
