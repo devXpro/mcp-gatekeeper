@@ -143,7 +143,7 @@ func newRaceSite(t *testing.T, st store.Store) *raceSite {
 // uses it.
 func (s *raceSite) signedIn(p core.Person) *browser {
 	s.t.Helper()
-	token, sess := s.a.newSession(p.ID, safariMac, s.clock.Now(), core.SessionBrowser)
+	token, sess := s.a.newSession(p.ID, safariMac, s.clock.Now(), core.SessionBrowser, nil)
 	require.NoError(s.t, s.st.Sessions().Create(s.t.Context(), sess))
 	b := s.browser()
 	b.cookie = token

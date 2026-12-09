@@ -42,6 +42,22 @@ func testSessionKinds(t *testing.T, open Open) {
 	require.NoError(t, err)
 	assert.Equal(t, core.SessionBrowser, got.Kind)
 
+	// The passkey a session was opened with round-trips; none reads empty; touching and stepping up keep it.
+	withKey := core.Session{IDHash: hash("keyed"), PersonID: "per_a", CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(time.Hour), Kind: core.SessionApp, CredentialID: []byte("credential-1")}
+	require.NoError(t, s.Sessions().Create(ctx, withKey))
+	got, err = s.Sessions().Get(ctx, withKey.IDHash)
+	require.NoError(t, err)
+	assert.Equal(t, withKey, got)
+	got, err = s.Sessions().Get(ctx, old.IDHash)
+	require.NoError(t, err)
+	assert.Empty(t, got.CredentialID, "a session written without a passkey reads empty")
+	require.NoError(t, s.Sessions().Touch(ctx, withKey.IDHash, now.Add(time.Minute)))
+	require.NoError(t, s.Sessions().SetStepUp(ctx, withKey.IDHash, now.Add(5*time.Minute)))
+	got, err = s.Sessions().Get(ctx, withKey.IDHash)
+	require.NoError(t, err)
+	assert.Equal(t, []byte("credential-1"), got.CredentialID)
+
 	// Touching and stepping up keep the kind.
 	require.NoError(t, s.Sessions().Touch(ctx, app.IDHash, now.Add(time.Minute)))
 	require.NoError(t, s.Sessions().SetStepUp(ctx, app.IDHash, now.Add(5*time.Minute)))

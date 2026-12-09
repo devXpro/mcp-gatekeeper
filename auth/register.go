@@ -321,7 +321,7 @@ func (a *Auth) registerFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	token, sess := a.newSession(reg.person, r.UserAgent(), now, kind)
+	token, sess := a.newSession(reg.person, r.UserAgent(), now, kind, cred.ID)
 	var (
 		person  core.Person
 		account core.Account

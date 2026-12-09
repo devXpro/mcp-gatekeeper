@@ -183,6 +183,10 @@ ALTER TABLE gk_invites ADD COLUMN app_grant TEXT NOT NULL DEFAULT '';
 -- other kinds.
 ALTER TABLE gk_invites ADD COLUMN approved_from TEXT NOT NULL DEFAULT '';
 `},
+	{Version: 6, Name: "session: the passkey that opened it", SQL: `
+-- The credential id of the passkey a session was opened with; NULL for a session opened before this step.
+ALTER TABLE gk_sessions ADD COLUMN credential_id BLOB;
+`},
 }
 
 // validateMigrations checks an application's list.

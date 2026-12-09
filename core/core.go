@@ -159,6 +159,10 @@ type Session struct {
 	// Kind is the transport the session was created for, and the only one it works with. The stores read a session
 	// written without one as SessionBrowser.
 	Kind SessionKind
+	// CredentialID is the credential id of the passkey that opened the session: the one a sign-in asserted, or the one
+	// a registration created. A rotation keeps it. It is empty for a session opened before it was recorded (or by a
+	// path with no passkey), and nothing in a response shows it: an application reads it from Viewer.Session.
+	CredentialID []byte
 }
 
 // sessionIDLabel separates the public session id's hash from any other use of the same bytes.

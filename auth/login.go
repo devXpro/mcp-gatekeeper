@@ -118,7 +118,7 @@ func (a *Auth) loginFinish(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
-	token, sess := a.newSession(person.ID, r.UserAgent(), now, kind)
+	token, sess := a.newSession(person.ID, r.UserAgent(), now, kind, cred.ID)
 	if err := a.st.Sessions().Create(ctx, sess); err != nil {
 		a.fail(w, r, err)
 		return

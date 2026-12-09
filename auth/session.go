@@ -177,11 +177,12 @@ func (a *Auth) sameOrigin(r *http.Request) bool {
 // newSession makes the session of a fresh sign-in or registration, which counts as step-up, for a transport: the
 // token is the cookie value of a browser or the header token of a native client; only its hash (sessionHash) is
 // stored.
-func (a *Auth) newSession(p core.PersonID, userAgent string, now time.Time, kind core.SessionKind) (string, core.Session) {
+func (a *Auth) newSession(p core.PersonID, userAgent string, now time.Time, kind core.SessionKind, credentialID []byte) (string, core.Session) {
 	token := newToken()
 	return token, core.Session{
 		IDHash: sessionHash(kind, token), PersonID: p, CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(AbsoluteTimeout),
 		StepUpUntil: now.Add(StepUpWindow), UserAgent: clip(userAgent, maxUA), Kind: kind,
+		CredentialID: slices.Clone(credentialID),
 	}
 }
 
@@ -226,7 +227,8 @@ func (a *Auth) rotateIn(ctx context.Context, v core.Viewer, now time.Time) (stri
 	}
 	token, old := newToken(), v.Session
 	s := core.Session{IDHash: sessionHash(kindOf(old), token), PersonID: v.Person.ID, CreatedAt: old.CreatedAt, LastSeenAt: now,
-		ExpiresAt: old.ExpiresAt, StepUpUntil: old.StepUpUntil, UserAgent: old.UserAgent, Kind: kindOf(old)}
+		ExpiresAt: old.ExpiresAt, StepUpUntil: old.StepUpUntil, UserAgent: old.UserAgent, Kind: kindOf(old),
+		CredentialID: old.CredentialID}
 	if err := a.st.Sessions().Create(ctx, s); err != nil {
 		return "", core.Session{}, err
 	}

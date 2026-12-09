@@ -246,6 +246,21 @@ id = "ses_" + base32( sha256( "mcp-gatekeeper session id v1" || 0x00 || IDHash )
   needed and nobody is signed out** by the upgrade.
 - A rotation gives the new session a new id.
 
+### The passkey a session was opened with
+
+`core.Session.CredentialID` is the credential id of the passkey that opened the session, so an application can bind
+something to that passkey (the Family Hub binds an app's push device to the passkey of the session that registered
+it).
+
+- `login/finish`: the credential the assertion verified. `register/finish`, for any kind of link (setup, invite,
+  device, recovery, an app connect exchange's device link): the passkey the registration created.
+- A rotation (`POST /api/me/sessions/revoke`, `DELETE /api/me/passkeys/{id}`) keeps it, as it keeps the sign-in time
+  and the kind. Deleting the passkey a session was opened with does not end that session: the id stays, and names a
+  passkey that is gone.
+- A session opened before v0.7.0, or by a path with no passkey, reads it empty (`len == 0`).
+- It is read from `core.Viewer.Session` in the application's handlers. No route of the gatekeeper shows it: every
+  answer is byte for byte what it was, and it is never in the sessions list or in an audit entry.
+
 ### Kind and label
 
 `core.Session.Kind` is `browser` (cookie) or `app` (header). Rows written before v0.5.0 read as `browser`. The kind
@@ -1356,6 +1371,8 @@ const (
 type Session struct {
 	// ... as before ...
 	Kind SessionKind
+	// CredentialID is the passkey that opened the session (v0.7.0); empty when unknown.
+	CredentialID []byte
 }
 
 // SessionID is the public id of the session with this IDHash (see "The public session id").
@@ -1463,6 +1480,14 @@ ALTER TABLE gk_invites ADD COLUMN approved_from TEXT NOT NULL DEFAULT '';
 A grant keeps the client address it was approved from; every other invite, and a grant made by v0.6.0-rc.2, reads
 with it empty (the exchange then audits `"approved_from": ""` and `"address_changed": "true"`).
 
+### SQLite: migration 6, "session: the passkey that opened it" (v0.7.0)
+
+```sql
+ALTER TABLE gk_sessions ADD COLUMN credential_id BLOB;
+```
+
+Nullable and additive: a session of v0.6.0 reads it empty, and nobody is signed out.
+
 ### MongoDB: no migration
 
 New optional fields, written only when they have a value, so existing documents keep their bytes:
@@ -1470,6 +1495,7 @@ New optional fields, written only when they have a value, so existing documents 
 | Collection | Field | Written when | Missing means |
 |---|---|---|---|
 | `sessions` | `kind` | `"app"` only | `browser` |
+| `sessions` | `credential_id` (v0.7.0, binary) | the session's passkey is known | none |
 | `invites` | `person_id` | device and recovery links, app connect grants | none |
 | `invites` | `challenge` (v0.6.0) | app connect grants | none |
 | `invites` | `app_grant` (v0.6.0) | device links made by an app connect exchange | none |
@@ -1685,6 +1711,15 @@ that is the application's job (it serves the page). The UI package's sign-in nev
 client-side navigation, which would skip that check: its `?next=` refuses `/connect-app` in any form (`safeNext`).
 
 ## Versioning and upgrade notes
+
+### v0.7.0
+
+- **Added:** `core.Session.CredentialID`, [the passkey a session was opened with](#the-passkey-a-session-was-opened-with);
+  SQLite migration 6. No route, option or answer changes.
+- **Your own store adapter:** keep `Session.CredentialID` in `Create`, `Get` and `ListByPerson` (empty when absent) and
+  run `store/storetest`. No new method.
+- **SQLite:** migration 6 runs at the first start; an older build refuses the migrated file. **MongoDB:** nothing to
+  do. **Back to v0.6.0** (MongoDB): the field is ignored.
 
 ### v0.6.0
 

@@ -8,7 +8,7 @@ import (
 	"github.com/devXpro/mcp-gatekeeper/core"
 )
 
-const sessionCols = `id_hash, person_id, created_at, last_seen_at, expires_at, step_up_until, user_agent, kind`
+const sessionCols = `id_hash, person_id, created_at, last_seen_at, expires_at, step_up_until, user_agent, kind, credential_id`
 
 func scanSession(r scanner) (core.Session, error) {
 	var (
@@ -18,7 +18,7 @@ func scanSession(r scanner) (core.Session, error) {
 		stepUp                 sql.NullInt64
 		kind                   string
 	)
-	if err := r.Scan(&s.IDHash, &person, &created, &seen, &expires, &stepUp, &s.UserAgent, &kind); err != nil {
+	if err := r.Scan(&s.IDHash, &person, &created, &seen, &expires, &stepUp, &s.UserAgent, &kind, &s.CredentialID); err != nil {
 		return core.Session{}, err
 	}
 	s.Kind = sessionKind(kind)
@@ -38,9 +38,9 @@ func sessionKind(k string) core.SessionKind {
 type sessions struct{ s *Store }
 
 func (st sessions) Create(ctx context.Context, s core.Session) error {
-	_, err := st.s.exec(ctx, "create session", `INSERT INTO gk_sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := st.s.exec(ctx, "create session", `INSERT INTO gk_sessions (`+sessionCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		blob(s.IDHash), string(s.PersonID), ms(s.CreatedAt), ms(s.LastSeenAt), ms(s.ExpiresAt), zeroMS(s.StepUpUntil), s.UserAgent,
-		string(sessionKind(string(s.Kind))))
+		string(sessionKind(string(s.Kind))), optBlob(s.CredentialID))
 	return err
 }
 

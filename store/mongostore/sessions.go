@@ -18,13 +18,15 @@ type sessionDoc struct {
 	StepUpUntil *time.Time `bson:"step_up_until,omitempty"` // absent when there is no step-up
 	UserAgent   string     `bson:"user_agent,omitempty"`
 	Kind        string     `bson:"kind,omitempty"` // "app" only: absent is a browser's session
+	// CredentialID is the passkey the session was opened with; absent for a session opened before it was recorded.
+	CredentialID []byte `bson:"credential_id,omitempty"`
 }
 
 func (d sessionDoc) toCore() core.Session {
 	s := core.Session{
 		IDHash: d.IDHash, PersonID: core.PersonID(d.PersonID), CreatedAt: utc(d.CreatedAt),
 		LastSeenAt: utc(d.LastSeenAt), ExpiresAt: utc(d.ExpiresAt), UserAgent: d.UserAgent,
-		Kind: core.SessionBrowser,
+		Kind: core.SessionBrowser, CredentialID: d.CredentialID,
 	}
 	if d.Kind != "" {
 		s.Kind = core.SessionKind(d.Kind)
@@ -40,7 +42,7 @@ type sessionStore struct{ s *Store }
 func (st sessionStore) Create(ctx context.Context, s core.Session) error {
 	d := sessionDoc{
 		IDHash: s.IDHash, PersonID: string(s.PersonID), CreatedAt: s.CreatedAt, LastSeenAt: s.LastSeenAt,
-		ExpiresAt: s.ExpiresAt, UserAgent: s.UserAgent,
+		ExpiresAt: s.ExpiresAt, UserAgent: s.UserAgent, CredentialID: s.CredentialID,
 	}
 	if !s.StepUpUntil.IsZero() {
 		d.StepUpUntil = &s.StepUpUntil

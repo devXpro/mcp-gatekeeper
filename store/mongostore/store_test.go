@@ -105,6 +105,18 @@ func TestDocRoundTrips(t *testing.T) {
 		assert.Equal(t, later, d.toCore().StepUpUntil)
 		d.Kind = "app"
 		assert.Equal(t, core.SessionApp, d.toCore().Kind)
+		d.CredentialID = []byte("credential-1")
+		assert.Equal(t, []byte("credential-1"), d.toCore().CredentialID)
+	})
+	t.Run("a session's document has credential_id only when it is known", func(t *testing.T) {
+		raw, err := bson.Marshal(sessionDoc{IDHash: []byte{1}})
+		require.NoError(t, err)
+		_, err = bson.Raw(raw).LookupErr("credential_id")
+		require.Error(t, err)
+		raw, err = bson.Marshal(sessionDoc{IDHash: []byte{1}, CredentialID: []byte("credential-1")})
+		require.NoError(t, err)
+		_, err = bson.Raw(raw).LookupErr("credential_id")
+		require.NoError(t, err)
 	})
 	t.Run("only an app session's document has a kind", func(t *testing.T) {
 		for kind, want := range map[core.SessionKind]bool{"": false, core.SessionBrowser: false, core.SessionApp: true} {

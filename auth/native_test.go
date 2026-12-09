@@ -1087,3 +1087,75 @@ func mapValues(m map[string]string) []string {
 	}
 	return out
 }
+
+// A session remembers the credential id of the passkey that opened it: a sign-in's assertion, a registration's new
+// passkey, over both transports. Rotations keep it, and no answer shows it.
+func TestSessionRemembersItsPasskey(t *testing.T) {
+	e := newEnv(t, native)
+	ctx := context.Background()
+	phone := newDevice()
+	web, admin := e.superadmin(phone)
+	person := core.PersonID(admin.Person.ID)
+	credentialOf := func(token string, kind core.SessionKind) []byte {
+		t.Helper()
+		s, err := e.st.Sessions().Get(ctx, sessionHash(kind, token))
+		require.NoError(t, err)
+		return s.CredentialID
+	}
+
+	// The registration that opened the browser session.
+	list, err := e.st.Sessions().ListByPerson(ctx, person)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	assert.Equal(t, phone.cred.ID, list[0].CredentialID, "register: the new passkey")
+
+	// A sign-in over the header: the asserted passkey, and not the first one when another asserts.
+	laptop := newDevice()
+	wantStatus(t, web.addPasskey(laptop, "Laptop"), http.StatusCreated)
+	first := e.app()
+	token := first.loginApp(phone).Session.Token
+	assert.Equal(t, phone.cred.ID, credentialOf(token, core.SessionApp))
+	second := e.app()
+	token2 := second.loginApp(laptop).Session.Token
+	assert.Equal(t, laptop.cred.ID, credentialOf(token2, core.SessionApp), "login: the asserted passkey")
+
+	// A sign-in over the cookie.
+	cookie := e.browser()
+	rec := cookie.do(http.MethodPost, "/api/auth/login/finish",
+		map[string]any{"credential": laptop.get(t, cookie.begin("/api/auth/login/begin", map[string]any{}))})
+	wantStatus(t, rec, http.StatusOK)
+
+	// A registration over the header: a member's first passkey.
+	inv, err := e.a.IssueInvite(ctx, core.InviteMember, core.AccountID(admin.Account.ID), "Bella", person)
+	require.NoError(t, err)
+	joined := e.app()
+	bella := appDevice()
+	wantStatus(t, joined.registerApp(bella, tokenOf(t, inv.URL, testOrigin+"/join#t=")), http.StatusOK)
+	bellaToken := strings.TrimPrefix(joined.header.Get("Authorization"), "Session ")
+	assert.Equal(t, bella.cred.ID, credentialOf(bellaToken, core.SessionApp), "register over the header: the new passkey")
+
+	// Rotations keep it: sign out on other devices, and deleting a passkey.
+	e.clock.Add(time.Minute)
+	rec = second.do(http.MethodPost, "/api/me/sessions/revoke", nil)
+	wantStatus(t, rec, http.StatusOK)
+	var rot tokenBody
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rot))
+	assert.Equal(t, laptop.cred.ID, credentialOf(rot.Session.Token, core.SessionApp), "sign out on other devices")
+	second.useToken(rot.Session.Token)
+	pks, err := e.st.Passkeys().ListByPerson(ctx, person)
+	require.NoError(t, err)
+	require.Len(t, pks, 2)
+	for _, pk := range pks {
+		if bytes.Equal(pk.CredentialID, phone.cred.ID) {
+			rec = second.do(http.MethodDelete, "/api/me/passkeys/"+pk.ID, nil)
+			wantStatus(t, rec, http.StatusOK)
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &rot))
+		}
+	}
+	assert.Equal(t, laptop.cred.ID, credentialOf(rot.Session.Token, core.SessionApp), "passkey delete")
+
+	// No answer shows it.
+	body := second.do(http.MethodGet, "/api/me", nil).Body.String() + second.do(http.MethodGet, "/api/me/sessions", nil).Body.String()
+	assert.NotContains(t, strings.ToLower(body), "credential")
+	assert.NotContains(t, body, base64.RawURLEncoding.EncodeToString(laptop.cred.ID))
+}

@@ -183,3 +183,43 @@ func TestMigrationToTheApprovingAddress(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, grant, got)
 }
+
+// A database of v0.6.0 (migrations 1 to 5) is upgraded by migration 6 in place: its session reads without a
+// credential id, and the new column works.
+func TestMigrationToTheSessionCredential(t *testing.T) {
+	ctx := t.Context()
+	path := dbPath(t)
+	s := open(t, sqlitestore.Options{Path: path})
+	for _, stmt := range []string{
+		`ALTER TABLE gk_sessions DROP COLUMN credential_id`,
+		`DELETE FROM gk_schema_migrations WHERE component = 'gatekeeper' AND version = 6`,
+	} {
+		_, err := s.Conn(ctx).ExecContext(ctx, stmt)
+		require.NoError(t, err, stmt)
+	}
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	_, err := s.Conn(ctx).ExecContext(ctx, `INSERT INTO gk_sessions (id_hash, person_id, created_at, last_seen_at, expires_at,
+		user_agent, kind) VALUES (?, 'per_1', ?, ?, ?, 'ua', 'app')`,
+		[]byte("old"), now.UnixMilli(), now.UnixMilli(), now.Add(time.Hour).UnixMilli())
+	require.NoError(t, err)
+	require.NoError(t, s.Close())
+
+	log, rec := testlog.New()
+	up, err := sqlitestore.Open(ctx, sqlitestore.Options{Path: path, Logger: log})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = up.Close() })
+	require.Len(t, rec.Records(), 1, "only the sixth step runs")
+	assert.Equal(t, "6", rec.Records()[0].Attrs["version"])
+
+	old, err := up.Sessions().Get(ctx, []byte("old"))
+	require.NoError(t, err)
+	assert.Equal(t, core.SessionApp, old.Kind)
+	assert.Empty(t, old.CredentialID)
+
+	fresh := core.Session{IDHash: []byte("new"), PersonID: "per_1", CreatedAt: now, LastSeenAt: now,
+		ExpiresAt: now.Add(time.Hour), Kind: core.SessionApp, CredentialID: []byte("credential-1")}
+	require.NoError(t, up.Sessions().Create(ctx, fresh))
+	got, err := up.Sessions().Get(ctx, fresh.IDHash)
+	require.NoError(t, err)
+	assert.Equal(t, fresh, got)
+}

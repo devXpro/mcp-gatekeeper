@@ -6,6 +6,16 @@ API).
 
 ## [Unreleased]
 
+### Added
+
+- **A session remembers the passkey it was opened with:** `core.Session.CredentialID`, the credential id of the passkey
+  a sign-in asserted or a registration created (any kind of link, either transport). Rotations (sign out on other
+  devices, passkey delete) keep it; a session opened before this release, or by a path with no passkey, reads it empty.
+  Read it from `core.Viewer.Session`; no route shows it, so every answer stays byte for byte the same
+  ([docs/NATIVE.md](docs/NATIVE.md#the-passkey-a-session-was-opened-with)). SQLite migration 6 (a nullable `BLOB`
+  column); MongoDB gets an additive `credential_id` field. A store adapter of your own keeps the field and runs
+  `store/storetest`.
+
 ## [0.6.0] - 2026-12-09
 
 App connect, the way every hub connects a native app through its own web page
