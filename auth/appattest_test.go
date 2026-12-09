@@ -13,10 +13,10 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -27,7 +27,7 @@ import (
 )
 
 // App Attest at the app connect exchange (docs/NATIVE.md, "App Attest"): the verification against attestations built
-// here under a test root, Apple's own sample under Apple's root, and the exchange end to end.
+// here under a test root, and the exchange end to end.
 
 const (
 	testAppID  = "ABCDE12345.org.example.familyapp"
@@ -193,22 +193,24 @@ func TestAppAttestValid(t *testing.T) {
 	v := testAttester(t, ca, AppAttest{AppIDs: []string{otherAppID, testAppID}})
 	cdh := appConnectClientDataHash(testOrigin, "code", "verifier")
 	keyID, att := ca.attest(t, cdh, attestNow)
-	app, failed := v.verify(keyID, att, cdh, attestNow)
+	got, failed := v.verify(keyID, att, cdh, attestNow)
 	assert.Empty(t, failed)
-	assert.Equal(t, testAppID, app)
+	assert.Equal(t, attested{appID: testAppID}, got, "no extensions: no category and no version")
 
-	// Apple's extensions: a build category of an iOS app and a version pass; absent they are not required.
-	for _, category := range []uint32{2, 3, 4, 5} {
+	// Apple's extensions: a build category of the published apps and a version pass; absent they are not required.
+	// The category and the version are reported.
+	for _, category := range []uint32{categoryTestFlight, categoryAppStore} {
 		le := binary.LittleEndian.AppendUint32(nil, category)
 		for _, value := range []any{le, category} {
 			keyID, att = ca.attest(t, cdh, attestNow, func(s *attestSpec) {
 				s.ext = map[string]any{extValidationCategory: value, extBundleVersion: "1.4.2"}
 			})
-			_, failed = v.verify(keyID, att, cdh, attestNow)
+			got, failed = v.verify(keyID, att, cdh, attestNow)
 			assert.Empty(t, failed, "category %d as %T", category, value)
+			assert.Equal(t, attested{appID: testAppID, category: category, hasCategory: true, hasVersion: true}, got)
 		}
 	}
-	// The ED flag set or not (Apple's sample has extensions without it).
+	// The ED flag set or not (Apple's own attestations carry extensions without it).
 	keyID, att = ca.attest(t, cdh, attestNow, func(s *attestSpec) {
 		s.flags = 0xC0
 		s.ext = map[string]any{extBundleVersion: "1"}
@@ -349,6 +351,12 @@ func TestAppAttestChecks(t *testing.T) {
 		{"category 1, the system", checkCategory, pair(spoiled(func(s *attestSpec) {
 			s.ext = map[string]any{extValidationCategory: []byte{1, 0, 0, 0}}
 		}))},
+		{"category 3, development signing, without AllowDevelopment", checkCategory, pair(spoiled(func(s *attestSpec) {
+			s.ext = map[string]any{extValidationCategory: []byte{3, 0, 0, 0}}
+		}))},
+		{"category 5, ad hoc or enterprise, without AllowDevelopment", checkCategory, pair(spoiled(func(s *attestSpec) {
+			s.ext = map[string]any{extValidationCategory: uint32(5)}
+		}))},
 		{"category 6, Developer ID", checkCategory, pair(spoiled(func(s *attestSpec) {
 			s.ext = map[string]any{extValidationCategory: uint32(6)}
 		}))},
@@ -395,8 +403,40 @@ func TestAppAttestEnvironment(t *testing.T) {
 	both := testAttester(t, ca, AppAttest{AppIDs: []string{testAppID}, AllowDevelopment: true})
 	_, failed = both.verify(prodKey, prod, cdh, attestNow)
 	assert.Empty(t, failed)
-	_, failed = both.verify(devKey, dev, cdh, attestNow)
+	got, failed := both.verify(devKey, dev, cdh, attestNow)
 	assert.Empty(t, failed)
+	assert.True(t, got.development)
+	got, _ = both.verify(prodKey, prod, cdh, attestNow)
+	assert.False(t, got.development)
+}
+
+// The launch validation categories: production accepts TestFlight (2) and App Store (4) only; development signing (3)
+// and ad hoc or enterprise (5) need AllowDevelopment (R3-15); the others are never accepted.
+func TestAppAttestCategories(t *testing.T) {
+	ca := newAttestCA(t, attestNow)
+	cdh := appConnectClientDataHash(testOrigin, "code", "verifier")
+	strict := testAttester(t, ca, AppAttest{AppIDs: []string{testAppID}})
+	loose := testAttester(t, ca, AppAttest{AppIDs: []string{testAppID}, AllowDevelopment: true})
+	for category := uint32(0); category <= 11; category++ {
+		keyID, att := ca.attest(t, cdh, attestNow, func(s *attestSpec) {
+			s.ext = map[string]any{extValidationCategory: binary.LittleEndian.AppendUint32(nil, category)}
+		})
+		published := category == categoryTestFlight || category == categoryAppStore
+		development := category == categoryDevelopment || category == categoryAdHoc
+		for _, c := range []struct {
+			name string
+			v    *attester
+			want bool
+		}{{"production", strict, published}, {"AllowDevelopment", loose, published || development}} {
+			got, failed := c.v.verify(keyID, att, cdh, attestNow)
+			if c.want {
+				assert.Empty(t, failed, "category %d, %s", category, c.name)
+				assert.Equal(t, category, got.category)
+			} else {
+				assert.Equal(t, checkCategory, failed, "category %d, %s", category, c.name)
+			}
+		}
+	}
 }
 
 func TestAppAttestOptions(t *testing.T) {
@@ -429,57 +469,6 @@ func TestAppAttestOptions(t *testing.T) {
 	o.AppAttest = &AppAttest{AppIDs: []string{testAppID, "V0123ABCDE.com.example.app-two"}}
 	_, err = New(o)
 	require.NoError(t, err)
-}
-
-// Apple's sample attestation, from "Attestation Object Validation Guide"
-// (https://developer.apple.com/documentation/devicecheck/attestation-object-validation-guide, fetched 2026-12-09):
-// app ID 1234567890.com.example.myapp, the app passed the bytes of "example_server_challenge" as clientDataHash, key
-// ID zgSY9YSD+7TaDXssY6WlOPVS1K3Lmk+pFhlcSWE+ZV0=, production, launch validation category 1, the credential
-// certificate valid 2026-04-20 18:13:12 to 2026-04-23 18:13:12 UTC. It proves the path through Apple's real root,
-// intermediate and extension encoding. Apple publishes it as a reference for checking an implementation; it carries
-// no licence of its own (docs/NATIVE.md, "App Attest").
-func TestAppAttestAppleSample(t *testing.T) {
-	raw, err := os.ReadFile("testdata/apple-appattest-sample.b64")
-	require.NoError(t, err)
-	obj, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	require.NoError(t, err)
-	att := base64.RawURLEncoding.EncodeToString(obj)
-	keyRaw, err := base64.StdEncoding.DecodeString("zgSY9YSD+7TaDXssY6WlOPVS1K3Lmk+pFhlcSWE+ZV0=")
-	require.NoError(t, err)
-	keyID := base64.RawURLEncoding.EncodeToString(keyRaw)
-	cdh := []byte("example_server_challenge")
-	at := time.Date(2026, 4, 21, 18, 0, 0, 0, time.UTC)
-
-	v, err := newAttester(&AppAttest{AppIDs: []string{"1234567890.com.example.myapp"}})
-	require.NoError(t, err)
-	// Category 1 (an operating system executable) is not an iOS app's build, so the default policy refuses the
-	// sample at Apple's step 10, after every other check passed under Apple's own root.
-	_, failed := v.verify(keyID, att, cdh, at)
-	assert.Equal(t, checkCategory, failed)
-
-	v.categories = map[uint32]bool{1: true}
-	app, failed := v.verify(keyID, att, cdh, at)
-	assert.Empty(t, failed)
-	assert.Equal(t, "1234567890.com.example.myapp", app)
-
-	// Under the test root, after the leaf expired, for another challenge, another app, or as development only.
-	ca := newAttestCA(t, attestNow)
-	saved := v.roots
-	v.roots = ca.roots
-	_, failed = v.verify(keyID, att, cdh, at)
-	assert.Equal(t, checkChain, failed)
-	v.roots = saved
-	_, failed = v.verify(keyID, att, cdh, time.Date(2026, 4, 23, 18, 13, 13, 0, time.UTC))
-	assert.Equal(t, checkChain, failed)
-	_, failed = v.verify(keyID, att, []byte("another_server_challenge"), at)
-	assert.Equal(t, checkNonce, failed)
-	other, err := newAttester(&AppAttest{AppIDs: []string{"1234567890.com.example.otherapp"}})
-	require.NoError(t, err)
-	_, failed = other.verify(keyID, att, cdh, at)
-	assert.Equal(t, checkApp, failed)
-	// Apple's guide prints the credential certificate's public key hash as inGjK2JbaAEhAsYwCns2zTyZDzsJ3OKx3Q2nnxk+mkY=,
-	// which is not the key ID; the key ID is the SHA-256 of the uncompressed point, as its step 5 says and this sample
-	// passes. (That printed value is the hash of something else, not of the X9.62 point.)
 }
 
 // The exchange end to end with the test root: a valid attestation lets the code through and is audited, an invalid
@@ -562,6 +551,8 @@ func TestAppConnectAttested(t *testing.T) {
 	assert.Equal(t, "auth.app-connect.exchange", entry.Action)
 	assert.Equal(t, testAppID, entry.Detail["attested_app"])
 	assert.Len(t, entry.Detail, 5)
+	assert.True(t, e.logged("auth: an app connect attestation was accepted", "category_present", "false",
+		"bundle_version_present", "false", "environment", "production"))
 
 	// The same attestation again (a replay) finds the code used: the attestation still verifies, the code does not.
 	wantError(t, exchange(code, verifier, k, a), http.StatusNotFound, "not_found")
@@ -582,6 +573,47 @@ func TestAppConnectAttested(t *testing.T) {
 		wantError(t, flood.exchangeApp(newToken(), verifier), http.StatusBadRequest, CodeAttestationInvalid)
 	}
 	wantError(t, flood.exchangeApp(newToken(), verifier), http.StatusTooManyRequests, "rate_limited")
+	assertNoSecrets(t, e)
+}
+
+// An accepted attestation is logged with what the first real exchanges confirm (R3-11): the launch validation category,
+// whether the bundle version was there, the environment; no key ID, code, verifier or attestation.
+func TestAppConnectAttestedLog(t *testing.T) {
+	ca := newAttestCA(t, attestNow)
+	e := newEnv(t, native, func(o *Options) { o.AppAttest = &AppAttest{AppIDs: []string{testAppID}, AllowDevelopment: true} })
+	e.a.attest.roots = ca.roots
+	web, _ := e.superadmin(newDevice())
+	app := e.app()
+	app.ip = web.ip
+
+	for _, c := range []struct {
+		name  string
+		spec  func(*attestSpec)
+		attrs []string
+	}{
+		{"TestFlight with a version", func(s *attestSpec) {
+			s.ext = map[string]any{extValidationCategory: binary.LittleEndian.AppendUint32(nil, 2), extBundleVersion: "1.4.2"}
+		}, []string{"category", "2", "category_present", "true", "bundle_version_present", "true", "environment", "production"}},
+		{"a development build", func(s *attestSpec) {
+			s.aaguid = aaguidDevelopment
+			s.ext = map[string]any{extValidationCategory: uint32(3)}
+		}, []string{"category", "3", "category_present", "true", "bundle_version_present", "false", "environment", "development"}},
+	} {
+		verifier, challenge := e.pkce()
+		code := web.approved(challenge).Code
+		cdh := appConnectClientDataHash(testOrigin, code, verifier)
+		k, a := ca.attest(t, cdh, e.clock.Now(), c.spec)
+		rec := app.do(http.MethodPost, "/api/auth/app-connect/token", map[string]string{"code": code,
+			"verifier": verifier, "key_id": k, "attestation": a})
+		wantStatus(t, rec, http.StatusOK)
+		e.secret(decodeAs[appLinkBody](t, rec).Token)
+		assert.True(t, e.logged("auth: an app connect attestation was accepted", c.attrs...), c.name)
+		for _, r := range e.logs.Records() {
+			assert.NotContains(t, fmt.Sprint(r.Attrs), k, c.name)
+			assert.NotContains(t, fmt.Sprint(r.Attrs), code, c.name)
+			assert.NotContains(t, fmt.Sprint(r.Attrs), verifier, c.name)
+		}
+	}
 	assertNoSecrets(t, e)
 }
 

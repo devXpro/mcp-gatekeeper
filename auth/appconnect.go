@@ -165,7 +165,7 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 	attestedApp := ""
 	if a.attest != nil {
 		// Before any code check, outside the transaction: a refusal here neither reads nor uses the grant.
-		app, failed := a.attest.verify(body.KeyID, body.Attestation,
+		got, failed := a.attest.verify(body.KeyID, body.Attestation,
 			appConnectClientDataHash(a.site.PublicURL, body.Code, body.Verifier), now)
 		if failed != "" {
 			a.log.Info("auth: an app connect attestation was refused", slog.String("check", failed),
@@ -173,7 +173,15 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 			a.fail(w, r, errAttestation)
 			return
 		}
-		attestedApp = app
+		attestedApp = got.appID
+		// What the first real exchanges confirm (the category mapping, the extensions an iOS release adds): nothing
+		// secret, no key ID, code or verifier.
+		attrs := []any{slog.Bool("category_present", got.hasCategory), slog.Bool("bundle_version_present", got.hasVersion),
+			slog.String("environment", environmentName(got.development))}
+		if got.hasCategory {
+			attrs = append(attrs, slog.Uint64("category", uint64(got.category)))
+		}
+		a.log.Info("auth: an app connect attestation was accepted", attrs...)
 	}
 	var (
 		reason string // the check that failed, for the log: never the code or the verifier

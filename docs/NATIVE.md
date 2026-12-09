@@ -785,7 +785,7 @@ auth.Options{
 	AppConnect: true,
 	AppAttest: &auth.AppAttest{
 		AppIDs:           []string{"ABCDE12345.org.example.familyapp"}, // <Team ID>.<bundle ID>, at least one
-		AllowDevelopment: false,                                      // accept keys of Apple's development environment
+		AllowDevelopment: false,                                      // development environment, development-signed and ad hoc builds too
 	},
 }
 ```
@@ -841,15 +841,26 @@ Apple's steps 1 to 9; 10 and 11 are Apple's own last two, which Apple added to i
 | 7 | `counter` | the sign count is not 0 |
 | 8 | `environment` | the aaguid is not `"appattest"` followed by seven `0x00` bytes (production), or `"appattestdevelop"` with `AllowDevelopment` |
 | 9 | `credential` | the credential ID is not the key ID |
-| 10 | `category` | `authData`'s extensions carry `apple_validation_category_01` (a UInt32, 4 bytes little-endian) that is not a build of an iOS app: 2 TestFlight, 3 development signing, 4 App Store, 5 ad hoc or enterprise. 0, 1 (the system), 6 (Developer ID), 7 to 9 and 10 are refused |
+| 10 | `category` | `authData`'s extensions carry `apple_validation_category_01` (a UInt32, 4 bytes little-endian) that is not 2 (TestFlight) or 4 (App Store); with `AllowDevelopment` also 3 (development signing) and 5 (ad hoc or enterprise). 0, 1 (the system), 6 (Developer ID), 7 to 9 and 10 are always refused |
 | 11 | `version` | the extensions carry `apple_bundle_version_01` that is not a non-empty text |
 
+- **Why 3 and 5 need `AllowDevelopment`.** Only the holder of the team's signing material can build an app whose RP ID
+  hash is the team's app ID, so accepting categories 3 and 5 lets in no one outside the team. But a leaked development
+  certificate and profile (a developer's Mac, a CI secret) could build a modified app that attests any
+  `clientDataHash` and run it on a registered device, and that build can carry the production App Attest environment
+  itself. The published app ships only through TestFlight and the App Store, and an Xcode-run build attests in the
+  development environment anyway (refused at step 8), so production loses nothing.
 - Steps 10 and 11 apply when the extensions are there; an older system attests without them. They cannot be
   stripped: the nonce covers the whole `authData`. No minimum version is enforced.
 - **Any failure answers `400 attestation_invalid`, with the same body every time:**
   `{"error": "attestation_invalid", "message": "the app could not prove it is a genuine copy of an app this server
   accepts"}`. The log line `auth: an app connect attestation was refused` names only the check and the client
   address. Then, after a valid attestation, the code checks run as before, with their single `404 not_found`.
+- **An accepted attestation is logged** at info level, `auth: an app connect attestation was accepted`, with the
+  `category` (the number, absent when the extension was), `category_present`, `bundle_version_present` and the
+  `environment` (`production` or `development`): nothing secret, no key ID, code, verifier or attestation. The first
+  real TestFlight exchange confirms from it that the category mapping holds (TestFlight is expected to log
+  `category=2`); a wrong mapping fails closed, refusing genuine users, never admitting strangers.
 - **A failure never uses the grant up**: the attestation is checked before the transaction, which it never enters.
 - The audit entry `auth.app-connect.exchange` gains `"attested_app": "<the matching app ID>"`.
 - The rate limit is unchanged: 20 exchanges a minute per address, refused attestations included.
@@ -873,17 +884,15 @@ Apple's steps 1 to 9; 10 and 11 are Apple's own last two, which Apple added to i
   availability off, or accept that an attestation from a Mac with System Integrity Protection off passes.
 
 **Tests:** attestations built under a test root, intermediate and leaf, one refusal per check
-(`TestAppAttestChecks`), production and development (`TestAppAttestEnvironment`), the options
-(`TestAppAttestOptions`), the exchange end to end with the test root injected (`TestAppConnectAttested`,
-`TestAppConnectNotAttested`), the browser's answers unchanged with the option set
-(`TestBrowserAnswersAreThoseOfV050`), and **Apple's own sample** from the
-[Attestation Object Validation Guide](https://developer.apple.com/documentation/devicecheck/attestation-object-validation-guide)
-(`auth/testdata/apple-appattest-sample.b64`, `TestAppAttestAppleSample`): it passes steps 1 to 9 under Apple's real
-root at its certificate's time, and is refused at step 10 by the default policy, since its category is 1. Apple
-publishes the sample as a reference for checking an implementation, with no licence of its own. Two oddities of the
-sample, for anyone comparing: its app passed the raw bytes of `"example_server_challenge"` as `clientDataHash`, and
-the guide's "expected public key SHA256 hash" (`inGj…`) is not the key ID, although step 5 says it must be; the key
-ID equals `SHA-256` of the uncompressed point, and that is what this code checks.
+(`TestAppAttestChecks`), the categories with and without `AllowDevelopment` (`TestAppAttestCategories`), production
+and development (`TestAppAttestEnvironment`), the options (`TestAppAttestOptions`), the exchange end to end with the
+test root injected (`TestAppConnectAttested`, `TestAppConnectAttestedLog`, `TestAppConnectNotAttested`), and the
+browser's answers unchanged with the option set (`TestBrowserAnswersAreThoseOfV050`). The embedded root is pinned by
+its fingerprint (`TestAppAttestRoot`). The repository carries no third-party attestation sample (Apple's has no
+licence to redistribute); the production chain, Apple's real intermediate and the extension encoding, is proven on a
+real device, with the first TestFlight exchange. One oddity of Apple's published guide, for anyone comparing: its
+"expected public key SHA256 hash" is not the key ID, although step 5 says it must be; the key ID equals `SHA-256` of
+the uncompressed point, and that is what this code checks.
 
 ## The app authenticator
 
@@ -1672,7 +1681,8 @@ the verifier goes anywhere. In the scenario, `iss` is `https://hub.example.org` 
 (`hub.example.org`), the grant lives 2 minutes, and the exchange's audit entry shows the approval's address beside its
 own (`address_changed`). An application may also serve `/connect-app` only to a document request whose
 `Sec-Fetch-Site` is `none` or `same-origin`, since a page of another site that navigates there sends `cross-site`;
-that is the application's job (it serves the page).
+that is the application's job (it serves the page). The UI package's sign-in never sends the person there by a
+client-side navigation, which would skip that check: its `?next=` refuses `/connect-app` in any form (`safeNext`).
 
 ## Versioning and upgrade notes
 

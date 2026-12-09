@@ -42,7 +42,10 @@ on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrows
   - a session the page made itself (a sign-in on `/connect-app`, the registration of `/join`) is signed out after
     the answer, before the hand-over; a session that was there before stays;
   - the consent names the hub's address, and its warning says when to go on: only right after tapping sign-in in the
-    app or scanning a link with it, in all 14 languages.
+    app or scanning a link with it, in all 14 languages;
+  - the sign-in's `?next=` never leads to `/connect-app`, in any form (case, trailing slash, query, fragment, dot
+    segments, percent escapes): the person lands on the default page instead (review R3-09). A client-side
+    navigation to the page would skip the server's `Sec-Fetch-Site` check; it is entered only by a real navigation.
 - Race tests of the grant limit and of concurrent exchanges against `sqlitestore` and `mongostore`; an end-to-end test
   of the flow with the app authenticator's test vector.
 - `docs/NATIVE.md`: "App connect", the app authenticator's registration without a second prompt in this flow (and
@@ -61,9 +64,13 @@ on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrows
   - Any failure is `400 attestation_invalid` (`auth.CodeAttestationInvalid`) with one message; the log names the
     check; the grant is not used up. The audit entry `auth.app-connect.exchange` gains `attested_app`.
   - `app_attest: true` in `auth.Discovery` while set (absent otherwise). Unset, nothing changes.
-  - Tests against attestations built under a test root (one refusal per check) and against Apple's own sample
-    attestation under Apple's real root. CBOR through `fxamacker/cbor` and DER through `x/crypto/cryptobyte`, both
-    already in the module graph (now direct requirements).
+  - The accepted launch validation categories are TestFlight (2) and App Store (4); development signing (3) and ad hoc
+    or enterprise (5) only with `AllowDevelopment` (review R3-15).
+  - An accepted attestation is logged at info level with the category, whether the bundle version was present and the
+    environment, nothing secret (review R3-11: the first real TestFlight exchange confirms the category mapping).
+  - Tests against attestations built under a test root (one refusal per check); the embedded root is pinned by its
+    fingerprint, and no third-party sample is kept in the repository (review R3-16). CBOR through `fxamacker/cbor`
+    and DER through `x/crypto/cryptobyte`, both already in the module graph (now direct requirements).
 - `docs/NATIVE.md`: "App Attest"; the installed-app threat and its residual risk now say what App Attest closes and
   what remains.
 

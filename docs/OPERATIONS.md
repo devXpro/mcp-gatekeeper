@@ -181,7 +181,9 @@ iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
   sets that app's ID by default and lets the operator replace the list (people who build their own copy of the app,
   under their own team, add or substitute theirs) or switch the option off.
 - `AllowDevelopment` also accepts keys of Apple's development environment (an app built with the App Attest
-  environment entitlement set to `development`). Leave it off unless you are testing such a build.
+  environment entitlement set to `development`) and builds signed for development or ad hoc and enterprise
+  distribution (launch validation categories 3 and 5). Off, only TestFlight and App Store builds (2 and 4) pass.
+  Leave it off unless you are testing such a build.
 - The check is offline: Apple's App Attestation Root CA is built in (its fingerprint is in NATIVE.md); the server needs
   no access to Apple and stores nothing new.
 - Discovery reports `app_attest: true`; an app that sees it sends `key_id` and `attestation` with the exchange.
@@ -190,6 +192,8 @@ iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
   `version`) and the client address. It does not use the code up. `app` refusals are another app (or a copy built under
   another team) trying to connect; `environment` a development build while `AllowDevelopment` is off; `body` an
   app too old to send an attestation, or any other client.
+- An accepted attestation logs `auth: an app connect attestation was accepted` at info level with `category`,
+  `category_present`, `bundle_version_present` and `environment`; nothing secret.
 - A successful exchange's audit detail adds `attested_app`, the app ID that matched.
 - Switching the option off returns the exchange to plain app connect at once; nothing is stored either way.
 
