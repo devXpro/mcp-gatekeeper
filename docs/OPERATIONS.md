@@ -24,6 +24,8 @@ Migrations run by themselves when the store opens. There is no separate migratio
 |---|---|---|
 | 1 | initial schema | Every `gk_*` table and index. |
 | 2 | access term and permissions | `access_until` and `permissions` on people and invites, and an audit index. Added in v0.2.0. |
+| 3 | native clients and one-time links | A session's kind, an invite's person and the recovery notice. Added in v0.5.0. |
+| 4 | app connect | `challenge` and `app_grant` on invites. Added in v0.6.0. |
 
 - `sqlitestore.Open` applies the gatekeeper's steps first, then the application's own (`Options.Migrations`). Both
   are recorded in `gk_schema_migrations`, by component, so they never collide.
@@ -47,7 +49,7 @@ Migrations run by themselves when the store opens. There is no separate migratio
 - `mongostore.Open` (or `New` + `Init`) applies missing migrations and records them in `schema_migrations`. That
   collection belongs to the gatekeeper; record your own migrations elsewhere.
 - v0.2 added two `omitempty` fields (`access_until`, `permissions`) to people and invites. No migration and no index
-  change were needed.
+  change were needed. Neither did v0.6's `challenge` and `app_grant` on invites.
 - A replica set is required. A single-node replica set is enough for transactions.
 - Create your own collections with `mongostore.EnsureCollection` at start. It is idempotent; an index with the same
   name but other options is an error.
@@ -143,6 +145,25 @@ secrets, read the log and the alerts). So the demo server holds nothing else:
 2. it runs on a host, or at least a container runtime and a user, of its own;
 3. it has no credentials beyond its own (its tunnel);
 4. the review tokens are rotated after each review.
+
+## App connect
+
+With `auth.Options.AppConnect` (it needs `NativeSessions` and `DeviceLinks`; `auth.New` refuses it otherwise) the
+application's app connects through the site's own web page in a system browser sheet ([NATIVE.md](NATIVE.md#app-connect)):
+
+- The person approves on the page with their passkey (`POST /api/me/app-connect`, a browser session with a fresh
+  step-up). That stores a grant: a one-time code bound to the app's PKCE challenge, 5 minutes, at most 5 live per
+  person, audited as `auth.app-connect.approve`.
+- The app exchanges the code with its verifier (`POST /api/auth/app-connect/token`, native clients only, 20 a minute
+  per address) for a device link of 10 minutes that it redeems at once (`auth.app-connect.exchange`, then
+  `auth.device`). These links are not listed among the person's pending device links and do not count against the 5.
+- Grants and their links are withdrawn with the person's device links: "sign out on other devices", deleting a
+  passkey, a recovery, and `reset-access` (whose count of "open invites" includes them).
+- Mount both routes if your application keeps its own route list; the exchange is public, like `POST /api/auth/token`.
+  Discovery reports `app_connect` by itself.
+- A refused exchange logs `auth: an app connect exchange was refused` with the failed check (`malformed`, `code`,
+  `verifier`, `person`) and the client address. Many `verifier` refusals from one address mean someone holds codes
+  without the app's verifier.
 
 ## Restarts and shutdown
 
@@ -251,6 +272,15 @@ frontend with the binary. While the version is below 1.0, a minor version may ch
   request headers, keep `Authorization` out of its logs once native sessions are on.
 - New and optional: `auth.Options.NativeSessions`, `DeviceLinks`, `Apps`, `ExtraOrigins`, `OperatorLinks` (needs
   `DeviceLinks`), `Recovery` (with `people.Options.Recovery`). See [NATIVE.md](NATIVE.md).
+
+### v0.5.x to v0.6.0
+
+- **SQLite:** migration 4 ("app connect") runs at the first start: two columns on invites. Nothing is lost and nobody
+  is signed out. An older build refuses the migrated file afterwards.
+- **MongoDB:** nothing to do. `invites.challenge` and `invites.app_grant` are written only when they have a value.
+- **Your own store adapter:** keep `Invite.Challenge` and `Invite.AppGrant` and run `store/storetest`. No new method.
+- **Behaviour:** none changes without `auth.Options.AppConnect`; with it, every answer of v0.5.0 to a browser stays
+  the same. New audit actions to label in your own UI, if any: `auth.app-connect.approve`, `auth.app-connect.exchange`.
 
 Each release's full list is in [CHANGELOG.md](../CHANGELOG.md).
 

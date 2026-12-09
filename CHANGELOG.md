@@ -6,6 +6,35 @@ API).
 
 ## [Unreleased]
 
+Planned as v0.6.0: app connect, the way every hub connects a native app through its own web page
+([docs/NATIVE.md](docs/NATIVE.md#app-connect)). Opt-in: with `auth.Options.AppConnect` off nothing changes, and with it
+on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrowserAnswersAreThoseOfV050`).
+
+### Added
+
+- **App connect** (`auth.Options.AppConnect`, needs `NativeSessions` and `DeviceLinks`; `auth.New` refuses it
+  otherwise), OAuth for native apps with PKCE:
+  - `POST /api/me/app-connect` `{"challenge"}`: a browser's session with a fresh step-up (a native session is
+    `400 invalid`) approves the app; `201 {"code", "expires_at"}`. The grant lives 5 minutes, is used once, and at
+    most 5 are live per person (`409 conflict`; the person is locked, as for device links). Audit:
+    `auth.app-connect.approve`.
+  - `POST /api/auth/app-connect/token` `{"code", "verifier"}`: native clients only (a browser's headers are
+    `400 invalid`), 20 a minute per address. The code must be live and `base64url(SHA-256(verifier))` its challenge
+    (constant time); the person active and in the account. Every refusal is the same `404 not_found`, and a wrong
+    verifier does not use the grant up. In one transaction the grant is used and a device link is made: 10 minutes,
+    not among the person's pending device links. `200 {"token", "expires_at"}`. Audit: `auth.app-connect.exchange`.
+  - Grants and their links are withdrawn with the person's device links ("sign out on other devices", deleting a
+    passkey, a recovery, `reset-access`).
+  - `app_connect: true` in `auth.Discovery` while the option is on (absent otherwise; `native_level` stays 1).
+- `core.InviteAppConnect`, `core.Invite.Challenge`, `core.Invite.AppGrant`, `auth.AppConnectTTL`,
+  `auth.AppConnectLinkTTL`; the conformance case `InviteAppConnect`; MongoDB fixtures of a grant and its link.
+- **SQLite migration 4** ("app connect"): `challenge` and `app_grant` on `gk_invites`. MongoDB: two optional fields,
+  no migration.
+- Race tests of the grant limit and of concurrent exchanges against `sqlitestore` and `mongostore`; an end-to-end test
+  of the flow with the app authenticator's test vector.
+- `docs/NATIVE.md`: "App connect", the app authenticator's registration without a second prompt in this flow, and the
+  threats (device-code phishing and why a callback with PKCE, callback interception, the residual hostile app).
+
 ## [0.5.0] - 2026-12-08
 
 Native clients of the account API, device links, recovery links and the sessions list (v0.5.0, the design in
