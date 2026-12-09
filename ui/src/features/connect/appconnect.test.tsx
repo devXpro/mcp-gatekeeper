@@ -263,6 +263,24 @@ describe('/connect-app', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Что-то пошло не так. Попробуйте ещё раз.')
     expect(goToApp).not.toHaveBeenCalled()
   })
+
+  // R3-09: the hub's Sec-Fetch-Site gate sees only a real navigation to /connect-app. A sign-in's ?next= is a
+  // client-side one, so it must never lead there: the person lands on the default page, never on the consent.
+  it.each([
+    ['signed in', false],
+    ['signed out, after the sign-in', true],
+  ])('/login?next=/connect-app#…, %s: the default page, never the consent', async (_, signedOut) => {
+    const hub = mockHub({ signedOut })
+    const next = encodeURIComponent(`/connect-app#c=${C}&s=${S}`)
+    open('', { appLinks }, `/login?next=${next}`)
+    if (signedOut) await userEvent.click(await screen.findByRole('button', { name: 'Войти' }))
+    await waitFor(() => expect(window.location.pathname).not.toBe('/login'))
+    expect(window.location.pathname).not.toBe('/connect-app')
+    expect(screen.queryByRole('heading', { level: 1, name: TITLE })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Подключить' })).toBeNull()
+    expect(hub.state.appConnect.challenges).toEqual([])
+    expect(goToApp).not.toHaveBeenCalled()
+  })
 })
 
 describe('/join with c and s', () => {
