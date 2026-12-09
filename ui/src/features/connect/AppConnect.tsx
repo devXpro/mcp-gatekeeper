@@ -20,9 +20,11 @@ import type { Me } from '../../lib/types'
 // «Подключить приложение»: the hub's own page that the native app opens in a system sheet (ASWebAuthenticationSession).
 // The person signs in with their passkey (when there is no session), reads what the app gets, and agrees. The page then
 // asks the server for a one-time code bound to the app's challenge (POST /api/me/app-connect, which needs a fresh
-// step-up) and sends the code back to the app through `<scheme>://connect?code=…&state=…`. «Отмена» sends
-// `error=cancelled`. The challenge and the state arrive in the URL fragment and are read once, then removed from the
-// address bar, like the token of /join.
+// step-up) and sends the code back to the app through `<scheme>://connect?code=…&state=…&iss=<origin>`. «Отмена» sends
+// `error=cancelled` (with `iss` too). The challenge and the state arrive in the URL fragment and are read once, then
+// removed from the address bar, like the token of /join. A session the page made itself (a sign-in here, or the
+// registration of /join) is signed out right after the answer and before the hand-over, so the sheet leaves no
+// session in the browser that the person did not have before; a session that was already there stays.
 
 /** The sheet's own page: /connect-app#c=<challenge>&s=<state>. */
 export function ConnectAppPage() {
@@ -31,6 +33,10 @@ export function ConnectAppPage() {
   const { appLinks } = useApp()
   const [params] = useState(() => readConnectParams(window.location.hash))
   const me = useMe(typeof params === 'object' && !!appLinks?.scheme)
+  // The person signed in on this page: that session ends with the answer.
+  const [signedInHere, setSignedInHere] = useState(false)
+  // Answered: the consent stays on screen even when the sign-out (or a refetch) turns the session away.
+  const [answered, setAnswered] = useState(false)
 
   // Out of the address bar: no screenshot, history entry or shared link keeps the values.
   useEffect(() => {
@@ -42,6 +48,8 @@ export function ConnectAppPage() {
     body = <Problem title={t('appconnect.broken.title')} text={t('appconnect.broken.text')} />
   } else if (!appLinks?.scheme) {
     body = <Problem title={t('appconnect.noapp.title')} text={t('appconnect.noapp.text')} />
+  } else if (answered || (me.data && !me.error)) {
+    body = <AppConnectConsent params={params} scheme={appLinks.scheme} signOut={signedInHere} onAnswered={() => setAnswered(true)} />
   } else if (isApiError(me.error, 'no_session')) {
     body = (
       <Centered>
@@ -49,6 +57,7 @@ export function ConnectAppPage() {
           title={t('appconnect.signin.title')}
           subtitle={t('appconnect.signin.text')}
           onSignedIn={async () => {
+            setSignedInHere(true)
             await qc.fetchQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 0 })
           }}
         />
@@ -62,10 +71,8 @@ export function ConnectAppPage() {
         <ErrorState text={errorText(me.error, t)} onRetry={() => void me.refetch()} />
       </Centered>
     )
-  } else if (!me.data) {
-    body = <Loading />
   } else {
-    body = <AppConnectConsent params={params} scheme={appLinks.scheme} />
+    body = <Loading />
   }
   return <div className="min-h-dvh">{body}</div>
 }
@@ -98,20 +105,39 @@ function Problem({ title, text }: { title: string; text: string }) {
 
 type Phase = 'ask' | 'busy' | 'approved' | 'cancelled'
 
+interface ConsentProps {
+  params: ConnectParams
+  scheme: string
+  /** the session was made by this page (a sign-in here, a registration on /join): sign it out before the hand-over */
+  signOut: boolean
+  /** called once the answer is decided, before the sign-out and the hand-over */
+  onAnswered?: () => void
+}
+
 /**
- * AppConnectConsent is the question, for a person who is signed in: «Подключить {app} к вашему аккаунту?», who and
- * which family, what it means, «Подключить» and «Отмена». /join renders it too, right after a registration.
+ * AppConnectConsent is the question, for a person who is signed in: «Подключить {app} к вашему аккаунту?», on which
+ * hub, who and which family, what it means, «Подключить» and «Отмена». /join renders it too, right after a
+ * registration.
  */
-export function AppConnectConsent({ params, scheme }: { params: ConnectParams; scheme: string }) {
+export function AppConnectConsent(props: ConsentProps) {
   // The page is outside the signed-in shell, so it brings its own step-up sheet.
   return (
     <StepUpProvider>
-      <Consent params={params} scheme={scheme} />
+      <Consent {...props} />
     </StepUpProvider>
   )
 }
 
-function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) {
+/** endOwnSession signs out the session the page made; the hand-over goes on whatever the answer. */
+async function endOwnSession() {
+  try {
+    await api.post('/auth/logout', {})
+  } catch {
+    // offline or already gone: the hand-over still happens
+  }
+}
+
+function Consent({ params, scheme, signOut, onAnswered }: ConsentProps) {
   const { t } = useTranslation()
   const lang = useLang()
   const qc = useQueryClient()
@@ -121,6 +147,15 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
   const [phase, setPhase] = useState<Phase>('ask')
   const [error, setError] = useState<string>()
   const app = appLinks?.name ? ltr(appLinks.name, lang) : undefined
+  // The page's own origin: the app checks it against the hub it opened (`iss`), and the person reads its host.
+  const { origin, host } = window.location
+
+  // The answer is final: the session the page made ends, then the sheet hands the URL to the app.
+  const handOver = async (url: string) => {
+    onAnswered?.()
+    if (signOut) await endOwnSession()
+    goToApp(url)
+  }
 
   const approve = async () => {
     setPhase('busy')
@@ -139,7 +174,7 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
       }
       if (!isCode(res.code)) throw new Error('no code')
       setPhase('approved')
-      goToApp(connectApproved(scheme, res.code, params.state))
+      await handOver(connectApproved(scheme, res.code, params.state, origin))
     } catch (err) {
       setPhase('ask')
       if (isApiError(err, 'no_session')) void qc.invalidateQueries({ queryKey: qk.me })
@@ -149,7 +184,7 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
 
   const cancel = () => {
     setPhase('cancelled')
-    goToApp(connectCancelled(scheme, params.state))
+    void handOver(connectCancelled(scheme, params.state, origin))
   }
 
   if (phase === 'approved' || phase === 'cancelled') {
@@ -183,6 +218,9 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
         <Rise delay={0.08}>
           <h1 className="mt-8 type-title-2 text-balance">{app ? t('appconnect.title', { app }) : t('appconnect.title.neutral')}</h1>
         </Rise>
+        <Rise delay={0.1}>
+          <p className="mt-2 type-callout text-label-2">{t('appconnect.hub', { host: ltr(host, lang) })}</p>
+        </Rise>
         {me && (
           <Rise delay={0.12}>
             <p className="mt-2 type-headline text-balance">{t('consent.subtitle', { family: quote(me.account.name, lang), name: me.person.name })}</p>
@@ -194,7 +232,9 @@ function Consent({ params, scheme }: { params: ConnectParams; scheme: string }) 
           </p>
         </Rise>
         <Rise delay={0.19}>
-          <p className="mt-3 type-callout font-semibold text-balance text-warning-text">{t('appconnect.warning')}</p>
+          <p className="mt-3 type-callout font-semibold text-balance text-warning-text">
+            {app ? t('appconnect.warning', { app, cancel: quote(t('common.cancel'), lang) }) : t('appconnect.warning.neutral', { cancel: quote(t('common.cancel'), lang) })}
+          </p>
         </Rise>
         <Rise delay={0.22} className="mt-8 flex w-full flex-col gap-2">
           <Button variant="filled" size="lg" loading={busy} onClick={() => void approve()}>

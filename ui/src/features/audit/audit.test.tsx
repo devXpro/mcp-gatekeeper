@@ -33,10 +33,10 @@ describe('audit log words for app connect', () => {
     expect(screen.queryByText('auth.app-connect.approve')).toBeNull()
   })
 
-  it.each(LANGUAGES.map((l) => l.code))('%s has words for both actions and for the consent warning', async (code) => {
+  it.each(LANGUAGES.map((l) => l.code))('%s has words for both actions, the consent warning and the hub line', async (code) => {
     const strings = (await import(`../../i18n/${code}.json`)).default as Record<string, string>
     const en = (await import('../../i18n/en.json')).default as Record<string, string>
-    for (const key of ['audit.action.auth.app-connect.approve', 'audit.action.auth.app-connect.exchange', 'appconnect.warning']) {
+    for (const key of ['audit.action.auth.app-connect.approve', 'audit.action.auth.app-connect.exchange', 'appconnect.warning', 'appconnect.warning.neutral', 'appconnect.hub']) {
       expect(strings[key], `${code} ${key}`).toBeTruthy()
       expect(strings[key]).not.toBe(key)
       if (code !== 'en') expect(strings[key], `${code} ${key} is not the English text`).not.toBe(en[key])

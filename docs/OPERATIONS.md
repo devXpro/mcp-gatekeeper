@@ -26,6 +26,7 @@ Migrations run by themselves when the store opens. There is no separate migratio
 | 2 | access term and permissions | `access_until` and `permissions` on people and invites, and an audit index. Added in v0.2.0. |
 | 3 | native clients and one-time links | A session's kind, an invite's person and the recovery notice. Added in v0.5.0. |
 | 4 | app connect | `challenge` and `app_grant` on invites. Added in v0.6.0. |
+| 5 | app connect: the approving address | `approved_from` on invites. Added in v0.6.0. |
 
 - `sqlitestore.Open` applies the gatekeeper's steps first, then the application's own (`Options.Migrations`). Both
   are recorded in `gk_schema_migrations`, by component, so they never collide.
@@ -152,11 +153,17 @@ With `auth.Options.AppConnect` (it needs `NativeSessions` and `DeviceLinks`; `au
 application's app connects through the site's own web page in a system browser sheet ([NATIVE.md](NATIVE.md#app-connect)):
 
 - The person approves on the page with their passkey (`POST /api/me/app-connect`, a browser session with a fresh
-  step-up). That stores a grant: a one-time code bound to the app's PKCE challenge, 5 minutes, at most 5 live per
-  person, audited as `auth.app-connect.approve`.
+  step-up). That stores a grant: a one-time code bound to the app's PKCE challenge, 2 minutes, at most 5 live per
+  person, audited as `auth.app-connect.approve`. If the page signed the person in for this, it signs them out again
+  right after the answer.
 - The app exchanges the code with its verifier (`POST /api/auth/app-connect/token`, native clients only, 20 a minute
-  per address) for a device link of 10 minutes that it redeems at once (`auth.app-connect.exchange`, then
-  `auth.device`). These links are not listed among the person's pending device links and do not count against the 5.
+  per address) for a device link of 10 minutes that it redeems at once, only into a native session
+  (`auth.app-connect.exchange`, then `auth.device`). These links are not listed among the person's pending device
+  links and do not count against the 5.
+- The exchange's audit detail has `approved_from` (the approval's address; the entry's own address is the
+  exchange's) and `address_changed`. A connection approved on a phone and exchanged from somewhere else is what a
+  relayed code looks like; a private relay can cause it too, so read it, alongside the person, rather than act on it
+  alone.
 - Grants and their links are withdrawn with the person's device links: "sign out on other devices", deleting a
   passkey, a recovery, and `reset-access` (whose count of "open invites" includes them).
 - Mount both routes if your application keeps its own route list; the exchange is public, like `POST /api/auth/token`.
@@ -275,10 +282,12 @@ frontend with the binary. While the version is below 1.0, a minor version may ch
 
 ### v0.5.x to v0.6.0
 
-- **SQLite:** migration 4 ("app connect") runs at the first start: two columns on invites. Nothing is lost and nobody
-  is signed out. An older build refuses the migrated file afterwards.
-- **MongoDB:** nothing to do. `invites.challenge` and `invites.app_grant` are written only when they have a value.
-- **Your own store adapter:** keep `Invite.Challenge` and `Invite.AppGrant` and run `store/storetest`. No new method.
+- **SQLite:** migrations 4 ("app connect") and 5 ("app connect: the approving address") run at the first start: three
+  columns on invites. Nothing is lost and nobody is signed out. An older build refuses the migrated file afterwards.
+- **MongoDB:** nothing to do. `invites.challenge`, `invites.app_grant` and `invites.approved_from` are written only
+  when they have a value.
+- **Your own store adapter:** keep `Invite.Challenge`, `Invite.AppGrant` and `Invite.ApprovedFrom` and run
+  `store/storetest`. No new method.
 - **Behaviour:** none changes without `auth.Options.AppConnect`; with it, every answer of v0.5.0 to a browser stays
   the same. New audit actions to label in your own UI, if any: `auth.app-connect.approve`, `auth.app-connect.exchange`.
 

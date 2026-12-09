@@ -231,13 +231,19 @@ without the Go options sees the screens it saw before.
     `appLinks.scheme` «На этом хабе не настроено приложение». Signed out, the page signs in with the passkey first.
     The consent names the app (`appLinks.name`, neutral words without it), the person and the family, says the app
     gets the same access as the website on this device and can be removed under «Ключи входа» or «Где выполнен вход»,
-    has a warning line to continue only if the person started this in the app on this device (the `/join` continuation
-    shows the same), and has «Подключить» and «Отмена».
+    names the hub it is on («на hub.example.org», the page's own host), has a warning line to continue only if, a
+    moment ago, the person tapped sign-in in the app or scanned a link with it, and to tap «Отмена» if a message, a
+    website or another app brought them here (the `/join` continuation shows the same), and has «Подключить» and
+    «Отмена».
   - **«Подключить»** calls `POST /api/me/app-connect {challenge}`. On `403 step_up_required` the passkey sheet opens and
     the call is retried once (a sign-in or a registration just now counts as a step-up). On `201 {code}` the page goes
-    to `<scheme>://connect?code=<code>&state=<state>` and says «Готово. Вернитесь в приложение». `409 conflict` (too
-    many pending connections) is worded as «Завершите другое подключение или подождите». **«Отмена»** goes to
-    `<scheme>://connect?error=cancelled&state=<state>`.
+    to `<scheme>://connect?code=<code>&state=<state>&iss=<origin>` and says «Готово. Вернитесь в приложение».
+    `409 conflict` (too many pending connections) is worded as «Завершите другое подключение или подождите».
+    **«Отмена»** goes to `<scheme>://connect?error=cancelled&state=<state>&iss=<origin>`. `iss` is the page's own
+    origin (`window.location.origin`), percent-encoded; the app takes the answer only when it is the hub it opened.
+  - **A session the page made itself ends with the answer:** after a sign-in on `/connect-app`, or the registration of
+    `/join`, the page calls `POST /api/auth/logout` before it hands the answer to the app (approved or cancelled). A
+    session that was there before the page loaded stays.
   - **`/join` with `c` and `s`:** after the passkey of an invite, owner, device or recovery link, the page shows the
     same consent for the person now signed in, in place of its done screen, with no second step-up. A broken `c` or
     `s`, or a hub without `appLinks.scheme`, is said before the one-time link is used.

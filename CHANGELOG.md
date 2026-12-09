@@ -15,25 +15,40 @@ on every answer of v0.5.0 to a browser stays the same, byte for byte (`TestBrows
 - **App connect** (`auth.Options.AppConnect`, needs `NativeSessions` and `DeviceLinks`; `auth.New` refuses it
   otherwise), OAuth for native apps with PKCE:
   - `POST /api/me/app-connect` `{"challenge"}`: a browser's session with a fresh step-up (a native session is
-    `400 invalid`) approves the app; `201 {"code", "expires_at"}`. The grant lives 5 minutes, is used once, and at
+    `400 invalid`) approves the app; `201 {"code", "expires_at"}`. The grant lives 2 minutes, is used once, and at
     most 5 are live per person (`409 conflict`; the person is locked, as for device links). Audit:
     `auth.app-connect.approve`.
   - `POST /api/auth/app-connect/token` `{"code", "verifier"}`: native clients only (a browser's headers are
     `400 invalid`), 20 a minute per address. The code must be live and `base64url(SHA-256(verifier))` its challenge
     (constant time); the person active and in the account. Every refusal is the same `404 not_found`, and a wrong
     verifier does not use the grant up. In one transaction the grant is used and a device link is made: 10 minutes,
-    not among the person's pending device links. `200 {"token", "expires_at"}`. Audit: `auth.app-connect.exchange`.
+    not among the person's pending device links, and redeemed only with `"session_transport": "header"` (a cookie
+    redemption is `400 invalid` before the ceremony is taken). `200 {"token", "expires_at"}`. Audit:
+    `auth.app-connect.exchange`, with the approval's address (`approved_from`) and whether it differs from the
+    exchange's (`address_changed`).
   - Grants and their links are withdrawn with the person's device links ("sign out on other devices", deleting a
     passkey, a recovery, `reset-access`).
   - `app_connect: true` in `auth.Discovery` while the option is on (absent otherwise; `native_level` stays 1).
-- `core.InviteAppConnect`, `core.Invite.Challenge`, `core.Invite.AppGrant`, `auth.AppConnectTTL`,
-  `auth.AppConnectLinkTTL`; the conformance case `InviteAppConnect`; MongoDB fixtures of a grant and its link.
-- **SQLite migration 4** ("app connect"): `challenge` and `app_grant` on `gk_invites`. MongoDB: two optional fields,
-  no migration.
+- `core.InviteAppConnect`, `core.Invite.Challenge`, `core.Invite.AppGrant`, `core.Invite.ApprovedFrom`,
+  `auth.AppConnectTTL`, `auth.AppConnectLinkTTL`; the conformance case `InviteAppConnect`; MongoDB fixtures of a grant
+  and its link.
+- **SQLite migration 4** ("app connect"): `challenge` and `app_grant` on `gk_invites`; **migration 5** ("app connect:
+  the approving address"): `approved_from`. MongoDB: three optional fields, no migration.
+- **The UI package's app connect page** (`/connect-app`, and the `/join` continuation):
+  - both callbacks carry `iss`, the page's own origin (RFC 9207):
+    `<scheme>://connect?code=<code>&state=<state>&iss=<origin>` and
+    `<scheme>://connect?error=cancelled&state=<state>&iss=<origin>`. The app must drop a callback whose `iss` is not
+    the hub it opened (the mix-up in NATIVE.md);
+  - a session the page made itself (a sign-in on `/connect-app`, the registration of `/join`) is signed out after
+    the answer, before the hand-over; a session that was there before stays;
+  - the consent names the hub's address, and its warning says when to go on: only right after tapping sign-in in the
+    app or scanning a link with it, in all 14 languages.
 - Race tests of the grant limit and of concurrent exchanges against `sqlitestore` and `mongostore`; an end-to-end test
   of the flow with the app authenticator's test vector.
-- `docs/NATIVE.md`: "App connect", the app authenticator's registration without a second prompt in this flow, and the
-  threats (device-code phishing and why a callback with PKCE, callback interception, the residual hostile app).
+- `docs/NATIVE.md`: "App connect", the app authenticator's registration without a second prompt in this flow (and
+  its real time bound: the step-up window, the grant and the device link, at most 17 minutes), and the threats
+  (device-code phishing and why a callback with PKCE, callback interception, the mix-up and the issuer, an installed
+  app that runs the flow itself, the full power of the exchange's device link).
 
 ## [0.5.0] - 2026-12-08
 

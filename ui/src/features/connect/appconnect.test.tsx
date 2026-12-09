@@ -36,6 +36,19 @@ function open(hash: string, props: Parameters<typeof GatekeeperApp>[0] = { appLi
 }
 
 const TITLE = 'Подключить AI Family Hub к вашему аккаунту?'
+const WARNING =
+  'Продолжайте, только если минуту назад сами нажали вход в приложении AI Family Hub или отсканировали в нём ссылку. Если вас сюда привело сообщение, сайт или другое приложение, нажмите «Отмена».'
+// The page's own origin, percent-encoded: the issuer (RFC 9207) the app checks against the hub it opened.
+const ISS = encodeURIComponent(window.location.origin)
+
+/** handOvers records, for each hand-over to the app, the URL and the hub calls made before it. */
+function recordHandOvers(hub: { calls: { url: string }[] }) {
+  const seen: { url: string; before: string[] }[] = []
+  vi.mocked(goToApp).mockImplementation((url: string) => {
+    seen.push({ url, before: hub.calls.map((c) => c.url) })
+  })
+  return seen
+}
 
 describe('/connect-app', () => {
   beforeEach(() => vi.mocked(goToApp).mockClear())
@@ -83,10 +96,16 @@ describe('/connect-app', () => {
     expect(hub.state.appConnect.challenges).toEqual([C])
   })
 
-  it('the consent says who, which family and what it means; the title is neutral without a name', async () => {
+  it('the consent says on which hub, who, which family and what it means; the title is neutral without a name', async () => {
     mockHub()
     open(`#c=${C}&s=${S}`, { appLinks: { scheme: 'familyhub' } })
     expect(await screen.findByRole('heading', { level: 1, name: 'Подключить приложение к вашему аккаунту?' })).toBeInTheDocument()
+    expect(screen.getByText(`на ${window.location.host}`)).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'Продолжайте, только если минуту назад сами нажали вход в приложении или отсканировали в нём ссылку. Если вас сюда привело сообщение, сайт или другое приложение, нажмите «Отмена».',
+      ),
+    ).toBeInTheDocument()
     expect(screen.getByText('Семья «The Example Family» · Alice')).toBeInTheDocument()
     expect(
       screen.getByText(
@@ -97,11 +116,11 @@ describe('/connect-app', () => {
     expect(screen.getByRole('button', { name: 'Отмена' })).toBeInTheDocument()
   })
 
-  it('the consent warns, under the explanation, to continue only if the person started it in the app on this device', async () => {
+  it('the consent warns, under the explanation, to continue only after a sign-in or a scan in the app a moment ago', async () => {
     mockHub()
     open(`#c=${C}&s=${S}`)
     const explanation = await screen.findByText(/Приложение получит на этом устройстве тот же доступ/)
-    const warning = screen.getByText('Продолжайте, только если вы сами начали это в приложении на этом устройстве.')
+    const warning = screen.getByText(WARNING)
     expect(explanation.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     // It is above the buttons, so it is read before «Подключить».
     expect(warning.compareDocumentPosition(screen.getByRole('button', { name: 'Подключить' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -124,12 +143,12 @@ describe('/connect-app', () => {
     expect(hub.calls.filter((c) => c.url === '/api/auth/stepup/begin')).toHaveLength(0)
   })
 
-  it('approving: the call carries the challenge, and the app gets exactly <scheme>://connect?code=…&state=…', async () => {
+  it('approving: the call carries the challenge, and the app gets exactly <scheme>://connect?code=…&state=…&iss=<origin>', async () => {
     const hub = mockHub({ stepUp: true })
     open(`#c=${C}&s=${S}`)
     await userEvent.click(await screen.findByRole('button', { name: 'Подключить' }))
     await waitFor(() => expect(goToApp).toHaveBeenCalledTimes(1))
-    expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}`)
+    expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`)
     expect(hub.calls.find((c) => c.url === '/api/me/app-connect')).toMatchObject({ method: 'POST', body: { challenge: C } })
     // In case the sheet stays open.
     expect(await screen.findByText('Готово')).toBeInTheDocument()
@@ -145,7 +164,7 @@ describe('/connect-app', () => {
     expect(sheet).toHaveTextContent('Чтобы подключить приложение, нужен Face ID или Touch ID.')
     await userEvent.click(within(sheet).getByRole('button', { name: /Подтвердить/ }))
 
-    await waitFor(() => expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}`))
+    await waitFor(() => expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`))
     const posts = hub.calls.filter((c) => c.url === '/api/me/app-connect')
     expect(posts).toHaveLength(2)
     expect(posts.map((c) => c.body)).toEqual([{ challenge: C }, { challenge: C }])
@@ -163,13 +182,54 @@ describe('/connect-app', () => {
     expect(goToApp).not.toHaveBeenCalled()
   })
 
-  it('«Отмена» sends error=cancelled with the state, and calls nothing', async () => {
+  it('«Отмена» sends error=cancelled with the state and the issuer, and calls nothing', async () => {
     const hub = mockHub({ stepUp: true })
     open(`#c=${C}&s=${S}`)
     await userEvent.click(await screen.findByRole('button', { name: 'Отмена' }))
-    expect(goToApp).toHaveBeenCalledExactlyOnceWith(`familyhub://connect?error=cancelled&state=${S}`)
+    expect(goToApp).toHaveBeenCalledExactlyOnceWith(`familyhub://connect?error=cancelled&state=${S}&iss=${ISS}`)
     expect(hub.calls.some((c) => c.url === '/api/me/app-connect')).toBe(false)
     expect(await screen.findByText('Отменено')).toBeInTheDocument()
+  })
+
+  it('signed in on this page: that session is signed out after «Подключить», before the hand-over', async () => {
+    const hub = mockHub({ signedOut: true })
+    const seen = recordHandOvers(hub)
+    open(`#c=${C}&s=${S}`)
+    await userEvent.click(await screen.findByRole('button', { name: 'Войти' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Подключить' }))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0].url).toBe(`familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`)
+    const before = seen[0].before
+    expect(before.indexOf('/api/me/app-connect')).toBeLessThan(before.indexOf('/api/auth/logout'))
+    expect(before.at(-1)).toBe('/api/auth/logout')
+    expect(hub.state.signedOut).toBe(true)
+    // The page stays on its answer: no sign-in panel comes back, whatever /api/me says now.
+    expect(await screen.findByText('Готово')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Войти' })).toBeNull()
+  })
+
+  it('signed in on this page: that session is signed out after «Отмена» too', async () => {
+    const hub = mockHub({ signedOut: true })
+    const seen = recordHandOvers(hub)
+    open(`#c=${C}&s=${S}`)
+    await userEvent.click(await screen.findByRole('button', { name: 'Войти' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Отмена' }))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0].url).toBe(`familyhub://connect?error=cancelled&state=${S}&iss=${ISS}`)
+    expect(seen[0].before.at(-1)).toBe('/api/auth/logout')
+    expect(await screen.findByText('Отменено')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['«Подключить»', 'Подключить'],
+    ['«Отмена»', 'Отмена'],
+  ])('a session that was there before the page stays after %s', async (_, button) => {
+    const hub = mockHub({ stepUp: true })
+    open(`#c=${C}&s=${S}`)
+    await userEvent.click(await screen.findByRole('button', { name: button }))
+    await waitFor(() => expect(goToApp).toHaveBeenCalledTimes(1))
+    expect(hub.calls.some((c) => c.url === '/api/auth/logout')).toBe(false)
+    expect(hub.state.signedOut).toBe(false)
   })
 
   it('409: "Finish or wait out the other connection", and the person may try again', async () => {
@@ -232,7 +292,7 @@ describe('/join with c and s', () => {
       expect(window.location.hash).toBe('')
 
       await userEvent.click(screen.getByRole('button', { name: 'Подключить' }))
-      await waitFor(() => expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}`))
+      await waitFor(() => expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`))
       expect(hub.state.appConnect.challenges).toEqual([C])
       expect(hub.calls.some((c) => c.url === '/api/auth/stepup/begin')).toBe(false)
     },
@@ -242,7 +302,7 @@ describe('/join with c and s', () => {
     mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
     open(fragment, { appLinks }, '/join')
     for (const name of STEPS.member) await userEvent.click(await screen.findByRole('button', { name }))
-    expect(await screen.findByText('Продолжайте, только если вы сами начали это в приложении на этом устройстве.')).toBeInTheDocument()
+    expect(await screen.findByText(WARNING)).toBeInTheDocument()
   })
 
   it('«Отмена» after the join sends error=cancelled', async () => {
@@ -250,7 +310,22 @@ describe('/join with c and s', () => {
     open(fragment, { appLinks }, '/join')
     for (const name of STEPS.member) await userEvent.click(await screen.findByRole('button', { name }))
     await userEvent.click(await screen.findByRole('button', { name: 'Отмена' }))
-    expect(goToApp).toHaveBeenCalledExactlyOnceWith(`familyhub://connect?error=cancelled&state=${S}`)
+    await waitFor(() => expect(goToApp).toHaveBeenCalledExactlyOnceWith(`familyhub://connect?error=cancelled&state=${S}&iss=${ISS}`))
+  })
+
+  it.each([
+    ['«Подключить»', 'Подключить', `familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`],
+    ['«Отмена»', 'Отмена', `familyhub://connect?error=cancelled&state=${S}&iss=${ISS}`],
+  ])('after %s, the session the registration made is signed out before the hand-over', async (_, button, url) => {
+    const hub = mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
+    const seen = recordHandOvers(hub)
+    open(fragment, { appLinks }, '/join')
+    for (const name of STEPS.member) await userEvent.click(await screen.findByRole('button', { name }))
+    await userEvent.click(await screen.findByRole('button', { name: button }))
+    await waitFor(() => expect(seen).toHaveLength(1))
+    expect(seen[0].url).toBe(url)
+    expect(seen[0].before.at(-1)).toBe('/api/auth/logout')
+    expect(hub.state.signedOut).toBe(true)
   })
 
   it('a broken c or s says so before the one-time link is used', async () => {

@@ -176,7 +176,10 @@ function handle(s: HubState, method: string, url: string, body: Record<string, u
     s.stepUp = true
     return json(200, { step_up_until: iso(Date.now() + 300_000) })
   }
-  if (route === 'POST /api/auth/logout') return noContent()
+  if (route === 'POST /api/auth/logout') {
+    s.signedOut = true
+    return noContent()
+  }
   if (route === 'POST /api/auth/token') {
     const info = s.tokens[String(body?.token)]
     return info ? json(200, info) : error(404, 'not_found', 'link not found')

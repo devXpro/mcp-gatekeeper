@@ -599,13 +599,18 @@ built into the app, and nothing is copied and pasted.
 3. The page signs the person in with their passkey when needed (Safari's sign-in is reused by the non-ephemeral
    sheet), shows the consent and, on «Connect», calls `POST /api/me/app-connect` with the challenge, stepping up once
    on `403 step_up_required`.
-4. With the code (`201`) the page navigates to `<scheme>://connect?code=<code>&state=<state>`; on «Cancel» to
-   `<scheme>://connect?error=cancelled&state=<state>`. The sheet hands the URL to the app that opened it.
-5. The app checks `state`, then exchanges the code and its verifier with `POST /api/auth/app-connect/token` for a
-   device link token.
+4. With the code (`201`) the page navigates to `<scheme>://connect?code=<code>&state=<state>&iss=<origin>`; on
+   «Cancel» to `<scheme>://connect?error=cancelled&state=<state>&iss=<origin>`. `iss` is the page's own origin
+   (`window.location.origin`, percent-encoded), the issuer of RFC 9207. If the page signed the person in itself (a
+   sign-in on `/connect-app`, or the registration of `/join`), it signs that session out first
+   ([the page](#the-page-and-the-app)). The sheet hands the URL to the app that opened it.
+5. The app checks `state`, and **MUST** check that `iss` equals the origin it opened the sheet on (the `public_url`
+   of the hub it ran discovery on) and drop the callback otherwise, before any exchange
+   ([mix-up](#app-connect-mix-up-and-the-issuer)). Then it exchanges the code and its verifier with
+   `POST /api/auth/app-connect/token` for a device link token.
 6. The app redeems it like any device link: `register/begin`, then `register/finish` with
-   `"session_transport": "header"`, its own authenticator signing ([below](#the-apps-key-without-a-second-prompt)).
-   It is signed in.
+   `"session_transport": "header"` (the only transport this link takes), its own authenticator signing
+   ([below](#the-apps-key-without-a-second-prompt)). It is signed in.
 
 ```http
 POST /api/me/app-connect
@@ -618,7 +623,7 @@ X-Family-Hub: 1
 ```
 
 ```json
-{"code": "<43 characters>", "expires_at": "2026-12-08T16:45:00.000Z"}
+{"code": "<43 characters>", "expires_at": "2026-12-08T16:42:00.000Z"}
 ```
 
 ```http
@@ -631,7 +636,7 @@ User-Agent: FamilyHub/1.0.0 (iPhone; iOS 26.1)
 ```
 
 ```json
-{"token": "<43 characters>", "expires_at": "2026-12-08T16:50:00.000Z"}
+{"token": "<43 characters>", "expires_at": "2026-12-08T16:50:05.000Z"}
 ```
 
 ### `POST /api/me/app-connect`: the person approves
@@ -645,8 +650,10 @@ User-Agent: FamilyHub/1.0.0 (iPhone; iOS 26.1)
 
 - Request: `{"challenge": "<43 base64url characters>"}`; anything else (missing, padded, another length or alphabet)
   is `400 invalid`.
-- It stores a **grant**: the code's sha256, the challenge, the person, the account and the time. It lives 5 minutes
-  (`auth.AppConnectTTL`) and is used once.
+- It stores a **grant**: the code's sha256, the challenge, the person, the account, the time and the client address
+  (`core.Invite.ApprovedFrom`, for the exchange's audit entry). It lives 2 minutes (`auth.AppConnectTTL`) and is used
+  once: the app waits on the callback and exchanges the code within seconds, so a longer life would only help someone
+  who relays a code or waits for a victim.
 - At most 5 live grants per person: a sixth is `409 conflict` ("finish or wait out the other connection"). The
   transaction checks the caller's session again ([requests in flight](#requests-in-flight)) and locks the person
   before it counts, as for device links, so the rule holds under concurrency on every store.
@@ -674,16 +681,23 @@ User-Agent: FamilyHub/1.0.0 (iPhone; iOS 26.1)
 - Then, in one transaction, the grant is used (of two exchanges at once one wins; the other is refused) and a device
   link of the person is made.
 - Answer: `200 {"token", "expires_at"}`: the device link's token, answered once and never stored, logged or audited.
-- Audit: `auth.app-connect.exchange`, actor and target the person, detail
-  `{"grant": "<id>", "invite": "<device link id>"}`. A refusal logs `auth: an app connect exchange was refused` with
-  the name of the failed check (`malformed`, `code`, `verifier` or `person`) and the client address, never a value.
+- Audit: `auth.app-connect.exchange`, actor and target the person, the exchange's address as the entry's address,
+  detail `{"grant": "<id>", "invite": "<device link id>", "approved_from": "<the approval's address>",
+  "address_changed": "true" | "false"}`. A code approved on the person's phone and exchanged elsewhere shows as a
+  change, which is what a relayed code ([mix-up](#app-connect-mix-up-and-the-issuer)) looks like. It is a sign for a
+  person or an owner to read, never a refusal: a private relay (iCloud Private Relay covers Safari, not the app's own
+  requests) changes the address of a genuine connection too. A refusal logs `auth: an app connect exchange was
+  refused` with the name of the failed check (`malformed`, `code`, `verifier` or `person`) and the client address,
+  never a value.
 
-**The device link** is a device link in every respect but three: it lives 10 minutes (`auth.AppConnectLinkTTL`), it
-names its grant (`core.Invite.AppGrant`), and it is not one of the person's pending device links: `GET
+**The device link** is a device link in every respect but four: it lives 10 minutes (`auth.AppConnectLinkTTL`), it
+names its grant (`core.Invite.AppGrant`), it is not one of the person's pending device links (`GET
 /api/me/device-links` does not list it, `DELETE /api/me/device-links/{id}` does not find it, and it does not count
-against the 5. `PersonID` and `CreatedBy` are the person and `Name` is their name, so `POST /api/auth/token` answers
-`{"kind": "device", …}`, and `register/begin` and `register/finish` redeem it as described under
-[device links](#device-links), auditing `auth.device`.
+against the 5), and it is redeemed only with `"session_transport": "header"`: it is for the native app that holds the
+verifier, so `register/finish` with the cookie transport (or none) is `400 invalid`, checked before the ceremony is
+taken, which stays for the app. `PersonID` and `CreatedBy` are the person and `Name` is their name, so `POST
+/api/auth/token` answers `{"kind": "device", …}`, and `register/begin` and `register/finish` redeem it as described
+under [device links](#device-links), auditing `auth.device`.
 
 ### Withdrawal and the option
 
@@ -702,9 +716,20 @@ against the 5. `PersonID` and `CreatedBy` are the person and `Name` is their nam
 
 The server's WebAuthn checks do not change: `register/finish` still requires UV (and UP). In this flow only, the app
 authenticator sets UV on the registration without its own Face ID prompt: the grant exists only because the person
-used a passkey on the page within the step-up window, seconds before, on the same phone, and the device link reaches
-only the app that holds the verifier. Every later use of the key (sign-in, step-up) asks for Face ID before the app
-signs ([keys](#keys-and-credential-ids)). An app must not skip the prompt for any other registration.
+used a passkey on the page within the step-up window before the approval, on the same phone, and the device link
+reaches only the app that holds the verifier. Every later use of the key (sign-in, step-up) asks for Face ID before
+the app signs ([keys](#keys-and-credential-ids)). An app must not skip the prompt for any other registration.
+
+How long after the last passkey use that registration can come, at most, is the sum of three windows:
+
+| Window | Length |
+|---|---|
+| the step-up before the approval (a sign-in, a registration or a step-up counts; the sign-in may have been made in Safari for something else) | 5 minutes (`auth.StepUpWindow`) |
+| the grant, from the approval to the exchange | 2 minutes (`auth.AppConnectTTL`) |
+| the device link, from the exchange to `register/finish` | 10 minutes (`auth.AppConnectLinkTTL`) |
+
+So at most 17 minutes (it was 20 while the grant lived 5 minutes). In practice the app exchanges and registers within
+seconds of the approval, while the person watches the sheet close.
 
 ### The page and the app
 
@@ -716,6 +741,19 @@ For the record, what the UI package and the app build against this:
   account?", the person's and the family's names, what it means (the app gets the same access as the website, on this
   iPhone, and the person removes it under Passkeys or Sessions), «Connect» and «Cancel». `409 conflict` reads "Finish
   or wait out the other connection".
+- The consent names the hub it is on: "on hub.example.org", the page's own host (`window.location.host`), under the
+  title. A person who was connecting another hub sees that this is not it.
+- The consent warns concretely: continue only if, a moment ago, you tapped sign-in in {appName} or scanned a link with
+  it; if a message, a website or another app brought you here, tap «Cancel». It cannot tell the genuine app from a
+  look-alike ([residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed)), but it names the one way a
+  genuine connection starts.
+- Both callbacks carry `iss`, the page's own origin, percent-encoded. A page cannot be made to say another origin.
+- **A session the page made itself ends with the answer.** After a sign-in on `/connect-app`, or the registration of
+  `/join`, the page calls `POST /api/auth/logout` once the code is in hand (or on «Cancel») and before it navigates to
+  the callback; a failed sign-out does not stop the hand-over. A session that existed before the page loaded (Safari's
+  own sign-in, which the non-ephemeral sheet reuses) stays. Otherwise a connection would leave behind, in the
+  browser, a full session of 12 hours idle with a fresh step-up that the person never asked for, and that any other
+  sheet on the hub would ride.
 - `/join#t=…&c=…&s=…`: after a successful redemption (invite, device or recovery link), the same consent for the person
   now signed in, instead of the done screen. The registration has just used a passkey, so no step-up is needed.
 - Web pages offer the app only as `<scheme>://open?hub=<public URL>&kind=connect`: the `/join` done screen and the
@@ -726,6 +764,8 @@ For the record, what the UI package and the app build against this:
 - The app uses the sheet for a hub whose discovery says `app_connect: true`, for every entry: a scheme link, a scanned
   or pasted one-time link (opened at `/join#t=…&c=…&s=…` instead of the app's own invite screens), and "sign in
   through the hub's website" on a phone without the hub's key. A hub without it keeps the paths above.
+- The app's callback parser requires `iss` exactly once, an origin as it reads hub addresses, and compares it with
+  the origin it opened the sheet on before anything else is done with the code.
 
 ## The app authenticator
 
@@ -1070,8 +1110,9 @@ sheet is the one custom-scheme URL that carries a value of the server's, a code 
 verifier ([why](#app-connect-device-code-phishing-and-the-callback)):
 
 ```text
-<scheme>://connect?code=<code>&state=<state>
-<scheme>://connect?error=cancelled&state=<state>
+<scheme>://connect?code=<code>&state=<state>&iss=<percent-encoded origin of the page>
+<scheme>://connect?error=cancelled&state=<state>&iss=<percent-encoded origin of the page>
+familyhub://connect?code=…&state=…&iss=https%3A%2F%2Fhub.example.org
 ```
 
 - The scheme is an application setting (Family Hub's `FH_APP_SCHEME`, the UI package's `appLinks.scheme`); the
@@ -1202,6 +1243,8 @@ type Invite struct {
 	PersonID  PersonID // device: the person; recovery: the target; app-connect: who approved; empty for the others
 	Challenge string   // v0.6.0, app-connect: base64url(SHA-256(verifier)); empty for the other kinds
 	AppGrant  string   // v0.6.0, a device link made by an app connect exchange: the grant's id; empty otherwise
+	// v0.6.0, app-connect: the client address of the approval, for the exchange's audit entry; empty otherwise
+	ApprovedFrom string
 }
 
 // RecoveryNotice is shown to a person once after a recovery link of theirs was redeemed.
@@ -1282,6 +1325,15 @@ An app connect grant is a row of `gk_invites` (kind `app-connect`, `token_hash` 
 `created_by` the person) with its challenge; the device link of an exchange names the grant in `app_grant`. Every
 existing invite reads with both empty. Expired grants are purged with the other invites.
 
+### SQLite: migration 5, "app connect: the approving address" (v0.6.0)
+
+```sql
+ALTER TABLE gk_invites ADD COLUMN approved_from TEXT NOT NULL DEFAULT '';
+```
+
+A grant keeps the client address it was approved from; every other invite, and a grant made by v0.6.0-rc.2, reads
+with it empty (the exchange then audits `"approved_from": ""` and `"address_changed": "true"`).
+
 ### MongoDB: no migration
 
 New optional fields, written only when they have a value, so existing documents keep their bytes:
@@ -1292,6 +1344,7 @@ New optional fields, written only when they have a value, so existing documents 
 | `invites` | `person_id` | device and recovery links, app connect grants | none |
 | `invites` | `challenge` (v0.6.0) | app connect grants | none |
 | `invites` | `app_grant` (v0.6.0) | device links made by an app connect exchange | none |
+| `invites` | `approved_from` (v0.6.0) | app connect grants | none |
 | `people` | `recovery_notice` `{at, by, by_name}` | a recovery was redeemed; removed with `$unset` on acknowledgement | none |
 | `people`, `sessions` | `locks` (a number) | `Lock` increments it; nothing reads it | none |
 
@@ -1398,10 +1451,12 @@ system sheet offer the person's real passkey of that domain, and relay the asser
 | A session token at the MCP door, or an access token at the account API | anyone holding one | use it on the other side | different schemes and different stores ([table](#the-mcp-door-refuses-sessions-and-the-other-way-round)) |
 | Operator links | whoever reads the demo's review notes | join the demo as its superadmin, with that role's full powers in the embedding application | opt-in, socket only; the tokens never reach a log or the audit; a demo server holds nothing else and rotates the tokens ([conditions](#operator-links-a-demo-server)) |
 | `POST /api/me/app-connect` with a stolen session | a session thief | approve an app of their own | needs a browser's session (a native token is refused) and a step-up, so the passkey or a sign-in less than 5 minutes old; at most 5 live; audited; withdrawn by "sign out on other devices" and deleting a passkey |
-| An app connect code | whoever reads the callback URL (another app, a screen recording, a log on the phone) | exchange it | worthless without the verifier (PKCE); 5 minutes; single use; withdrawn with the device links ([below](#app-connect-device-code-phishing-and-the-callback)) |
+| An app connect code | whoever reads the callback URL (another app, a screen recording, a log on the phone) | exchange it | worthless without the verifier (PKCE); 2 minutes; single use; withdrawn with the device links ([below](#app-connect-device-code-phishing-and-the-callback)) |
+| A hostile hub that bounces the sheet to the real hub (mix-up) | anyone who runs a server that passes the app's discovery and gets the person to open it in the app (a link, a QR code, "the hub moved") | have the real hub's code, and the app's verifier, sent to itself, exchange them at the real hub and add its own passkey to the person | the callback carries `iss`, the page's own origin, and the app drops a callback whose `iss` is not the hub it opened, before any exchange ([mix-up](#app-connect-mix-up-and-the-issuer)); the consent names the hub; the exchange's audit shows `address_changed` |
+| An installed app, any scheme, no link needed | the maker of an app the person installed (a look-alike "Family Hub", or any app) | open its own sheet on the person's real hub with its own challenge, ride Safari's sign-in (one tap while it is less than 5 minutes old, else the person's passkey once, on the genuine site), get the code and exchange it: the full power of the device link below | the system alert names the calling app; the consent names the app the hub expects, the hub and the person, and warns to continue only right after a sign-in or a scan in the app; a session the page made itself is signed out at once; 2 minutes, at most 5 live; audited; App Store review. Not closed: see the [residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed) |
 | The exchange from a page's script | an injected script on the site's origin | carry a device link away | refused with a browser's headers (`Origin`, `Sec-Fetch-*`), as the header transport; it would still need the code and the verifier |
 | Guessing a code or a verifier | anyone | get a device link | 256-bit values; 20 exchanges a minute per address; one answer for every refusal; a wrong verifier does not burn the grant, which only spares the real app a race, not an attacker a guess |
-| The device link of an exchange | whoever gets the token from the app | add a passkey to the person | handed only to the holder of the verifier; 10 minutes; single use; withdrawn like any device link |
+| The device link of an exchange | whoever gets the token from the app, or exchanges a code with its verifier (the mix-up and installed-app rows above) | become the person: redeeming it opens a full session with a fresh step-up, so for 5 minutes the holder can also make more device links and grants, delete the person's other passkeys (locking them out) and, as an owner, issue recovery links | handed only to the holder of the verifier; 10 minutes; single use; redeemed only into a native (header) session, never a browser cookie; withdrawn like any device link; audited (`auth.app-connect.exchange`, `auth.device`); the new passkey and session show under Passkeys and "Where you are signed in" |
 
 ### App connect: device-code phishing and the callback
 
@@ -1421,34 +1476,85 @@ compared in constant time.
 scheme does not get it from the sheet; and if it did, it would lack the verifier. Decision C ("no token in a
 custom-scheme link") stands: the code is not a token, only half of one.
 
-**Residual risk: a hostile app with the same scheme on the person's phone, and a phishing link.** An attacker whose app
-is installed on the victim's phone and claims the scheme can start the flow itself (its own verifier and challenge)
-and send the victim `/connect-app#c=<its challenge>&s=…` to open in Safari. If the victim signs in and approves, Safari
-routes the callback by scheme, possibly to the hostile app, which exchanges the code. The page cannot tell a sheet from
-Safari. What stands in the way: the victim must use their passkey (a sign-in or a step-up) and approve a consent that
-names the app and says what it gets; 5 minutes, at most 5 live grants; the audit (`auth.app-connect.approve`,
-`auth.app-connect.exchange`, `auth.device`); and the new passkey and session show under Passkeys and "Where you are
-signed in", where the person removes them, which also withdraws every pending grant and link. The same hostile app
-was already the residual risk of v0.5.0's paste path.
+### Residual risk: an installed app, any scheme, no link needed
+
+Any app installed on the person's phone can run the whole flow by itself. It needs neither the app's scheme (a sheet
+hands the callback to the session that started it, whatever scheme it names) nor a phishing link (it opens the page
+itself):
+
+1. It makes its own verifier and challenge and opens `ASWebAuthenticationSession` at the person's real hub,
+   `/connect-app#c=<its challenge>&s=…`, non-ephemeral.
+2. The system asks "“<its display name>” wants to use hub.example.org to sign in". A look-alike can be called
+   "Family Hub".
+3. The page shows the real hub, the person's real name and family, already signed in from Safari, asking to connect
+   the app the hub expects. If Safari's sign-in is less than 5 minutes old one tap approves; otherwise the person's
+   passkey once, on the genuine site.
+4. The callback goes to the hostile app, which holds the verifier and exchanges the code: it becomes the person (the
+   device link's full power, in the threats table above).
+
+The same works in plain Safari with a link the hostile app's maker sends, and Safari then routes the callback by
+scheme. The page cannot tell its caller apart: this is the generic weakness of custom-scheme public clients (RFC 8252
+§8.6). What stands in the way:
+
+- the system alert names the calling app, and the consent names the hub and the person and warns to continue only if,
+  a moment ago, the person tapped sign-in in the app or scanned a link with it;
+- the person must tap «Connect», and use their passkey unless Safari's sign-in is fresh; a session the page made for
+  this flow is signed out at once, so it is not left for the next sheet to ride;
+- 2 minutes, at most 5 live grants; the link is redeemed only into a native session;
+- the audit (`auth.app-connect.approve`, `auth.app-connect.exchange` with `address_changed`, `auth.device`); and the
+  new passkey and session show under Passkeys and "Where you are signed in", where the person removes them, which also
+  withdraws every pending grant and link;
+- App Store review lowers the odds of such an app reaching the phone.
+
+The strong fix is a claimed `https` callback (`ASWebAuthenticationSession.Callback.https(host:path:)`, iOS 17.4),
+which the system completes only for the app that the callback domain's `apple-app-site-association` names. It needs one
+callback domain owned by the app's developer, the same for every hub, and is an application decision; until then this
+risk stands. The same hostile app was already the residual risk of v0.5.0's paste path.
+
+### App connect: mix-up and the issuer
+
+`ASWebAuthenticationSession` completes on a navigation to the callback from **any** page shown in the sheet, not only
+from the hub it was opened on, and the challenge and state the app sends are in the first page's URL, which that page
+can carry on. Without an issuer in the callback (an OAuth "mix-up", RFC 9207):
+
+1. Mallory runs `https://family-hub.example.net`, which passes the app's discovery for its own origin, and gets Bella to
+   open it in the app ("the hub moved, reconnect": a scheme link, a QR code, a typed address).
+2. The app opens the sheet at Mallory's `/connect-app#c=<C>&s=<S>`. Mallory's page reads `C` and `S` and navigates the
+   sheet to Bella's real hub, `https://hub.example.org/connect-app#c=<C>&s=<S>`.
+3. The real page, with Bella's real session (or her real passkey), shows her own name and family; she taps «Connect».
+   It sends the real code with the state `S`, which matches.
+4. The app, bound to the hub it opened, would exchange the real code **with its verifier at Mallory's hub**. Mallory
+   replays both at the real hub within the grant's life and registers its own passkey as Bella.
+
+The callback therefore carries `iss`, the page's own origin, which the real page cannot be made to misstate. The app
+**MUST** compare it with the origin it opened the sheet on and drop the callback when they differ, before the code or
+the verifier goes anywhere. In the scenario, `iss` is `https://hub.example.org` and the app opened
+`https://family-hub.example.net`: nothing is exchanged. Defence in depth: the consent names the hub
+(`hub.example.org`), the grant lives 2 minutes, and the exchange's audit entry shows the approval's address beside its
+own (`address_changed`). An application may also serve `/connect-app` only to a document request whose
+`Sec-Fetch-Site` is `none` or `same-origin`, since a page of another site that navigates there sends `cross-site`;
+that is the application's job (it serves the page).
 
 ## Versioning and upgrade notes
 
 ### v0.6.0
 
 - **Added:** [app connect](#app-connect) (`auth.Options.AppConnect`, needs `NativeSessions` and `DeviceLinks`):
-  `POST /api/me/app-connect` and `POST /api/auth/app-connect/token`; `core.InviteAppConnect`, `core.Invite.Challenge`
-  and `core.Invite.AppGrant`; `auth.AppConnectTTL` and `auth.AppConnectLinkTTL`; `app_connect` in discovery (only
-  while on); SQLite migration 4; the audit actions `auth.app-connect.approve` and `auth.app-connect.exchange`.
+  `POST /api/me/app-connect` and `POST /api/auth/app-connect/token`; `core.InviteAppConnect`, `core.Invite.Challenge`,
+  `core.Invite.AppGrant` and `core.Invite.ApprovedFrom`; `auth.AppConnectTTL` (2 minutes) and `auth.AppConnectLinkTTL`;
+  `app_connect` in discovery (only while on); SQLite migrations 4 and 5; the audit actions `auth.app-connect.approve`
+  and `auth.app-connect.exchange`; the callback's `iss`.
 - **Unchanged:** every answer of v0.5.0 to a browser, with the option off or on (`TestBrowserAnswersAreThoseOfV050`);
   `native_level` stays `1`; the WebAuthn checks.
-- **Your own store adapter:** keep `Invite.Challenge` and `Invite.AppGrant` (`Create`, `Peek`, `Consume`,
-  `ListByAccount`) and run `store/storetest` (`InviteAppConnect`). No new method.
+- **Your own store adapter:** keep `Invite.Challenge`, `Invite.AppGrant` and `Invite.ApprovedFrom` (`Create`, `Peek`,
+  `Consume`, `ListByAccount`) and run `store/storetest` (`InviteAppConnect`). No new method.
 - **Route tables:** an application that mounts the gatekeeper's routes from its own list adds, with `AppConnect`,
   `POST /api/me/app-connect` (a session write) and `POST /api/auth/app-connect/token` (public, like `POST
   /api/auth/token`).
-- **SQLite:** migration 4 runs at the first start; an older build refuses the migrated file. **MongoDB:** nothing to do.
+- **SQLite:** migrations 4 and 5 run at the first start (a file of v0.6.0-rc.2 gets 5 only); an older build refuses
+  the migrated file. **MongoDB:** nothing to do.
 - **Back to v0.5.x** (MongoDB; SQLite refuses the migrated file): the app connect routes go; a grant is an invite of
-  a kind v0.5.x does not know, refused as a link and gone after 5 minutes; a device link made by an exchange works as
+  a kind v0.5.x does not know, refused as a link and gone after 2 minutes; a device link made by an exchange works as
   a 10-minute device link (listed among the person's pending ones).
 
 | Option | Type | Default | Effect when set |

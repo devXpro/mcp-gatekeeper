@@ -169,7 +169,8 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   }
 
   if (step === 'problem' && problem === 'offline') return <OfflineScreen onRetry={() => window.location.reload()} />
-  if (connecting && typeof connect === 'object' && appLinks?.scheme) return <AppConnectConsent params={connect} scheme={appLinks.scheme} />
+  // The registration made the session only for this connection: it is signed out before the hand-over.
+  if (connecting && typeof connect === 'object' && appLinks?.scheme) return <AppConnectConsent params={connect} scheme={appLinks.scheme} signOut />
 
   const kind = info?.kind ?? (route === 'setup' ? 'setup' : 'member')
   // The copy of the welcome and done steps: a co-owner has its own.
