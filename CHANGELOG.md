@@ -6,6 +6,17 @@ API).
 
 ## [Unreleased]
 
+### Added
+
+- **UI package:** `ConnectSlots.collapsibleConnect`, opt-in (default off, the connect page is unchanged without it): in an
+  opened service card the connect block (the address, the «Connect in ChatGPT / Claude» buttons, the person's
+  connections) is one collapsible section, closed by default. Its header is a button (`aria-expanded`, `aria-controls`)
+  and always shows a summary: «Connected: Claude», «Connected: ChatGPT, Claude» or «Not connected». It opens by itself
+  (and opens the card too) when the person comes back to the page after pressing an assistant button, or when a new
+  connection of that card appears, and a `/connect?connected#<resource id>` deep link opens the card and its block.
+  Independent of `collapsible`; `BodyEnd` stays outside the section. New strings `connect.block`,
+  `connect.summary.none`, `connect.summary.some` in all 14 languages.
+
 ## [0.7.0] - 2026-12-09
 
 For apps that push to their people and give their modules tabs: a session remembers its passkey, and the UI package

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Blocks, ChevronDown, KeyRound, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { useApp, type Resource } from '../../app/context'
@@ -67,6 +67,7 @@ export function ConnectPage() {
   const account = useAccount()
   const connections = useConnections()
   const showSkeleton = useDelayed(account.isPending)
+  const qc = useQueryClient()
   const owner = me?.person.role === 'owner'
   const all = account.data ? app.resources(account.data) : []
   // A member sees only what the owner switched on, and what the application lists for them while off; the owner sees
@@ -77,14 +78,59 @@ export function ConnectPage() {
   // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
   // it is on the page. Nothing is remembered across page loads.
   const collapsible = !!app.connect.collapsible
-  const { hash } = useLocation()
-  const target = collapsible ? hashTarget(hash) : ''
+  // The connect block inside a card collapses on its own option: it opens when a connect flow started here returns,
+  // and on a deep link that says the person came from one (`?connected`).
+  const collapsibleConnect = !!app.connect.collapsibleConnect
+  const deepLinks = collapsible || collapsibleConnect
+  const { hash, search } = useLocation()
+  const target = deepLinks ? hashTarget(hash) : ''
+  const fromFlow = collapsibleConnect && new URLSearchParams(search).has('connected')
   const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set(target ? [target] : []))
+  const [blocksOpen, setBlocksOpen] = useState<ReadonlySet<string>>(() => new Set(fromFlow && target ? [target] : []))
   const [linked, setLinked] = useState(target)
   if (linked !== target) {
     setLinked(target)
     if (target) setOpened((s) => new Set(s).add(target))
+    if (target && fromFlow) setBlocksOpen((s) => new Set(s).add(target))
   }
+
+  // A connect flow is pending from a click on an assistant button until a connection of that card appears that was not
+  // there before. The person comes back to this page (the window regains focus) or the connection shows up: the card
+  // and its block open, so the result is never hidden. Kept in memory only, like the open cards.
+  const pending = useRef(new Map<string, { known: ReadonlySet<string>; returned: boolean }>())
+  const reveal = useCallback((id: string) => {
+    setOpened((s) => (s.has(id) ? s : new Set(s).add(id)))
+    setBlocksOpen((s) => (s.has(id) ? s : new Set(s).add(id)))
+  }, [])
+  const startFlow = (id: string, known: string[]) => pending.current.set(id, { known: new Set(known), returned: false })
+  const list = connections.data
+  useEffect(() => {
+    if (!collapsibleConnect || !list) return
+    for (const [id, flow] of pending.current) {
+      if (!list.some((c) => resourceOf(c) === id && !flow.known.has(connId(c)))) continue
+      pending.current.delete(id)
+      reveal(id)
+    }
+  }, [collapsibleConnect, list, reveal])
+  useEffect(() => {
+    if (!collapsibleConnect) return
+    const back = () => {
+      if (document.visibilityState === 'hidden' || pending.current.size === 0) return
+      // A window coming back to the front does not always count as a visibility change: read the connections again.
+      void qc.invalidateQueries({ queryKey: qk.connections })
+      for (const [id, flow] of pending.current) {
+        if (flow.returned) continue
+        flow.returned = true
+        reveal(id)
+      }
+    }
+    window.addEventListener('focus', back)
+    document.addEventListener('visibilitychange', back)
+    return () => {
+      window.removeEventListener('focus', back)
+      document.removeEventListener('visibilitychange', back)
+    }
+  }, [collapsibleConnect, reveal, qc])
   const scrolledTo = useRef('')
   // A hash that changes on the page opens its card with the animation: the page grows only then, so the card is
   // scrolled to again once it has opened, unless the person toggled a card meanwhile.
@@ -97,6 +143,12 @@ export function ConnectPage() {
       return next
     })
   }
+  const toggleBlock = (id: string) =>
+    setBlocksOpen((s) => {
+      const next = new Set(s)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   const onOpened = (id: string) => {
     if (settle.current !== id) return
     settle.current = ''
@@ -129,8 +181,8 @@ export function ConnectPage() {
           {resources.map((m, i) => (
             <motion.div
               key={m.id}
-              data-resource={collapsible ? m.id : undefined}
-              className={[i > 0 && 'mt-6', collapsible && DEEP_LINK_MARGIN].filter(Boolean).join(' ') || undefined}
+              data-resource={deepLinks ? m.id : undefined}
+              className={[i > 0 && 'mt-6', deepLinks && DEEP_LINK_MARGIN].filter(Boolean).join(' ') || undefined}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ ...spring.smooth, delay: 0.04 * i }}
@@ -144,6 +196,9 @@ export function ConnectPage() {
                 open={collapsible ? opened.has(m.id) : undefined}
                 onToggle={() => toggle(m.id)}
                 onOpened={() => onOpened(m.id)}
+                blockOpen={collapsibleConnect ? blocksOpen.has(m.id) : undefined}
+                onBlockToggle={() => toggleBlock(m.id)}
+                onFlowStart={(known) => startFlow(m.id, known)}
               />
             </motion.div>
           ))}
@@ -162,6 +217,9 @@ function ServiceCard({
   open,
   onToggle,
   onOpened,
+  blockOpen,
+  onBlockToggle,
+  onFlowStart,
 }: {
   resource: Resource
   owner: boolean
@@ -173,20 +231,56 @@ function ServiceCard({
   onToggle: () => void
   /** called when a collapsible card has finished opening */
   onOpened: () => void
+  /** the connect block's state; undefined: the block is not collapsible and shows everything */
+  blockOpen: boolean | undefined
+  onBlockToggle: () => void
+  /** called when an assistant button is pressed, with the ids of the connections known then */
+  onFlowStart: (known: string[]) => void
 }) {
   const { t } = useTranslation()
   const { ResourceTile, connect: slots } = useApp()
   const { Badge, Note, BodyEnd, End } = slots
   const panelId = useId()
+  const blockId = useId()
   const collapsible = open !== undefined
 
   const copyAndOpen = (assistant: 'chatgpt' | 'claude') => {
+    if (blockOpen !== undefined) onFlowStart(connections.map(connId))
     // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab. Claude's
     // link fills the address in by itself, so there the copy is only a fallback and needs no toast.
     void copyText(m.mcp_url).then((ok) => {
       if (ok && assistant === 'chatgpt') toast(t('connect.copied', { assistant: assistantName(assistant) }))
     })
   }
+
+  const assistants = (
+    <div className="px-4 pt-3 pb-4">
+      <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
+      <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
+      <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ButtonAnchor
+          href={CHATGPT_URL}
+          variant="tinted"
+          size="md"
+          onClick={() => copyAndOpen('chatgpt')}
+          icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+        >
+          {t('connect.chatgpt')}
+        </ButtonAnchor>
+        <ButtonAnchor
+          href={claudeConnectorLink(m.name, m.mcp_url)}
+          variant="tinted"
+          size="md"
+          onClick={() => copyAndOpen('claude')}
+          icon={<AssistantTile assistant="claude" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+        >
+          {t('connect.claude')}
+        </ButtonAnchor>
+      </div>
+      <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? 'connect.hint')}</p>
+    </div>
+  )
+  const list = <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
 
   // A collapsible card's header toggles it on a click anywhere but on a control a slot put there. The name is the
   // header's button (keyboard, screen readers), and its focus ring outlines the whole header.
@@ -248,33 +342,23 @@ function ServiceCard({
               className="overflow-hidden"
             >
               <CardDivider />
-              <div className="px-4 pt-3 pb-4">
-                <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
-                <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
-                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                  <ButtonAnchor
-                    href={CHATGPT_URL}
-                    variant="tinted"
-                    size="md"
-                    onClick={() => copyAndOpen('chatgpt')}
-                    icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
-                  >
-                    {t('connect.chatgpt')}
-                  </ButtonAnchor>
-                  <ButtonAnchor
-                    href={claudeConnectorLink(m.name, m.mcp_url)}
-                    variant="tinted"
-                    size="md"
-                    onClick={() => copyAndOpen('claude')}
-                    icon={<AssistantTile assistant="claude" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
-                  >
-                    {t('connect.claude')}
-                  </ButtonAnchor>
-                </div>
-                <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? 'connect.hint')}</p>
-              </div>
-              <CardDivider />
-              <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
+              {blockOpen === undefined ? (
+                <>
+                  {assistants}
+                  <CardDivider />
+                  {list}
+                </>
+              ) : (
+                <>
+                  <BlockHeader open={blockOpen} id={blockId} connections={connections} loading={connectionsLoading} onToggle={onBlockToggle} />
+                  <Collapse open={blockOpen} id={blockId}>
+                    <CardDivider />
+                    {assistants}
+                    <CardDivider />
+                    {list}
+                  </Collapse>
+                </>
+              )}
               {BodyEnd && <BodyEnd resource={m} owner={owner} />}
             </motion.div>
           )}
@@ -289,7 +373,7 @@ function ServiceCard({
  * Collapse is the part of a card under its header. Not collapsible (open undefined), it is just its children; else
  * they open and close with the body's height and opacity animation.
  */
-function Collapse({ open, id, onOpened, children }: { open: boolean | undefined; id: string; onOpened: () => void; children: ReactNode }) {
+function Collapse({ open, id, onOpened, children }: { open: boolean | undefined; id: string; onOpened?: () => void; children: ReactNode }) {
   if (open === undefined) return <>{children}</>
   return (
     <AnimatePresence initial={false}>
@@ -308,6 +392,38 @@ function Collapse({ open, id, onOpened, children }: { open: boolean | undefined;
         </motion.div>
       )}
     </AnimatePresence>
+  )
+}
+
+/**
+ * BlockHeader is the header of a card's collapsible connect block: a button (aria-expanded) with the block's title and
+ * a one-line summary of who is connected, which is always there, open or closed.
+ */
+function BlockHeader({ open, id, connections, loading, onToggle }: { open: boolean; id: string; connections: Connection[]; loading: boolean; onToggle: () => void }) {
+  const { t } = useTranslation()
+  const lang = useLang()
+  // One name per assistant, however many connections it has; a legacy Site key is named alike for all.
+  const names = [...new Set(connections.map((c) => (isSite(c) ? t('connect.site.fallback') : assistantName(c.assistant, c.client_name))))].sort((a, b) => a.localeCompare(b, lang))
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls={id}
+      className="flex w-full items-center gap-3 px-4 py-3 text-start transition-colors duration-75 select-none hover:bg-[color-mix(in_srgb,var(--row-pressed)_45%,transparent)] active:bg-[var(--row-pressed)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="type-subheadline font-semibold">{t('connect.block')}</span>
+        {!loading && (
+          <span className="type-footnote text-label-2">
+            {names.length === 0 ? t('connect.summary.none') : t('connect.summary.some', { names: new Intl.ListFormat(lang, { type: 'conjunction', style: 'narrow' }).format(names) })}
+          </span>
+        )}
+      </span>
+      <motion.span aria-hidden className="flex shrink-0 text-label-3" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={spring.smooth}>
+        <ChevronDown className="size-4" strokeWidth={2.5} />
+      </motion.span>
+    </button>
   )
 }
 

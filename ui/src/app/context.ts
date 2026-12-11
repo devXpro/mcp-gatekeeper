@@ -71,6 +71,15 @@ export interface ConnectSlots {
    * End included, and `/connect#<resource id>` opens that card and scrolls to it. Default false: every card open.
    */
   collapsible?: boolean
+  /**
+   * inside an opened card the connect block (the address, the "Connect in ChatGPT / Claude" buttons and the person's
+   * connections) is one collapsible section, closed by default; its header always shows a summary ("Connected: Claude",
+   * "Not connected"). It opens by itself when the person comes back from a connect flow they started on this page
+   * (the window regains focus after an assistant button), when a new connection of the card appears, and on a
+   * `/connect?connected#<resource id>` deep link. BodyEnd stays outside the section. Default false: the block is
+   * always shown, as before. Independent of `collapsible`.
+   */
+  collapsibleConnect?: boolean
   /** the empty page: another text key and an action (a multi-module hub: the superadmin's "Install a module") */
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }

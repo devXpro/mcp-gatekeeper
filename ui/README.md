@@ -140,6 +140,13 @@ tile, name, `Badge`, description, `Note` and a chevron; the header is a button t
 several may be open, nothing is remembered across page loads, and `/connect#<resource id>` opens that card and
 scrolls to it; default `false`: every card open, as before).
 
+`collapsibleConnect` (default `false`, independent of `collapsible`) folds the connect block of an opened card (the
+address, the "Connect in ChatGPT / Claude" buttons and the connections) into one section that starts closed. Its header
+button (`aria-expanded`) always shows "Connected: Claude", "Connected: ChatGPT, Claude" or "Not connected". The block
+opens by itself, with its card, when the person returns to the page after pressing an assistant button or a new
+connection of that card appears (kept in memory only), and `/connect?connected#<resource id>` opens that card and its
+block. `BodyEnd` stays outside the section.
+
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` outside the shell;
 `/connect`, `/account`, `/account/passkeys`, `/account/sessions`, `/account/language`, `/account/appearance`, `/account/audit`,
 `/account/delete` and a not-found page inside it. `gatekeeperRoutes({ routes, publicRoutes, indexRoute })` returns the route
