@@ -32,6 +32,8 @@
   --accent-tinted: #64b0ff;
   --danger-text: #ff6961;
   --tab-inactive: #8e8e93;
+  /* The field Badge sits on --fill over a sheet or a card; --label-2 there is 4.40:1 (dark sheet card), so it has its own text colour. */
+  --badge-text: #b4b4be;
   /* Sheets: iOS's elevated grouped background, with cards one step lighter. */
   --sheet: #1c1c1e;
   --sheet-card: #2c2c2e;
@@ -73,6 +75,7 @@
   --accent-tinted: #005bb5;
   --danger-text: #c4001a;
   --tab-inactive: #6e6e73;
+  --badge-text: #5c5c61;
   --sheet: #f2f2f7;
   --sheet-card: #ffffff;
   --sheet-pressed: #e5e5ea;

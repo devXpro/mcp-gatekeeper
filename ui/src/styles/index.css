@@ -60,6 +60,7 @@
   --color-sheet-pressed: var(--sheet-pressed);
   --color-dialog: var(--dialog);
   --color-tab-inactive: var(--tab-inactive);
+  --color-badge-text: var(--badge-text);
   --color-segment-thumb: var(--segment-thumb);
   --color-tile-blue: var(--tile-blue);
   --color-tile-indigo: var(--tile-indigo);

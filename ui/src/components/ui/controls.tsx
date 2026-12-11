@@ -53,10 +53,10 @@ function FieldFrame({
   )
 }
 
-/** Badge is the small "необязательно" / "JSON" mark next to a field label. */
+/** Badge is the small "optional" / "JSON" mark next to a field label. */
 export function Badge({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn('rounded-xs bg-fill px-1.5 py-px text-[11px] leading-4 font-medium text-label-2', className)}>
+    <span className={cn('rounded-xs bg-fill px-1.5 py-px text-[11px] leading-4 font-medium text-badge-text', className)}>
       {children}
     </span>
   )
