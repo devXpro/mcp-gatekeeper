@@ -1,6 +1,7 @@
 # Native clients, device links, recovery links and sessions
 
-**Status: implemented in v0.5.0; [app connect](#app-connect) in v0.6.0.** This is the contract that the backend, the UI package, an embedding application
+**Status: implemented in v0.5.0; [app connect](#app-connect) in v0.6.0; [Android Key
+Attestation](#android-key-attestation) unreleased.** This is the contract that the backend, the UI package, an embedding application
 and a native app are built against, so every endpoint here is given with its method, path, JSON, status and error
 codes.
 
@@ -43,6 +44,7 @@ comes from the embedding application's options.
 | Discovery fields | The gatekeeper's part of an application's discovery document | `(*auth.Auth).Discovery()` | a helper, serves nothing |
 | App connect (v0.6.0) | A native app connects through the site's web page in a system browser sheet: the person approves with their passkey, the app exchanges a one-time code with its PKCE verifier for a device link | `auth.Options.AppConnect` | off |
 | App Attest (v0.6.0) | The app connect exchange takes a code only from a genuine copy of an allowed iOS app, proven by Apple's App Attest and verified offline | `auth.Options.AppAttest` (needs `AppConnect`) | unset |
+| Android Key Attestation (unreleased) | The app connect exchange also takes a code from a genuine copy of an allowed Android app, proven by the phone's secure hardware and verified offline | `auth.Options.AndroidAttest` (needs `AppConnect`) | unset |
 
 With every option off, every existing answer is v0.4.3's, byte for byte, and the browser's cookie path never changes.
 With `AppConnect` off or on, every answer of v0.5.0 to a browser stays v0.5.0's, byte for byte.
@@ -909,6 +911,203 @@ real device, with the first TestFlight exchange. One oddity of Apple's published
 "expected public key SHA256 hash" is not the key ID, although step 5 says it must be; the key ID equals `SHA-256` of
 the uncompressed point, and that is what this code checks.
 
+### Android Key Attestation
+
+**Unreleased, `auth.Options.AndroidAttest`** (it needs `AppConnect`; `auth.New` refuses it without). The same
+protection as [App Attest](#app-attest), for an Android app: the exchange hands a device link only to a genuine copy
+of an allowed Android app, on a phone whose secure hardware vouches for it. The app proves itself with
+[Android Key Attestation](https://developer.android.com/privacy-and-security/security-key-attestation): it generates
+a key in the Android Keystore with the exchange's client data hash as the key's attestation challenge, and sends the
+key's certificate chain. The phone's TEE or StrongBox signs, in that chain, the challenge, the package and signing
+certificates of the app that asked for the key, and the state the phone booted in. The server verifies the chain
+offline against Google's hardware attestation roots, which are built into the code. No call goes to Google; Play
+Integrity is not used (its verdicts are decrypted by Google's servers, one call per exchange).
+
+```go
+auth.Options{
+	// …
+	AppConnect: true,
+	AppAttest:  &auth.AppAttest{AppIDs: []string{"ABCDE12345.org.example.familyapp"}}, // the iOS app; optional
+	AndroidAttest: &auth.AndroidAttest{
+		Apps: []auth.AndroidApp{{
+			Package:     "org.example.familyapp",
+			CertDigests: []string{"9F:86:D0:81:88:4C:7D:65:9A:2F:EA:A0:C5:5A:D0:15:A3:BF:4F:1B:2B:0B:82:2C:D1:5D:6C:15:B0:F0:0A:08"},
+		}},
+		Revoked: nil, // or the Revoked method of Google's status list, which the application keeps fresh (below)
+	},
+}
+```
+
+- **Apple only, Android only, or both.** The two options are independent. With both set the exchange takes either
+  attestation, told apart by `attestation_format`; with one set, the other kind is refused like a missing one.
+- **Set:** discovery says `"android_key_attestation": true`, and the exchange requires an attestation, App Attest or
+  this one.
+- **Unset (nil):** the exchange never reads `attestation_format` or `certificate_chain`, even malformed ones, and
+  discovery has no `android_key_attestation` key: the document and every answer are byte for byte those of a hub
+  without the option, and the iPhone app that people already have works unchanged
+  (`TestAppConnectAppleUnchangedWithoutAndroid`).
+- `Package` is the application ID. `CertDigests` are the SHA-256 digests of the certificates the app is signed with:
+  64 hexadecimal digits, optionally in pairs separated by colons, either case (as `apksigner verify --print-certs` and
+  the Play Console print them). An app distributed through Google Play with Play App Signing is signed with the **app
+  signing key** (Play Console, "App integrity"), not the upload key: list that one, and the upload key's too if the
+  same package is also installed from a build of your own. `auth.New` refuses a malformed package or digest and a
+  duplicate. Several apps may be listed (a hub that also accepts a self-built copy).
+
+**The binding** is App Attest's, byte for byte: the app passes the 32 bytes of
+
+```text
+clientDataHash = SHA-256("mcp-gatekeeper-app-connect-v1\n" + <public_url> + "\n" + <code> + "\n" + <verifier>)
+```
+
+to `setAttestationChallenge`, with `<public_url>` as discovery prints it. The code is single-use and the hash names
+one hub, so a chain replayed, or presented at another hub, fails; the server keeps no key.
+
+**The app**, for each exchange with a hub whose discovery says `android_key_attestation: true` (after the callback,
+with the code and the verifier):
+
+```kotlin
+val alias = "app-connect"
+val spec = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+    .setDigests(KeyProperties.DIGEST_SHA256)
+    .setAttestationChallenge(clientDataHash) // the 32 bytes above
+    .build()
+KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore").apply { initialize(spec) }
+    .generateKeyPair()
+val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+val chain = keyStore.getCertificateChain(alias).map { base64url(it.encoded) } // the key's certificate first
+keyStore.deleteEntry(alias)
+```
+
+StrongBox is optional: `setIsStrongBoxBacked(true)`, falling back to the TEE on `StrongBoxUnavailableException`;
+both pass. The key is used for nothing else and is deleted after the exchange. A phone without hardware attestation,
+or one the server refuses (below), cannot connect this way: the app says the phone cannot prove the app is genuine,
+and offers the other ways in (a device link from the web or another phone, an invite, a recovery link).
+
+```http
+POST /api/auth/app-connect/token
+Content-Type: application/json
+X-Family-Hub: 1
+User-Agent: FamilyHub/1.0.0 (Pixel 9; Android 16)
+
+{"code": "<43 characters>", "verifier": "<43 characters>",
+ "attestation_format": "android-key",
+ "certificate_chain": ["<base64url DER of the key's certificate>", "<the attestation key's>", "…", "<the root>"]}
+```
+
+- `attestation_format` says which proof the body carries. `"android-key"` is this one. Absent, `null` or
+  `"apple-appattest"` is App Attest, which is what the iPhone app sends today (no field). Any other value is
+  refused. The two names are the WebAuthn attestation statement format identifiers of the two mechanisms. An
+  `android-key` body carries no `key_id` or `attestation`; an App Attest body's `certificate_chain` is not read.
+- `certificate_chain` is the chain as `KeyStore.getCertificateChain` answers it, the key's certificate first and the
+  device's copy of the root last (sending it without the root works too): 2 to 6 entries, each the DER of one
+  certificate of at most 8 KiB, in base64url without padding, within the 64 KiB a request body may have (a real
+  chain is 5 to 8 KB).
+
+**The checks**, in this order, before any check of the code ([androidattest.go](../auth/androidattest.go)). They
+follow Google's guide and its verification library ([android/keyattestation](https://github.com/android/keyattestation)):
+
+| # | Check (the name logged) | Refused when |
+|---|---|---|
+| 0 | `format` | `attestation_format` is not one of the two names (or not a string), or it is App Attest's while `AppAttest` is unset |
+| 1 | `body` | the body also carries `key_id` or `attestation`; `certificate_chain` is not an array of strings, has fewer than 2 or more than 6 entries, or an entry is empty, holds a character outside the base64url alphabet (a line break included), does not decode, or is longer than 8 KiB |
+| 2 | `object` | an entry is not one X.509 certificate in DER |
+| 3 | `chain` | once the last certificate is set aside when it is self-issued (the device's copy of a root, never trusted), a certificate is not issued, by name and signature, by the next one, or the last is not issued by one of the built-in roots; a signature uses SHA-1 or MD5; a certificate other than the key's own is outside its validity at the request's time; a certificate above the attestation key's is not marked a CA (basic constraints); fewer than 2 or more than 4 certificates remain (a remotely provisioned chain has 4 below the root, a factory one 3) |
+| 4 | `revoked` | `Revoked` is set and answers true for the serial number of a certificate of the chain (the key's own included, the root not) |
+| 5 | `extension` | the key attestation extension (`1.3.6.1.4.1.11129.2.1.17`) is missing from the key's certificate or present in another certificate; it is not DER, with nothing after it; an authorization list is not a sequence of at most 64 `[tag] EXPLICIT` values without a repeated tag; the root of trust is not a sequence of 3 or 4 elements as the schema says, or the attestation application ID not as the schema says; the application ID differs between the two lists; it lists more than 32 packages or 10 digests |
+| 6 | `challenge` | `attestationChallenge` is not the client data hash |
+| 7 | `security_level` | `attestationSecurityLevel` or `keyMintSecurityLevel` is not `TrustedEnvironment` (1) or `StrongBox` (2): a software key is refused |
+| 8 | `boot` | the hardware-enforced list has no `rootOfTrust`, or `deviceLocked` is false, or `verifiedBootState` is not `Verified` (0) |
+| 9 | `app` | the attestation application ID (in the software-enforced list, where the platform puts it, or the hardware-enforced one) is missing or does not list exactly one package; the package is not one of `Apps`; it has no signing certificate digest, or one that is not among that app's `CertDigests` |
+
+- **Only the key's certificate may carry the extension.** Google's guide warns that only the extension nearest the
+  root was made by the secure hardware: one further down was made by whoever holds an attested key, extending the
+  chain to forge a description. A chain extended that way is refused at `extension`.
+- **The attestation key's certificate need not be a CA.** Factory-provisioned ones of retail phones are marked
+  `CA:FALSE` (the Xperia 10 III chain below), and Google's verifier checks no basic constraints; the CAs above it
+  must be marked as CAs. A certificate signed by an attested key is stopped by the extension rule above.
+- **The key's own certificate is not checked for time.** The device writes its validity by its own clock (Google's
+  verifier skips it too); every other certificate is checked at the request's time, which includes the short-lived
+  certificates of remotely provisioned keys, as Google requires.
+- **Any failure answers `400 attestation_invalid`, with App Attest's body, byte for byte.** The log line `auth: an
+  app connect attestation was refused` names the check, `format=android-key` (except for `format` itself) and the
+  client address. **A failure never uses the grant up**, and the rate limit is the exchange's (20 a minute per
+  address).
+- **An accepted chain is logged** at info level, `auth: an app connect attestation was accepted`, with
+  `format=android-key`, `security_level` (`tee` or `strongbox`, the lower of the two levels), `attestation_version`
+  and `revocation_checked`; never a certificate, code or verifier. `revocation_checked` says only that `Revoked` is
+  set: a hook whose list never loaded checks nothing, so log the list's age and size where you refresh it.
+- **The two security levels may differ** (a StrongBox attestation of a key KeyMint keeps in the TEE): both are
+  accepted when each is TEE or StrongBox, and the lower one is logged. Google's verifier, by default, wants them
+  equal; nothing here depends on which secure element holds the key, which is used for nothing else.
+- The audit entry `auth.app-connect.exchange` gains `"attested_app": "<the package>"` and `"attestation_format":
+  "android-key"` (an App Attest exchange's entry is unchanged).
+- **The roots**, both of the ones Google lists as current under "Root certificates" (and serves at
+  `https://android.googleapis.com/attestation/root`), embedded as PEM; `TestAndroidAttestRoots` checks the
+  fingerprints:
+  - `SERIALNUMBER=f92009e853b6b045`, RSA 4096, valid 2022-03-20 to 2042-03-15, SHA-256
+    `CE:DB:1C:B6:DC:89:6A:E5:EC:79:73:48:BC:E9:28:67:53:C2:B3:8E:E7:1C:E0:FB:E3:4A:9A:12:48:80:0D:FC`. The roots
+    Google lists as previously issued carry the same name and key, so a chain a phone received under one of them (the
+    2016 copy, expired in May 2026, included) verifies under this one.
+  - `CN=Key Attestation CA1, OU=Android, O=Google LLC, C=US`, P-384, valid 2025-07-17 to 2035-07-15, SHA-256
+    `6D:9D:B4:CE:6C:5C:0B:29:31:66:D0:89:86:E0:57:74:A8:77:6C:EB:52:5D:9E:43:29:52:0D:E1:2B:A4:BC:C0`. It signs
+    attestation chains from 2026-02-01.
+
+**The policies**, chosen to fail closed:
+
+- **A locked bootloader and a verified system, nothing else.** The package and the signing certificates come from the
+  Android system, not from the secure hardware: Google's schema says they can be trusted only while the bootloader is
+  locked and the boot state is `Verified`. On an unlocked phone, or under a system the user signed with their own key
+  (`SelfSigned`: GrapheneOS and other systems that relock with a user key), whoever controls the system can make it
+  name the allowed app, and a hostile app's maker could run such a phone of their own to attest the code and verifier
+  it got from the victim's phone. Such phones are refused at `boot` and connect with a device link instead.
+- **Revocation is the application's to supply.** Nothing is fetched. Google revokes attestation keys that leaked
+  (factory-provisioned keys extracted from phones and traded as "keyboxes", which forge any description, a locked and
+  verified boot included) by listing their serial numbers in its status list. Without `Revoked`, a chain signed with a
+  leaked key passes. `auth.ParseAndroidStatusList` reads the list Google serves at
+  `https://android.googleapis.com/attestation/status`; the application fetches it (its `Cache-Control` says how
+  often), or has the operator drop it into a file, and passes the parsed list's `Revoked`, swapping it on refresh
+  behind an `atomic.Pointer` of its own. `REVOKED` and `SUSPENDED` both refuse. A list that fails to refresh keeps the
+  last one.
+- **Expired factory chains are refused.** Google advises to keep trusting factory-provisioned chains whose
+  certificates expired (phones launched before 2021). This check does not: leaks affect only factory-provisioned keys,
+  an expired one can no longer be replaced, and a phone that old connects with a device link. Remotely provisioned
+  keys (the only kind on phones that launch with Android 16, and used by many earlier ones) are renewed every few
+  weeks and pass.
+- **One package.** An application ID lists several packages only for apps that share a Linux user ID, which requires
+  the same signing certificate; the allowed apps do not share one.
+
+**Not done**, on purpose:
+
+- *Play Integrity.* A call to Google for every exchange; the gatekeeper makes no outgoing call for this check.
+- *The provisioning information extension* (`1.3.6.1.4.1.11129.2.1.30`: a device reported lost, the certificates
+  issued to it). Not read.
+- *A minimum patch level or OS version.* The extension carries them; no minimum is enforced, as for App Attest's
+  bundle version.
+- *The key is not stored*, as for App Attest: a chain is useful once, bound to a single-use code. For the same reason
+  its `origin` (generated or imported) and purposes are not checked: the key signs nothing; only its attestation
+  counts.
+- *Chains made with an attestation key of the app's own* (`ATTEST_KEY`): refused at `extension`, as Google's verifier
+  refuses them.
+- *Signature algorithms Go's `crypto/x509` does not verify* (a chain signed with ML-DSA, should one appear): refused at
+  `chain`. Chains are signed with ECDSA or RSA today, an ML-DSA key's included.
+
+**Tests:** chains built under a test root, intermediate and attestation key, one refusal per check
+(`TestAndroidAttestChecks`), the accepted variants (`TestAndroidAttestValid`), the options
+(`TestAndroidAttestOptions`), the status list (`TestAndroidStatusList`), the exchange end to end with Apple and Android
+mixed up (`TestAppConnectAndroidAttested`), Apple only, Android only and both (`TestAppConnectAttestationOptions`), the
+hub without the option (`TestAppConnectAppleUnchangedWithoutAndroid`), and the browser's answers unchanged
+(`TestBrowserAnswersAreThoseOfV050`). Chains of real phones from Google's verification library (Apache 2.0, source and
+licence in [auth/testdata/android-key-attestation](../auth/testdata/android-key-attestation/README.md)) pass or fail as
+they should (`TestAndroidAttestRealChains`): Pixel 9 Pro TEE and StrongBox under the RSA root, a Pixel 9a under the
+2026 EC root, a Pixel 3 factory chain under the 2016 copy of the root (refused at `boot`: its bootloader is unlocked), an Xperia
+10 III factory chain whose attestation key certificate is `CA:FALSE` (accepted while valid, refused at `chain` once
+expired),
+an Android software attestation (refused at `chain`), a malformed root of trust (refused at `extension`), and the
+same chains when expired, revoked, for another challenge, package or certificate. `FuzzAndroidKeyDescription` and
+`FuzzAndroidChain` feed the parser and the verification arbitrary bytes. A chain from the Android app itself, on a
+real phone and through Google Play's signing, is still to be checked with the first build.
+
 ## The app authenticator
 
 On a server whose domain is not built into the app, the app is itself the WebAuthn authenticator and client. This is
@@ -1183,7 +1382,8 @@ provides its part; the application names the path and adds its own fields. Famil
     "device_links": true,
     "recovery": true,
     "app_connect": true,
-    "app_attest": true
+    "app_attest": true,
+    "android_key_attestation": true
   },
   "app": {"scheme": "familyhub", "app_store_url": "https://apps.apple.com/app/id0000000000"}
 }
@@ -1203,6 +1403,7 @@ provides its part; the application names the path and adds its own fields. Famil
 | `recovery` | bool | `auth.Options.Recovery` is on (turn it on together with `people.Options.Recovery`). |
 | `app_connect` | bool, only when `true` | `auth.Options.AppConnect` is on: the app connects through the sheet ([app connect](#app-connect)). Absent, not `false`, while it is off, so the document is v0.5.0's. `native_level` stays `1`: the change is additive. |
 | `app_attest` | bool, only when `true` | `auth.Options.AppAttest` is set: the app connect exchange needs an App Attest attestation over `public_url`, the code and the verifier ([App Attest](#app-attest)). Absent while unset. |
+| `android_key_attestation` | bool, only when `true` | `auth.Options.AndroidAttest` is set: the app connect exchange needs an attestation and accepts an Android Key Attestation chain over the same hash ([Android Key Attestation](#android-key-attestation)). Absent while unset. An Android app on a hub with `app_attest` but without this key cannot use app connect. |
 
 **The application's part** (Family Hub; the hub implements it):
 
@@ -1538,7 +1739,7 @@ Two new codes, `recovery_refused` and (v0.6.0) `attestation_invalid`. Everything
 | `not_found` | 404 | for a link: "this link is not valid any more"; otherwise refresh the screen |
 | `conflict` | 409 | the message says what (a passkey already registered, the last passkey, too many pending links) |
 | `invalid` | 400 | for a ceremony: start it again; otherwise the message names the field |
-| `attestation_invalid` | 400 | at the app connect exchange: this copy of the app could not prove itself; say so in the app's own words, do not retry the same attestation |
+| `attestation_invalid` | 400 | at the app connect exchange: this copy of the app, or this phone, could not prove itself (App Attest or Android Key Attestation); say so in the app's own words, do not retry the same attestation |
 | `rate_limited` | 429 | wait `Retry-After` seconds |
 | `upstream` | 502 | the application's own: a module failed (the body may carry `module`, `reason`) |
 | `internal` | 500 | "something went wrong" |
@@ -1611,7 +1812,7 @@ system sheet offer the person's real passkey of that domain, and relay the asser
 | `POST /api/me/app-connect` with a stolen session | a session thief | approve an app of their own | needs a browser's session (a native token is refused) and a step-up, so the passkey or a sign-in less than 5 minutes old; at most 5 live; audited; withdrawn by "sign out on other devices" and deleting a passkey |
 | An app connect code | whoever reads the callback URL (another app, a screen recording, a log on the phone) | exchange it | worthless without the verifier (PKCE); 2 minutes; single use; withdrawn with the device links ([below](#app-connect-device-code-phishing-and-the-callback)) |
 | A hostile hub that bounces the sheet to the real hub (mix-up) | anyone who runs a server that passes the app's discovery and gets the person to open it in the app (a link, a QR code, "the hub moved") | have the real hub's code, and the app's verifier, sent to itself, exchange them at the real hub and add its own passkey to the person | the callback carries `iss`, the page's own origin, and the app drops a callback whose `iss` is not the hub it opened, before any exchange ([mix-up](#app-connect-mix-up-and-the-issuer)); the consent names the hub; the exchange's audit shows `address_changed` |
-| An installed app, any scheme, no link needed | the maker of an app the person installed (a look-alike "Family Hub", or any app) | open its own sheet on the person's real hub with its own challenge, ride Safari's sign-in (one tap while it is less than 5 minutes old, else the person's passkey once, on the genuine site), get the code and exchange it: the full power of the device link below | **with App Attest (`auth.Options.AppAttest`) the exchange is refused**: it needs an attestation, over the hub, the code and the verifier, by a genuine copy of an allowed app, which the hostile app cannot get for another team's app ID ([App Attest](#app-attest)). Besides, and alone on a hub without it: the system alert names the calling app; the consent names the app the hub expects, the hub and the person, and warns to continue only right after a sign-in or a scan in the app; a session the page made itself is signed out at once; 2 minutes, at most 5 live; audited; App Store review. Without App Attest not closed; what remains with it: see the [residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed) |
+| An installed app, any scheme, no link needed | the maker of an app the person installed (a look-alike "Family Hub", or any app) | open its own sheet on the person's real hub with its own challenge, ride Safari's sign-in (one tap while it is less than 5 minutes old, else the person's passkey once, on the genuine site), get the code and exchange it: the full power of the device link below | **with App Attest (`auth.Options.AppAttest`) the exchange is refused**: it needs an attestation, over the hub, the code and the verifier, by a genuine copy of an allowed app, which the hostile app cannot get for another team's app ID ([App Attest](#app-attest)); **on Android, with Android Key Attestation (`auth.Options.AndroidAttest`), likewise**: the phone's secure hardware names the hostile app's own package and signing certificate ([Android Key Attestation](#android-key-attestation)). Besides, and alone on a hub without it: the system alert names the calling app; the consent names the app the hub expects, the hub and the person, and warns to continue only right after a sign-in or a scan in the app; a session the page made itself is signed out at once; 2 minutes, at most 5 live; audited; App Store review. Without App Attest not closed; what remains with it: see the [residual risk](#residual-risk-an-installed-app-any-scheme-no-link-needed) |
 | The exchange from a page's script | an injected script on the site's origin | carry a device link away | refused with a browser's headers (`Origin`, `Sec-Fetch-*`), as the header transport; it would still need the code and the verifier |
 | Guessing a code or a verifier | anyone | get a device link | 256-bit values; 20 exchanges a minute per address; one answer for every refusal; a wrong verifier does not burn the grant, which only spares the real app a race, not an attacker a guess |
 | The device link of an exchange | whoever gets the token from the app, or exchanges a code with its verifier (the mix-up and installed-app rows above) | become the person: redeeming it opens a full session with a fresh step-up, so for 5 minutes the holder can also make more device links and grants, delete the person's other passkeys (locking them out) and, as an owner, issue recovery links | handed only to the holder of the verifier; 10 minutes; single use; redeemed only into a native (header) session, never a browser cookie; withdrawn like any device link; audited (`auth.app-connect.exchange`, `auth.device`); the new passkey and session show under Passkeys and "Where you are signed in" |
@@ -1679,6 +1880,23 @@ app. It gets `400 attestation_invalid`, and the code expires unused. What remain
   cannot be exchanged, which expires in 2 minutes and counts against the 5 live grants;
 - a hub without the option (an older gatekeeper, or an operator who turned it off): there the risk above stands.
 
+**On Android: Android Key Attestation** ([Android Key Attestation](#android-key-attestation),
+`auth.Options.AndroidAttest`). The same flow works on Android with a Custom Tab, where any app may also declare the
+callback's scheme. The exchange then requires a certificate chain, from the phone's TEE or StrongBox, of a key whose
+challenge is the hash of the hub, the code and the verifier, generated at the request of one of the allowed packages,
+signed with one of its certificates: the hostile app's chain names its own package and certificate, and is refused at
+`app`. What remains with it on:
+
+- a leaked attestation key (a factory "keybox"), which forges any description, while the application supplies no
+  revocation list or its list is older than the revocation; and a phone whose TEE, or whose locked, verified system,
+  is compromised (an exploit that has the system name the allowed app), as for every app on such a phone;
+- the phones it refuses (an unlocked bootloader, a system signed with the user's own key, a factory chain that has
+  expired, no hardware attestation): they connect with a device link, an invite or a recovery link, which need no
+  attestation;
+- as on iOS, the consent in the hostile app's tab, which gives a code that cannot be exchanged, and a hub without the
+  option;
+- the iOS app on a hub that sets only `AndroidAttest`, and the other way round: refused, as the operator chose.
+
 The other fix would be a claimed `https` callback (`ASWebAuthenticationSession.Callback.https(host:path:)`, iOS 17.4),
 which the system completes only for the app that the callback domain's `apple-app-site-association` names. It needs one
 callback domain owned by the app's developer, the same for every hub; App Attest needs no domain, only Apple's
@@ -1711,6 +1929,21 @@ that is the application's job (it serves the page). The UI package's sign-in nev
 client-side navigation, which would skip that check: its `?next=` refuses `/connect-app` in any form (`safeNext`).
 
 ## Versioning and upgrade notes
+
+### Unreleased
+
+- **Added:** [Android Key Attestation](#android-key-attestation) at the app connect exchange
+  (`auth.Options.AndroidAttest`, `auth.AndroidAttest`, `auth.AndroidApp`, needs `AppConnect`):
+  `attestation_format` and `certificate_chain` in the exchange's body, the same `400 attestation_invalid`,
+  `android_key_attestation` in discovery (only while set), `attested_app` and `attestation_format` in the exchange's
+  audit entry; Google's two hardware attestation roots built in; `auth.ParseAndroidStatusList` and
+  `auth.AndroidStatusList` for Google's revocation list, which the application fetches if it wants it.
+- **Unchanged:** without the option, discovery, every request and every answer, byte for byte; with it, the App Attest
+  exchange of the iPhone app (no `attestation_format`); `native_level` stays `1`. No migration, no store change.
+
+| Option | Type | Default | Effect when set |
+|---|---|---|---|
+| `auth.Options.AndroidAttest` | `*auth.AndroidAttest` | `nil` | the exchange requires an attestation and accepts an Android Key Attestation chain by one of `Apps`, checked against `Revoked` when it is set; `android_key_attestation` in discovery (needs `AppConnect`) |
 
 ### v0.7.0
 

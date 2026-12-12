@@ -996,6 +996,15 @@ func TestDiscovery(t *testing.T) {
 		"csrf_header":"X-Acme-Hub","session_scheme":"Session","native_sessions":true,"device_links":true,
 		"recovery":true,"app_connect":true}`, string(raw))
 	assert.False(t, newEnv(t).a.Discovery().Recovery, "recovery is reported as auth.Options.Recovery says")
+
+	// Android Key Attestation is reported only while set, after app_attest.
+	raw, err = json.Marshal(newEnv(t, native, func(o *Options) {
+		o.AndroidAttest = &AndroidAttest{Apps: testAndroidOptions().Apps}
+	}).a.Discovery())
+	require.NoError(t, err)
+	assert.Equal(t, `{"native_level":1,"public_url":"https://hub.example.com","rp_id":"hub.example.com",`+
+		`"csrf_header":"X-Acme-Hub","session_scheme":"Session","native_sessions":true,"device_links":true,`+
+		`"recovery":true,"app_connect":true,"android_key_attestation":true}`, string(raw))
 }
 
 // issueLink runs the admin command issue-link with standard input, as the socket does.

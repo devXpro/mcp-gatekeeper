@@ -20,3 +20,5 @@ go.work.sum
 .env
 .env.*
 *.pem
+# Public certificate chains of real phones, test data with no key (auth/testdata/android-key-attestation/README.md)
+!/auth/testdata/android-key-attestation/*.pem
