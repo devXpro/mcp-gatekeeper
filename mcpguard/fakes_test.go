@@ -216,6 +216,8 @@ type harnessOptions struct {
 	brand    core.Brand
 	inFlight int
 	key      InFlightKey // PerPerson: the proxy admits with AdmitAccess, as a home hub does
+	// catalog builds the guard's Resources over the harness's switches; nil: the switches themselves.
+	catalog func(*fakeResources) core.ResourceCatalog
 }
 
 func newHarness(t *testing.T, o harnessOptions) *harness {
@@ -264,9 +266,13 @@ func newHarness(t *testing.T, o harnessOptions) *harness {
 	}}
 	log, rec := testlog.New()
 	h.logs = rec
+	var resources core.ResourceCatalog = h.resources
+	if o.catalog != nil {
+		resources = o.catalog(h.resources)
+	}
 	g, err := New(Options{
 		Site:  core.Site{PublicURL: hubURL, ClientIP: o.clientIP},
-		Paths: o.paths, Tokens: h.tokens, People: h.people, Resources: h.resources, Brand: o.brand,
+		Paths: o.paths, Tokens: h.tokens, People: h.people, Resources: resources, Brand: o.brand,
 		PingInterval: o.ping, InFlightPerResource: o.inFlight, InFlightKey: o.key, Log: log, Clock: h.clock.Now,
 	})
 	require.NoError(t, err)

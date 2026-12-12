@@ -117,6 +117,17 @@ type ResourceCatalog interface {
 	Available(ctx context.Context, a AccountID, id ResourceID) (bool, error)
 }
 
+// PersonalCatalog is a ResourceCatalog whose resources an account can keep from some of its people (a multi-module
+// hub: the owner picks who in the family uses a module). The gatekeeper asks it wherever a person uses a resource:
+// the consent, the token endpoint and every call mcpguard lets through. A catalog without it lets every person of an
+// account use what Available allows the account.
+type PersonalCatalog interface {
+	ResourceCatalog
+	// AllowedFor reports whether person p may use resource id, apart from whether the resource is on for p's
+	// account (Available). The token endpoint calls it inside its store transaction, so it only reads.
+	AllowedFor(ctx context.Context, p Person, id ResourceID) (bool, error)
+}
+
 // PermissionInfo is one permission an application offers when a person is invited or changed (a home hub: a device
 // family). ID is what Person.Permissions holds, Title is what people read, and Group sorts the choices into sections.
 type PermissionInfo struct {

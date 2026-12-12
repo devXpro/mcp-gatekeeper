@@ -49,7 +49,7 @@ type Options struct {
 	Paths     core.ResourcePaths   // the resource of a request path (e.g. core.PerResource{Prefix: "/mcp/"})
 	Tokens    core.TokenValidator  // the access tokens (package oauth)
 	People    People               // a person who is gone, disabled, past their term or moved makes their tokens worthless
-	Resources core.ResourceCatalog // Available: whether the token's account may use the resource now (403)
+	Resources core.ResourceCatalog // Available (and a core.PersonalCatalog's AllowedFor): may use the resource now (403)
 	// Brand gives the words of the answers' messages (ResourceWord: "module" when empty); nothing else of it is read.
 	Brand core.Brand
 	// PingInterval is how long an event stream may stay silent before Relay writes ": ping" into it; 0 means 25 s,
@@ -75,6 +75,7 @@ type Guard struct {
 	tokens    core.TokenValidator
 	people    People
 	resources core.ResourceCatalog
+	personal  core.PersonalCatalog
 	noun      string // Brand.ResourceWord
 	ping      time.Duration
 	perPerson bool
@@ -124,8 +125,9 @@ func New(o Options) (*Guard, error) {
 	if o.Clock == nil {
 		o.Clock = time.Now
 	}
+	personal, _ := o.Resources.(core.PersonalCatalog)
 	return &Guard{
-		site: o.Site, paths: o.Paths, tokens: o.Tokens, people: o.People, resources: o.Resources,
+		site: o.Site, paths: o.Paths, tokens: o.Tokens, people: o.People, resources: o.Resources, personal: personal,
 		noun: o.Brand.ResourceWord(), ping: o.PingInterval, perPerson: o.InFlightKey == PerPerson, log: o.Log,
 		now:      o.Clock,
 		failures: newFailureLimit(o.FailuresPerAddress),
@@ -161,7 +163,8 @@ func PersonFrom(ctx context.Context) (core.Person, bool) {
 //     (core.Person.Active) or in another account, is 401 invalid_token (429 when the client's address has presented
 //     too many such tokens, see Refuse; a token the validator knows to be expired or revoked, and a valid token of a
 //     person who is gone or not active, are neither counted nor ever 429);
-//   - an account that may not use the resource now is 403;
+//   - an account that may not use the resource now is 403, and so is a person it keeps the resource from (Resources
+//     is a core.PersonalCatalog and AllowedFor says no);
 //   - a failure of the services behind it is 500, logged.
 //
 // The 401s carry WWW-Authenticate with the resource's protected-resource metadata and Scope. The middleware does not
@@ -242,7 +245,7 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request, id core.ResourceID
 	// egress shared by every connector there, the owner's own included.
 	ended := func() { g.refuseMCP(w, id, true) }
 	person, ok := g.livePerson(w, r, info, refuse, ended)
-	if !ok || !g.available(w, r, info) {
+	if !ok || !g.available(w, r, info, person) {
 		return
 	}
 	ctx = context.WithValue(ctx, callerKey{}, caller{access: info, person: person})
@@ -276,19 +279,37 @@ func (g *Guard) livePerson(w http.ResponseWriter, r *http.Request, info core.Acc
 	return p, true
 }
 
-// available answers 403 unless the token's account may use its resource now.
-func (g *Guard) available(w http.ResponseWriter, r *http.Request, info core.AccessInfo) bool {
+// available answers 403 unless the token's account may use its resource now and, with a core.PersonalCatalog, the
+// token's person p may too. A person the account keeps the resource from gets the answer of a resource that is off
+// for the account, so they learn nothing about whether it is on for the others.
+func (g *Guard) available(w http.ResponseWriter, r *http.Request, info core.AccessInfo, p core.Person) bool {
 	on, err := g.resources.Available(r.Context(), info.AccountID, info.ResourceID)
 	switch {
 	case err != nil:
 		g.internal(w, info.ResourceID, "check the resource switch", err)
 		return false
 	case !on:
-		httpsec.WriteError(w, http.StatusForbidden, httpsec.CodeForbidden,
-			"the "+g.noun+" is not on for this account")
+		g.forbidden(w)
+		return false
+	}
+	if g.personal == nil {
+		return true
+	}
+	allowed, err := g.personal.AllowedFor(r.Context(), p, info.ResourceID)
+	switch {
+	case err != nil:
+		g.internal(w, info.ResourceID, "check whether the person may use the resource", err)
+		return false
+	case !allowed:
+		g.forbidden(w)
 		return false
 	}
 	return true
+}
+
+// forbidden answers the 403 of a resource the caller may not use now.
+func (g *Guard) forbidden(w http.ResponseWriter) {
+	httpsec.WriteError(w, http.StatusForbidden, httpsec.CodeForbidden, "the "+g.noun+" is not on for this account")
 }
 
 // warnNoAddressHeader logs once, at warn level, a failure of a request without the header its ClientIP mode reads:
