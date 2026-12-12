@@ -170,7 +170,8 @@ type Options struct {
 	// Sessions resolves the signed-in person of the consent API (package auth).
 	Sessions core.Sessions
 	// Catalog says which resources can be connected and by which accounts. A resource id must match
-	// ^[a-z][a-z0-9-]{1,30}$ (a multi-module hub's module ids; a home hub's "home").
+	// ^[a-z][a-z0-9-]{1,30}$ (a multi-module hub's module ids; a home hub's "home"). A catalog that is also a
+	// core.PersonalCatalog is asked about the person too, at the consent and at the token endpoint.
 	Catalog core.ResourceCatalog
 	// Paths maps resources to their MCP paths (e.g. core.PerResource{Prefix: "/mcp/"}); a resource's URL is
 	// Site.PublicURL + Paths.Path(id).
@@ -217,6 +218,7 @@ type Server struct {
 	store     store.Store
 	sessions  core.Sessions
 	catalog   core.ResourceCatalog
+	personal  core.PersonalCatalog // catalog, when it is one; nil otherwise
 	paths     core.ResourcePaths
 	log       *slog.Logger
 	now       core.Clock
@@ -276,6 +278,7 @@ func newServer(o Options, f fetcher) (*Server, error) {
 		now = func() time.Time { return time.Now().UTC() }
 	}
 	cfg := settings{stepUp: !o.ConsentStepUpOff, binding: !o.TxnBindingOff, connector: !o.RefuseConnectorCallback}
+	personal, _ := o.Catalog.(core.PersonalCatalog)
 	return &Server{
 		issuer:         issuer,
 		ipMode:         o.Site.ClientIP,
@@ -287,6 +290,7 @@ func newServer(o Options, f fetcher) (*Server, error) {
 		store:          o.Store,
 		sessions:       o.Sessions,
 		catalog:        o.Catalog,
+		personal:       personal,
 		paths:          o.Paths,
 		log:            log,
 		now:            now,

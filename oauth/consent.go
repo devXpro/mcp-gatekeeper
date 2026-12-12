@@ -62,7 +62,7 @@ type redirectView struct {
 }
 
 // consentCall is a consent API call: its viewer and the live transaction of a resource that can be connected and is
-// available to the viewer's account.
+// available to the viewer's account and to the viewer.
 type consentCall struct {
 	viewer core.Viewer
 	txn    txn
@@ -70,7 +70,8 @@ type consentCall struct {
 }
 
 // txnInfo is GET /api/oauth/txn/{txn}: what the consent screen shows. It needs a session of an active person and the
-// browser that started the transaction, and the resource must be available to the viewer's account (403 otherwise).
+// browser that started the transaction, and the resource must be available to the viewer's account and to the viewer
+// (403 otherwise).
 func (s *Server) txnInfo(w http.ResponseWriter, r *http.Request) {
 	call, ok := s.consentCall(w, r)
 	if !ok {
@@ -181,7 +182,7 @@ func (s *Server) deny(w http.ResponseWriter, r *http.Request) {
 
 // consentCall resolves the viewer and the transaction of a consent API call (boundTxn), answering 401 no_session when
 // the viewer may no longer act (core.Person.Active), 404 when its resource can no longer be connected and 403 when it
-// is not available to the viewer's account.
+// is not available to the viewer's account or, with a core.PersonalCatalog, not to the viewer.
 //
 // Package auth already refuses the session of a person who is not active, with the same 401; the check here covers
 // another core.Sessions and a term that ends while the call runs.
@@ -216,7 +217,28 @@ func (s *Server) consentCall(w http.ResponseWriter, r *http.Request) (consentCal
 		apiError(w, http.StatusForbidden, httpsec.CodeForbidden, "the "+s.noun+" is not on for your account")
 		return consentCall{}, false
 	}
+	// A person the account keeps the resource from gets the answer of a resource that is off for the account: they
+	// learn nothing about whether it is on for the others.
+	allowed, err := s.allowedFor(ctx, v.Person, t.resource)
+	switch {
+	case err != nil:
+		s.log.Error("oauth: reading whether a person may use a resource failed", slog.Any("error", err))
+		apiError(w, http.StatusInternalServerError, httpsec.CodeInternal, "the "+s.noun+" registry failed")
+		return consentCall{}, false
+	case !allowed:
+		apiError(w, http.StatusForbidden, httpsec.CodeForbidden, "the "+s.noun+" is not on for your account")
+		return consentCall{}, false
+	}
 	return consentCall{viewer: v, txn: t, info: info}, true
+}
+
+// allowedFor reports whether person p may use resource id: the catalog's AllowedFor when it is a
+// core.PersonalCatalog, otherwise true (every person of an account may use what the account may).
+func (s *Server) allowedFor(ctx context.Context, p core.Person, id core.ResourceID) (bool, error) {
+	if s.personal == nil {
+		return true, nil
+	}
+	return s.personal.AllowedFor(ctx, p, id)
 }
 
 // boundTxn returns the live transaction of a consent API call made by a signed-in person in the browser that

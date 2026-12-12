@@ -65,7 +65,8 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 }
 
 // exchangeCode is the authorization_code grant: the code is consumed, and it must be the client's, carry the same
-// redirect_uri, pass PKCE, and match the resource when one is sent; its grant's person must still be active. It all
+// redirect_uri, pass PKCE, and match the resource when one is sent; its grant's person must still be active and, with
+// a core.PersonalCatalog, allowed to use the resource (mayUse). It all
 // runs in one transaction, so a failed check leaves the code to its own client, and a store failure leaves it for a
 // retry.
 func (s *Server) exchangeCode(ctx context.Context, w http.ResponseWriter, client core.OAuthClient, form url.Values,
@@ -111,7 +112,7 @@ func (s *Server) exchangeCode(ctx context.Context, w http.ResponseWriter, client
 		case g.RevokedAt != nil, g.ClientID != client.ID, grantExpired(g, now):
 			return errGrant
 		}
-		person, err := s.activePerson(ctx, g, now)
+		person, err := s.mayUse(ctx, g, now)
 		if err != nil {
 			return err
 		}
@@ -154,8 +155,9 @@ func (s *Server) exchangeCode(ctx context.Context, w http.ResponseWriter, client
 // invalid_grant and the grant is revoked, and the person consents again.
 //
 // A person who is no longer active (disabled, or past the end of their term) gets invalid_grant too, after the
-// reuse check, so a stolen token is still caught. Nothing is spent or revoked then: the owner may extend the term,
-// and the connection works again.
+// reuse check, so a stolen token is still caught. So does a person a core.PersonalCatalog says may not use the
+// resource (mayUse), also when the refresh grace would answer again. Nothing is spent or revoked then: the owner may
+// extend the term or let the person in again, and the connection works again.
 func (s *Server) refresh(ctx context.Context, w http.ResponseWriter, client core.OAuthClient, form url.Values,
 	now time.Time, ip string,
 ) {
@@ -219,7 +221,7 @@ func (s *Server) refresh(ctx context.Context, w http.ResponseWriter, client core
 		case resource != "" && resource != s.resourceURL(g.ResourceID):
 			return errTarget
 		}
-		person, err := s.activePerson(ctx, g, now)
+		person, err := s.mayUse(ctx, g, now)
 		if err != nil || replay {
 			return err
 		}
@@ -358,6 +360,27 @@ func (s *Server) activePerson(ctx context.Context, g core.Grant, now time.Time) 
 	case err != nil:
 		return core.Person{}, err
 	case p.AccountID != g.AccountID, !p.Active(now):
+		return core.Person{}, errGrant
+	}
+	return p, nil
+}
+
+// mayUse returns the person of grant g when they may still use its resource at now: activePerson, and then, with a
+// core.PersonalCatalog, its AllowedFor (the account may keep the resource from them). A person it says no to gets
+// errGrant, as one who is not active: nothing is spent, revoked or audited, so the connection works again once they
+// are allowed again. Only AllowedFor is asked, not Available: a resource switched off for the whole account keeps its
+// connections, and the MCP access check refuses its calls. The catalog is called inside the caller's store
+// transaction; an application's catalog only reads.
+func (s *Server) mayUse(ctx context.Context, g core.Grant, now time.Time) (core.Person, error) {
+	p, err := s.activePerson(ctx, g, now)
+	if err != nil {
+		return core.Person{}, err
+	}
+	allowed, err := s.allowedFor(ctx, p, g.ResourceID)
+	switch {
+	case err != nil:
+		return core.Person{}, err
+	case !allowed:
 		return core.Person{}, errGrant
 	}
 	return p, nil
