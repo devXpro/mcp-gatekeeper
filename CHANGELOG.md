@@ -6,6 +6,8 @@ API).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Added
 
 - **UI package:** `ConnectSlots.collapsibleConnect`, opt-in (default off, the connect page is unchanged without it): in an
@@ -16,6 +18,11 @@ API).
   connection of that card appears, and a `/connect?connected#<resource id>` deep link opens the card and its block.
   Independent of `collapsible`; `BodyEnd` stays outside the section. New strings `connect.block`,
   `connect.summary.none`, `connect.summary.some` in all 14 languages.
+
+### Fixed
+
+- **UI package:** the field `Badge` (e.g. «optional») gets its own text token `--badge-text`, reaching WCAG AA 4.5:1 in
+  both themes on every surface it sits on (it measured 4.48 on a light sheet and 4.40 on a dark card in a sheet).
 
 ## [0.7.0] - 2026-12-09
 
@@ -451,7 +458,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.4.3...v0.5.0
