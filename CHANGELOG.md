@@ -6,6 +6,22 @@ API).
 
 ## [Unreleased]
 
+For applications with an Android app next to the iPhone one: app connect can now prove the Android app genuine, as
+App Attest does for iOS. Additive: without the new option nothing changes, byte for byte.
+
+### Added
+
+- **Android Key Attestation at the app connect exchange** (`auth.Options.AndroidAttest`, `auth.AndroidAttest`,
+  `auth.AndroidApp`; needs `AppConnect`): a body with `"attestation_format": "android-key"` carries the
+  `certificate_chain` of a Keystore key whose attestation challenge is the same client data hash as App Attest's. The
+  chain is verified offline against Google's two hardware attestation roots, built in: the key's certificate alone
+  carries the extension, the challenge matches, the key and the attestation live in the TEE or StrongBox, the
+  bootloader is locked and the system verified, and the package and every signing certificate digest are allowed.
+  Every refusal is the same `400 attestation_invalid` and leaves the code live. Apple only, Android only or both can
+  be set; discovery reports `android_key_attestation` while set; the exchange's audit entry adds `attested_app` (the
+  package) and `attestation_format`. `auth.ParseAndroidStatusList` reads Google's revocation list for
+  `AndroidAttest.Revoked`; the gatekeeper fetches nothing. Docs: NATIVE.md, SECURITY.md, EMBEDDING.md, OPERATIONS.md.
+
 ## [0.9.0] - 2026-12-12
 
 For applications whose accounts keep a resource from some of their people (a multi-module hub: the owner picks who in

@@ -197,6 +197,35 @@ iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
 - A successful exchange's audit detail adds `attested_app`, the app ID that matched.
 - Switching the option off returns the exchange to plain app connect at once; nothing is stored either way.
 
+### Android Key Attestation
+
+With `auth.Options.AndroidAttest` (it needs `AppConnect`; unreleased) the exchange also takes a code from a genuine
+copy of an allowed Android app, proven by the phone's secure hardware ([NATIVE.md](NATIVE.md#android-key-attestation)):
+
+- `Apps` lists the allowed apps by package and the SHA-256 of their signing certificates. With Play App Signing, take
+  the **app signing key's** certificate from the Play Console ("App integrity"); a build you sign yourself has your own
+  key's (`apksigner verify --print-certs`).
+- It is independent of `AppAttest`: set one, the other or both. With both, the iPhone app is unchanged and the Android
+  app says `"attestation_format": "android-key"`.
+- The check is offline: Google's two hardware attestation roots are built in (fingerprints in NATIVE.md). It refuses
+  software keys, an unlocked bootloader, a system signed with the user's own key, and factory chains whose
+  certificates have expired; such phones use a device link.
+- **Revocation** needs your action: set `Revoked` to the `Revoked` method of a list read with
+  `auth.ParseAndroidStatusList` from `https://android.googleapis.com/attestation/status`, refreshed as its
+  `Cache-Control` says. Without it a chain signed with a leaked attestation key passes. `revocation_checked=false` in
+  the "accepted" log line says it is off; `true` says only that the hook is set, so log the list's age and size in the
+  job that refreshes it.
+- Discovery reports `android_key_attestation: true`.
+- A refusal is the same `400 attestation_invalid` and logs `auth: an app connect attestation was refused` with
+  `format=android-key`, the failed check (`format`, `body`, `object`, `chain`, `revoked`, `extension`, `challenge`,
+  `security_level`, `boot`, `app`) and the client address. `app` is another app trying to connect (or your own build
+  signed with a key you did not list); `boot` a phone with an unlocked bootloader or a custom system; `chain` a phone
+  without hardware attestation, an expired factory chain or a clock far off; `format` an app that sent the other
+  platform's attestation, or App Attest while only Android is set.
+- An accepted chain logs `auth: an app connect attestation was accepted` with `format`, `security_level`,
+  `attestation_version` and `revocation_checked`; the audit detail adds `attested_app` (the package) and
+  `attestation_format`.
+
 ## Restarts and shutdown
 
 - `httpsec.Server.Stop` lets requests in flight finish for up to 10 s, then closes the rest (long event streams).
