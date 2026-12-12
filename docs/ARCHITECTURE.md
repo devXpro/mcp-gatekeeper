@@ -58,7 +58,7 @@ the application's handler wrapped by `mcpguard`.
 
 | Package | Role | Main types |
 |---|---|---|
-| `core` | Shared types, IDs, errors and the interfaces between packages. No logic beyond small helpers. | `Site`, `Brand`, `Person`, `Account`, `Viewer`, `AccessInfo`, `ResourceCatalog`, `ResourcePaths` (`SingleResource`, `PerResource`), `PermissionCatalog`, `Sessions`, `TokenValidator`, `RouteRegistrar` |
+| `core` | Shared types, IDs, errors and the interfaces between packages. No logic beyond small helpers. | `Site`, `Brand`, `Person`, `Account`, `Viewer`, `AccessInfo`, `ResourceCatalog`, `PersonalCatalog`, `ResourcePaths` (`SingleResource`, `PerResource`), `PermissionCatalog`, `Sessions`, `TokenValidator`, `RouteRegistrar` |
 | `store` | Persistence interfaces. Transactions travel in the `context.Context`. | `Store`, `Cascade`, `Purger` |
 | `store/mongostore` | `store.Store` on MongoDB (replica set required for transactions). TTL indexes expire rows. | `Open`, `Options`, `EnsureCollection` |
 | `store/sqlitestore` | `store.Store` on SQLite (`modernc.org/sqlite`, no cgo). One file, WAL. Tables are `gk_*`. | `Open`, `Options`, `Migration`, `Conn`, `Purge` |
@@ -86,6 +86,7 @@ application wires:
 | `people.Inviter` / `people.AccessInviter` | `*auth.Auth`, through a small adapter (see [EMBEDDING.md](EMBEDDING.md#step-5-people-and-accounts)) | `people.Options.Inviter` |
 | `mcpguard.People` | `store.PersonStore` (`st.People()`) | `mcpguard.Options.People` |
 | `core.ResourceCatalog` | **your application** | `oauth.Options.Catalog`, `mcpguard.Options.Resources` |
+| `core.PersonalCatalog` | **your application** (optional; the same value as the `core.ResourceCatalog`) | found on `oauth.Options.Catalog` and `mcpguard.Options.Resources` |
 | `core.ResourcePaths` | `core.SingleResource` or `core.PerResource` | `oauth.Options.Paths`, `mcpguard.Options.Paths` |
 | `core.PermissionCatalog` | **your application** (optional) | `people.Options.Permissions` |
 
@@ -151,7 +152,8 @@ Step by step:
 8. **Token.** The assistant exchanges the code with the PKCE verifier at `POST /oauth/token` and gets an opaque access
    token (1 hour) and a refresh token (30 days, rotated on every use).
 9. **MCP call.** `mcpguard` validates the token for that one resource, loads the person (must be active and still in
-   the token's account), asks the catalog whether the account may use the resource now, and passes the request on.
+   the token's account), asks the catalog whether the account (and, with a `core.PersonalCatalog`, the person) may
+   use the resource now, and passes the request on.
    Your handler reads `mcpguard.AccessFrom(ctx)` and `mcpguard.PersonFrom(ctx)`.
 
 [OAUTH.md](OAUTH.md) has every endpoint and rule.

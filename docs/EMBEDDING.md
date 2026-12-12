@@ -35,7 +35,7 @@ The gatekeeper needs four things from your application:
 |---|---|---|
 | Where you are served | `core.Site` | Issuer, WebAuthn origin and RP ID, where the client address comes from. |
 | Your names on the wire | `core.Brand` | Cookie names, CSRF header, product name in passkey prompts and pages. |
-| Which MCP resources exist | `core.ResourceCatalog` | The consent screen, the metadata, and the per-account switch checked on every call. |
+| Which MCP resources exist | `core.ResourceCatalog` | The consent screen, the metadata, and the per-account switch checked on every call. A `core.PersonalCatalog` (optional) also says which people of an account may use each resource. |
 | Where each resource lives | `core.ResourcePaths` | `core.SingleResource` (one endpoint) or `core.PerResource` (one endpoint per resource). |
 | The MCP server itself | any `http.Handler` | The gatekeeper does not speak MCP. It checks the caller and passes the request on. |
 
@@ -253,6 +253,38 @@ func (catalog) Available(_ context.Context, _ core.AccountID, id core.ResourceID
   screen lists.
 - `Available` says whether an account may use it now. It is checked at consent and on every MCP call (403 when false).
 
+### Keeping a resource from some people (`core.PersonalCatalog`, v0.9.0)
+
+When an account can keep a resource from some of its people (a multi-module hub whose owner picks who in the family
+uses a module), make the catalog a `core.PersonalCatalog` too:
+
+```go
+// AllowedFor reports whether person p may use resource id, apart from whether it is on for p's account.
+func (c catalog) AllowedFor(ctx context.Context, p core.Person, id core.ResourceID) (bool, error) {
+	if p.Role == core.RoleOwner {
+		return true, nil
+	}
+	return c.access.Allows(ctx, p.AccountID, id, p.ID) // your own rule and data
+}
+```
+
+The gatekeeper finds the interface on the `Catalog` (`oauth.Options`) and the `Resources` (`mcpguard.Options`) it is
+given, and asks `AllowedFor` with the full person (role and account included):
+
+| Where | Asked after | When it says no |
+|---|---|---|
+| The consent view and its answer | `Available` | 403 `forbidden`, the bytes of a resource that is off for the account |
+| The code exchange and every refresh | the person check, inside the store transaction | `invalid_grant`; nothing spent, revoked or audited |
+| Every call through `Middleware` or `MiddlewareFor` | `Available` | 403 `forbidden`, the bytes of a resource that is off for the account |
+
+- An error is the door's internal answer (500 `internal` or `server_error`), never a pass.
+- The token endpoint calls it inside its store transaction: it must only read, and quickly.
+- The token endpoint does not ask `Available`: a resource switched off for an account keeps its connections. Keeping
+  it from a person does not end their connections either: they stop working and come back when the person is let in.
+  To end them for good, revoke the person's grants of the resource yourself (`store.OAuthStore.ListGrantsByAccount`
+  and `(*oauth.Server).RevokeGrant`).
+- A catalog without the interface is never asked: every person of an account may use what the account may.
+
 ```go
 paths := core.SingleResource{At: "/mcp", ID: "notes"}
 as, err := oauth.New(oauth.Options{
@@ -382,7 +414,8 @@ What the guard does on every request, in order:
 4. 401 `invalid_token` (with `error="invalid_token"` in the header) for an unknown, dead or other-resource token, or
    when the person is gone, disabled, past their term or in another account. 429 when one address sent too many bad
    tokens.
-5. 403 when `Catalog.Available` says no.
+5. 403 when `Catalog.Available` says no, or when the catalog is a `core.PersonalCatalog` and its `AllowedFor` says
+   no for the token's person (the same bytes).
 6. 500 when a service behind it fails (logged, never a sign-in loop).
 
 If your handler proxies to an MCP server elsewhere, use the helpers:

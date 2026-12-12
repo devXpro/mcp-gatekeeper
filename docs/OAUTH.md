@@ -187,6 +187,7 @@ Checks, in order (a refusal consumes nothing):
 | The binding cookie matches | 403 `other_browser` (logged as a warning: phishing looks like this) |
 | The resource can be connected | 404 |
 | The account may use it (`Catalog.Available`) | 403 `forbidden` |
+| The person may use it (`AllowedFor`, only when `Catalog` is a `core.PersonalCatalog`) | 403 `forbidden`, the same bytes as the row above |
 | A new grant has a fresh step-up (unless `ConsentStepUpOff`) | 403 `step_up_required`; the transaction stays for the retry |
 
 **Approve** reuses the person's active grant of (client, resource) while it is younger than 180 days, or creates one,
@@ -208,9 +209,10 @@ grant_type=authorization_code&code=…&redirect_uri=…&code_verifier=…&client
 ```
 
 In one store transaction: consume the code, check it is the client's, the same `redirect_uri`, the PKCE verifier
-(43 to 128 unreserved characters), the `resource` when sent, a live grant younger than 180 days, and an active person
-in the grant's account. A failed check rolls back, so a wrong try does not burn the code. A code that comes back
-after a successful exchange revokes the tokens of that exchange.
+(43 to 128 unreserved characters), the `resource` when sent, a live grant younger than 180 days, an active person
+in the grant's account, and, with a `core.PersonalCatalog`, that its `AllowedFor` lets the person use the grant's
+resource. A failed check rolls back, so a wrong try does not burn the code. A code that comes back after a successful
+exchange revokes the tokens of that exchange.
 
 ```json
 {"access_token":"…","token_type":"Bearer","expires_in":3600,"refresh_token":"…","scope":"mcp offline_access"}
@@ -232,6 +234,13 @@ grant_type=refresh_token&refresh_token=…&client_id=…
 - After 180 days, the first refresh revokes the grant (`reason: expired`). Refreshing never extends a grant.
 - The person is read again on every refresh. A disabled person or one past their term gets `invalid_grant` and
   nothing is revoked, so extending the term restores the connection.
+- **The person check (v0.9.0):** with a `core.PersonalCatalog`, every code exchange and refresh asks its
+  `AllowedFor(person, resource)` right after the person check, inside the store transaction. No is `invalid_grant`,
+  as for a person who is not active: nothing is spent, revoked or audited, so the connection works again once the
+  person is let in. On a refresh it comes after reuse detection (a stolen token is still caught) and before the
+  refresh grace (a replay of a person kept out is refused too). A failure of `AllowedFor` is `server_error`, and the
+  code or refresh token stays for the retry. The token endpoint asks only `AllowedFor`, not `Available`: a resource
+  switched off for a whole account keeps its connections, and `mcpguard` refuses its calls meanwhile.
 
 ### Lifetimes
 

@@ -27,6 +27,7 @@ endpoint, which belongs to one account (a family or a household).
 | Someone who steals a refresh token | Rotate it. | Reuse detection revokes the whole family when the real client refreshes too (after the 60 s grace). |
 | Someone who reads the database | Read every row. | Session ids (cookie values and native clients' session tokens), invite tokens (device and recovery links too), codes, tokens and client secrets are stored as sha256 only. Passkeys are public keys. |
 | A member of an account | Use the API with their own session. | The account always comes from the session. Owner-only and superadmin-only routes. Step-up for dangerous actions. |
+| A member the account keeps a resource from (v0.9.0) | Connect it, exchange an old code, refresh an old token, call it with a live access token. | A `core.PersonalCatalog`'s `AllowedFor`, asked at the consent, the token endpoint and every MCP call; the answers are those of a resource that is off for the account. |
 | The superadmin | Manage accounts. | Counts only: the superadmin never sees another account's members, connections or audit. With recovery links on (opt-in, v0.5.0) two things change: the superadmin sees the names of the other accounts' owners, and can become an owner of another account through a recovery link, and through it reach its members (each hop a step-up, audited in that account). |
 | A client that lies about its address | Spoof `CF-Connecting-IP` or `X-Forwarded-For`. | `httpsec.PeerGuard` deletes those headers from any peer outside `Trusted`. |
 | An MCP server behind the guard | Send headers back to the assistant. | Only `Content-Type` and `Mcp-Session-Id` pass back. Every answer gets `nosniff`, a sandbox CSP and `no-store`. |
@@ -99,8 +100,18 @@ scale (the edge's job), and enforcing application permissions (the application's
 ## The MCP door
 
 For each request `mcpguard` checks, in order: the path maps to a resource, a bearer token is present, the token is a
-live access token for exactly that resource, the person exists, is active and is still in the token's account, and
-the account may use the resource now.
+live access token for exactly that resource, the person exists, is active and is still in the token's account, the
+account may use the resource now, and, when the catalog is a `core.PersonalCatalog`, the person may use it too.
+
+- **The person check (v0.9.0).** An application whose account can keep a resource from some of its people (a
+  multi-module hub whose owner picks who uses a module) implements `core.PersonalCatalog`. The gatekeeper asks its
+  `AllowedFor(person, resource)` at three doors: the consent view and its answer (403 `forbidden`), the code exchange
+  and every refresh (`invalid_grant`, inside the store transaction and before the refresh grace, so a replay is
+  refused too), and every call through `mcpguard` (403 `forbidden`). A person kept out gets the same answer, byte for
+  byte, as for a resource that is off for the whole account: nothing tells them it is on for the others. Nothing is
+  spent, revoked or audited at the token endpoint, so letting the person in again restores a connection; revoking it
+  for good is the application's (`RevokeGrant`). A failure of `AllowedFor` is the door's internal error, never a pass.
+  A catalog without the interface is never asked, and every person of an account may use what the account may.
 
 - Use `MiddlewareFor(id)` so the token is checked against the resource your router actually serves. Plain
   `Middleware` derives it from the raw `r.URL.Path`; a router that cleans `/mcp/a/../b` into `/mcp/b` would forward a

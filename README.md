@@ -36,6 +36,8 @@ extracted from a live deployment and reviewed.
   with keep-alive pings.
 - **People and roles.** Accounts, owners, members, co-owners, a superadmin who never sees another account's data.
   Optional access terms (guests) and application-defined permissions. Connections listed and revocable per person.
+  An application can keep a resource from some people of an account (`core.PersonalCatalog`): the consent, the token
+  endpoint and the MCP check then ask about the person too ([docs/EMBEDDING.md](docs/EMBEDDING.md)).
 - **Audit.** Every sign-in, consent, revocation and membership change, with no secret in any entry or log line.
 - **Storage.** MongoDB or SQLite behind one interface and one conformance suite. Your own tables join the
   gatekeeper's transactions and deletes.
