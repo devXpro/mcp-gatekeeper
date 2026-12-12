@@ -219,6 +219,11 @@ func TestBrowserAnswersAreThoseOfV050(t *testing.T) {
 	require.Equal(t, v050Transcript, v050BrowserTranscript(t, newEnv(t, native)), "app connect on")
 	attested := newEnv(t, native, func(o *Options) { o.AppAttest = &AppAttest{AppIDs: []string{testAppID}} })
 	require.Equal(t, v050Transcript, v050BrowserTranscript(t, attested), "app connect with App Attest")
+	android := newEnv(t, native, func(o *Options) {
+		o.AppAttest = &AppAttest{AppIDs: []string{testAppID}}
+		o.AndroidAttest = &AndroidAttest{Apps: testAndroidOptions().Apps}
+	})
+	require.Equal(t, v050Transcript, v050BrowserTranscript(t, android), "app connect with Android Key Attestation")
 }
 
 // v050Transcript is what v050BrowserTranscript saw on v0.5.0 (captured from that release's code).

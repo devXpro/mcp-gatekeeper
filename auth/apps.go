@@ -154,11 +154,16 @@ type Discovery struct {
 	// over SHA-256("mcp-gatekeeper-app-connect-v1\n" + PublicURL + "\n" + code + "\n" + verifier), PublicURL exactly
 	// as this document states it. Absent while unset.
 	AppAttest bool `json:"app_attest,omitempty"`
+	// AndroidKeyAttestation is whether Options.AndroidAttest is set: the app connect exchange then needs an
+	// attestation and accepts an Android Key Attestation chain ("attestation_format": "android-key") whose challenge
+	// is that same hash. Absent while unset.
+	AndroidKeyAttestation bool `json:"android_key_attestation,omitempty"`
 }
 
 // Discovery returns the gatekeeper's part of the discovery document. It holds nothing secret.
 func (a *Auth) Discovery() Discovery {
 	return Discovery{NativeLevel: NativeLevel, PublicURL: a.site.PublicURL, RPID: a.site.RPID,
 		CSRFHeader: a.brand.CSRFHeader, SessionScheme: SessionScheme, NativeSessions: a.native,
-		DeviceLinks: a.deviceLinks, Recovery: a.recovery, AppConnect: a.appConnect, AppAttest: a.attest != nil}
+		DeviceLinks: a.deviceLinks, Recovery: a.recovery, AppConnect: a.appConnect, AppAttest: a.attest != nil,
+		AndroidKeyAttestation: a.android != nil}
 }

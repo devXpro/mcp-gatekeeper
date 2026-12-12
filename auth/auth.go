@@ -95,8 +95,16 @@ type Options struct {
 	// AppAttest, when set, makes the app connect exchange require Apple's App Attest (docs/NATIVE.md, "App Attest"):
 	// an attestation, by a genuine copy of one of AppIDs, of a key over the site, the code and the verifier. A
 	// missing or failed one is 400 attestation_invalid, checked before the code, which stays live. Discovery reports
-	// "app_attest": true. It needs AppConnect. Nil, the exchange is v0.6.0's and discovery does not mention it.
+	// "app_attest": true. It needs AppConnect. Nil, the exchange is v0.6.0's (or AndroidAttest's alone) and discovery
+	// does not mention it.
 	AppAttest *AppAttest
+	// AndroidAttest, when set, makes the app connect exchange accept Android Key Attestation (docs/NATIVE.md,
+	// "Android Key Attestation"): a key's certificate chain, from the secure hardware of a phone with a locked,
+	// verified system, naming one of Apps and attesting the same hash as App Attest. The exchange then requires an
+	// attestation: App Attest (with AppAttest set) or this one, told apart by the body's "attestation_format". A
+	// failure is the same 400 attestation_invalid, the code untouched. Discovery reports "android_key_attestation":
+	// true. It needs AppConnect. Nil, the exchange never reads the Android fields and discovery does not mention it.
+	AndroidAttest *AndroidAttest
 }
 
 // Auth is the passkey, session and invite service. It is safe for concurrent use.
@@ -116,7 +124,8 @@ type Auth struct {
 	recovery      bool
 	operatorLinks bool
 	appConnect    bool
-	attest        *attester // Options.AppAttest; nil when unset
+	attest        *attester        // Options.AppAttest; nil when unset
+	android       *androidAttester // Options.AndroidAttest; nil when unset
 	apps          []App
 
 	ceremonies *ceremonies
@@ -168,6 +177,15 @@ func New(o Options) (*Auth, error) {
 			return nil, err
 		}
 	}
+	var android *androidAttester
+	if o.AndroidAttest != nil {
+		if !o.AppConnect {
+			return nil, errors.New("auth: AndroidAttest guards the app connect exchange, so it needs AppConnect")
+		}
+		if android, err = newAndroidAttester(o.AndroidAttest); err != nil {
+			return nil, err
+		}
+	}
 	apps, err := checkApps(o.Apps)
 	if err != nil {
 		return nil, err
@@ -196,7 +214,7 @@ func New(o Options) (*Auth, error) {
 		adminCLI: adminCLI, steps: append([]ResetStep(nil), o.ResetSteps...), onReset: o.OnAccessReset,
 		ceremonies: newCeremonies(), limits: newLimits(), fails: newFailedLogins(),
 		native: o.NativeSessions, deviceLinks: o.DeviceLinks, recovery: o.Recovery, operatorLinks: o.OperatorLinks,
-		appConnect: o.AppConnect, attest: attest, apps: apps,
+		appConnect: o.AppConnect, attest: attest, android: android, apps: apps,
 	}
 	if o.Admin != nil {
 		if err := o.Admin.Add(a.AdminCommands()...); err != nil {

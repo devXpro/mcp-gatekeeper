@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -142,7 +143,9 @@ type appLinkJSON struct {
 // a change, though a phone's private relay can make one too, so it is a sign for a person to read, never a refusal.
 // With Options.AppAttest the body also carries "key_id" and "attestation", checked first (appattest.go): any failure
 // is 400 attestation_invalid with one message, the grant untouched; the audit entry then names the attested app
-// (attested_app).
+// (attested_app). With Options.AndroidAttest a body with "attestation_format": "android-key" carries
+// "certificate_chain" instead (androidattest.go), refused and audited alike; the audit entry also says
+// "attestation_format": "android-key".
 func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 	for _, h := range browserHeaders {
 		if len(r.Header.Values(h)) > 0 {
@@ -151,37 +154,20 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var body struct {
-		Code        string `json:"code"`
-		Verifier    string `json:"verifier"`
-		KeyID       string `json:"key_id"`
-		Attestation string `json:"attestation"`
-	}
+	var body exchangeBody
 	if err := decode(w, r, &body); err != nil {
 		a.fail(w, r, err)
 		return
 	}
 	now := a.now()
-	attestedApp := ""
-	if a.attest != nil {
+	attestedApp, attestedFormat := "", ""
+	if a.attest != nil || a.android != nil {
 		// Before any code check, outside the transaction: a refusal here neither reads nor uses the grant.
-		got, failed := a.attest.verify(body.KeyID, body.Attestation,
-			appConnectClientDataHash(a.site.PublicURL, body.Code, body.Verifier), now)
-		if failed != "" {
-			a.log.Info("auth: an app connect attestation was refused", slog.String("check", failed),
-				slog.String("client", a.clientIP(r)))
+		var ok bool
+		if attestedApp, attestedFormat, ok = a.attestation(r, &body, now); !ok {
 			a.fail(w, r, errAttestation)
 			return
 		}
-		attestedApp = got.appID
-		// What the first real exchanges confirm (the category mapping, the extensions an iOS release adds): nothing
-		// secret, no key ID, code or verifier.
-		attrs := []any{slog.Bool("category_present", got.hasCategory), slog.Bool("bundle_version_present", got.hasVersion),
-			slog.String("environment", environmentName(got.development))}
-		if got.hasCategory {
-			attrs = append(attrs, slog.Uint64("category", uint64(got.category)))
-		}
-		a.log.Info("auth: an app connect attestation was accepted", attrs...)
 	}
 	var (
 		reason string // the check that failed, for the log: never the code or the verifier
@@ -247,7 +233,88 @@ func (a *Auth) exchangeAppConnect(w http.ResponseWriter, r *http.Request) {
 	if attestedApp != "" {
 		detail["attested_app"] = attestedApp
 	}
+	if attestedFormat == formatAndroidKey {
+		detail["attestation_format"] = attestedFormat
+	}
 	a.audit(r.Context(), core.AuditEntry{At: now, AccountID: person.AccountID, Actor: person.ID,
 		Action: "auth.app-connect.exchange", Target: string(person.ID), Detail: detail, IP: ip})
 	writeJSON(w, http.StatusOK, appLinkJSON{Token: token, ExpiresAt: rfc3339(link.ExpiresAt)})
+}
+
+// exchangeBody is the body of POST /api/auth/app-connect/token.
+type exchangeBody struct {
+	Code        string `json:"code"`
+	Verifier    string `json:"verifier"`
+	KeyID       string `json:"key_id"`
+	Attestation string `json:"attestation"`
+	// The Android fields are read only with Options.AndroidAttest, and kept raw until then, so that without it the
+	// exchange answers what it answered before them, to a malformed value too.
+	AttestationFormat json.RawMessage `json:"attestation_format"`
+	CertificateChain  json.RawMessage `json:"certificate_chain"`
+}
+
+// attestation checks the exchange's attestation: App Attest (appattest.go) or, with "attestation_format":
+// "android-key", Android Key Attestation (androidattest.go). It answers the attested app and the format, or false
+// after logging the check that failed; nothing secret is logged.
+func (a *Auth) attestation(r *http.Request, body *exchangeBody, now time.Time) (app, format string, ok bool) {
+	refused := func(check string, attrs ...any) (string, string, bool) {
+		attrs = append([]any{slog.String("check", check)}, attrs...)
+		a.log.Info("auth: an app connect attestation was refused", append(attrs, slog.String("client", a.clientIP(r)))...)
+		return "", "", false
+	}
+	format = formatAppleAppAttest
+	if a.android != nil {
+		f, known := attestationFormat(body.AttestationFormat)
+		switch {
+		case !known || (f == formatAppleAppAttest && a.attest == nil):
+			return refused(checkFormat)
+		case f == formatAndroidKey:
+			format = formatAndroidKey
+		}
+	}
+	clientDataHash := appConnectClientDataHash(a.site.PublicURL, body.Code, body.Verifier)
+
+	if format == formatAndroidKey {
+		withFormat := slog.String("format", formatAndroidKey)
+		var chain []string
+		// One attestation per body: an Android one carries no App Attest field.
+		if body.KeyID != "" || body.Attestation != "" || json.Unmarshal(body.CertificateChain, &chain) != nil {
+			return refused(checkBody, withFormat)
+		}
+		got, failed := a.android.verify(chain, clientDataHash, now)
+		if failed != "" {
+			return refused(failed, withFormat)
+		}
+		a.log.Info("auth: an app connect attestation was accepted", withFormat,
+			slog.String("security_level", securityLevelName(got.securityLevel)),
+			slog.Int64("attestation_version", got.version), slog.Bool("revocation_checked", a.android.revoked != nil))
+		return got.pkg, format, true
+	}
+
+	got, failed := a.attest.verify(body.KeyID, body.Attestation, clientDataHash, now)
+	if failed != "" {
+		return refused(failed)
+	}
+	// What the first real exchanges confirm (the category mapping, the extensions an iOS release adds): nothing
+	// secret, no key ID, code or verifier.
+	attrs := []any{slog.Bool("category_present", got.hasCategory), slog.Bool("bundle_version_present", got.hasVersion),
+		slog.String("environment", environmentName(got.development))}
+	if got.hasCategory {
+		attrs = append(attrs, slog.Uint64("category", uint64(got.category)))
+	}
+	a.log.Info("auth: an app connect attestation was accepted", attrs...)
+	return got.appID, format, true
+}
+
+// attestationFormat reads "attestation_format": absent or null is App Attest, the format of the apps that predate the
+// field; otherwise "apple-appattest" or "android-key". known is false for anything else.
+func attestationFormat(raw json.RawMessage) (format string, known bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return formatAppleAppAttest, true
+	}
+	var f string
+	if json.Unmarshal(raw, &f) != nil || (f != formatAppleAppAttest && f != formatAndroidKey) {
+		return "", false
+	}
+	return f, true
 }

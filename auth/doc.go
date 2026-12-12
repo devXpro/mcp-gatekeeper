@@ -39,7 +39,10 @@
 // sheet: the person approves with their passkey (POST /api/me/app-connect, a one-time code bound to the app's PKCE
 // challenge), and the app exchanges the code with its verifier for a device link (POST /api/auth/app-connect/token).
 // Options.AppAttest makes that exchange require Apple's App Attest: an attestation by a genuine copy of an allowed iOS
-// app, verified offline against Apple's App Attestation Root CA (400 attestation_invalid otherwise).
+// app, verified offline against Apple's App Attestation Root CA (400 attestation_invalid otherwise);
+// Options.AndroidAttest makes it accept, or with AppAttest unset require, Android Key Attestation: a Keystore key's
+// certificate chain from the TEE or StrongBox of a locked, verified phone, naming an allowed package and signing
+// certificate, verified offline against Google's hardware attestation roots.
 // The contract is docs/NATIVE.md.
 //
 // # Access terms
