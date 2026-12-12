@@ -6,6 +6,32 @@ API).
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-12
+
+For applications whose accounts keep a resource from some of their people (a multi-module hub: the owner picks who in
+the family uses a module). Additive: an application whose catalog does not implement the new interface sees no change.
+
+### Added
+
+- **`core.PersonalCatalog`**: a `ResourceCatalog` with `AllowedFor(ctx, person, resource)`, whether a person may use a
+  resource apart from whether it is on for their account (`Available`). When the catalog an application passes in
+  implements it, the gatekeeper asks it wherever a person uses a resource:
+  - the consent view and its answer (`oauth`): a person kept out gets the same 403 `forbidden`, with the same message,
+    as for a resource that is off for the account, and nothing is stored;
+  - the token endpoint, code exchange and refresh (`oauth`, inside the store transaction, so the catalog must only
+    read): `invalid_grant`, with nothing spent, revoked or audited, so the same code or refresh token works again once
+    the person is let back in; a refresh replayed within the grace window is refused too; only `AllowedFor` is asked
+    there, so a resource switched off for a whole account keeps its connections as before;
+  - every call `mcpguard` lets through (`Middleware` and `MiddlewareFor`): 403 `forbidden`, the same bytes as a
+    resource that is off for the account, not counted as a failed credential.
+  An error of `AllowedFor` is the same internal answer as a failed `Available`. Docs: EMBEDDING.md, OAUTH.md,
+  SECURITY.md, ARCHITECTURE.md.
+
+### Security
+
+- Go toolchain 1.26.12: `net/http` fixes for GO-2026-7052, GO-2026-7051, GO-2026-7049 and GO-2026-7037, which
+  govulncheck reported against 1.26.11.
+
 ## [0.8.0] - 2026-12-12
 
 ### Added
