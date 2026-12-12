@@ -738,6 +738,36 @@ err := st.Tx(r.Context(), func(ctx context.Context) error {
 **Your own store adapter or fakes** implement `SessionStore.Lock` and `PersonStore.Lock` (a write that changes nothing
 a read returns) and pass `store/storetest`.
 
+**Proving the app is genuine at app connect.** With `AppConnect` on, the exchange that hands the app its device link
+can require an attestation: Apple's App Attest for an iPhone app (`AppAttest`), Android Key Attestation for an Android
+app (`AndroidAttest`, unreleased), or both. Each is verified offline against roots built into the gatekeeper
+([NATIVE.md](NATIVE.md#app-attest), [NATIVE.md](NATIVE.md#android-key-attestation)). Revocation of Android
+attestation keys is yours to supply; the gatekeeper never fetches the list:
+
+```go
+var statusList atomic.Pointer[auth.AndroidStatusList] // refreshed by your own job, as the answer's Cache-Control says
+
+a, err := auth.New(auth.Options{ /* ... */
+	AppConnect: true,
+	AppAttest:  &auth.AppAttest{AppIDs: []string{"ABCDE12345.org.example.notes"}},
+	AndroidAttest: &auth.AndroidAttest{
+		Apps: []auth.AndroidApp{{Package: "org.example.notes", CertDigests: []string{appSigningCertSHA256}}},
+		Revoked: func(serial string) bool { return statusList.Load().Revoked(serial) }, // nil list: none revoked
+	},
+})
+
+// The job: fetch https://android.googleapis.com/attestation/status (or read a file the operator keeps), then
+list, err := auth.ParseAndroidStatusList(body)
+if err == nil {
+	statusList.Store(list)
+}
+```
+
+| Option | Effect |
+|---|---|
+| `auth.Options.AppAttest` | the exchange requires App Attest by one of `AppIDs`; `app_attest` in discovery |
+| `auth.Options.AndroidAttest` | the exchange requires an attestation and accepts an Android Key Attestation chain (`"attestation_format": "android-key"`) by one of `Apps`, on a locked phone with a verified system, checked against `Revoked` when set; `android_key_attestation` in discovery. Without it the Android fields are never read. |
+
 **For Family Hub:** `auth.Options{NativeSessions: true, DeviceLinks: true, Recovery: true, Apps: …}` together with
 `people.Options.Recovery` (the adapter above). Without `auth.Options.Recovery` the hub's "Restore access" fails
 (`IssueRecovery` refuses) and every pending recovery link is refused; the discovery document reports it as
@@ -822,7 +852,7 @@ The gatekeeper reads no environment variables and no files on its own. Everythin
 
 | Constructor | Required options | Optional options |
 |---|---|---|
-| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Recovery`, `Apps`, `ExtraOrigins`, `OperatorLinks` |
+| `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Recovery`, `Apps`, `ExtraOrigins`, `OperatorLinks`, `AppConnect`, `AppAttest`, `AndroidAttest` |
 | `oauth.New(oauth.Options)` | `Site`, `Brand`, `Store`, `Sessions`, `Catalog`, `Paths` | `Logger`, `Clock`, `ConsentStepUpOff`, `TxnBindingOff`, `RefuseConnectorCallback`, `NativeApps` |
 | `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Recovery`, `Log`, `Clock` |
 | `mcpguard.New(mcpguard.Options)` | `Site`, `Paths`, `Tokens`, `People`, `Resources` | `Brand`, `PingInterval`, `InFlightPerResource`, `InFlightKey`, `FailuresPerAddress`, `Log`, `Clock` |
