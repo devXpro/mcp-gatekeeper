@@ -196,6 +196,17 @@ function handle(s: HubState, method: string, url: string, body: Record<string, u
 
   // ---------------------------------------------------------------- me
   if (route === 'GET /api/me/passkeys') return json(200, s.passkeys)
+  if (route === 'DELETE /api/me') {
+    // people.Options.SelfDelete: absent (404) without `self_delete` on the account; the refusals come before step-up.
+    const state = s.account.self_delete
+    if (!state) return error(404, 'not_found')
+    if (state !== 'allowed') return error(409, state)
+    const refused = needStepUp(s)
+    if (refused) return refused
+    if (body?.confirm !== s.me.person.name) return error(400, 'invalid', 'confirm must equal your name')
+    s.signedOut = true
+    return noContent()
+  }
   if (route === 'POST /api/me/app-connect') {
     if (s.signedOut) return error(401, 'no_session')
     const refused = needStepUp(s)

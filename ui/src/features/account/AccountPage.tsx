@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { History, KeyRound, Languages, MailPlus, MonitorSmartphone, Palette, Trash2, UserPlus } from 'lucide-react'
+import { History, KeyRound, Languages, MailPlus, MonitorSmartphone, Palette, Trash2, UserPlus, UserX } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -24,14 +24,16 @@ import { useThemePref } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
 import { InviteSheet } from './InviteSheet'
+import { LeaveSheet } from './LeaveSheet'
 import { LanguageName } from './ChoicePages'
 import { PendingRecoveryBanner } from './PendingRecovery'
 import { MemberSheet, type MemberOpen } from './MemberSheet'
 import { RecoverySheet, RevokeRecoveryButton, type RecoveryTarget } from './RecoverySheet'
 
 // Семья (/account): you, the family's people and open invites, then sign-in («Ключи входа», «Где выполнен вход») and
-// appearance, the family's log, sign out and, for the owner, «Удалить всё». With recovery links (member rows carry
-// `recovery`) a tap on a person opens their sheet with «Восстановить доступ», and a live link shows on the row.
+// appearance, the family's log, sign out, "Delete my account" when the account carries `self_delete`
+// (people.Options.SelfDelete) and, for the owner, "Delete everything". With recovery links (member rows carry
+// `recovery`) a tap on a person opens their sheet with "Restore access", and a live link shows on the row.
 
 export function AccountPage() {
   const { t } = useTranslation()
@@ -52,6 +54,7 @@ export function AccountPage() {
   const [revoking, setRevoking] = useState<InviteRow>()
   const [detail, setDetail] = useState<MemberOpen>()
   const [recovering, setRecovering] = useState<RecoveryTarget>()
+  const [leaving, setLeaving] = useState(false)
   const app = useApp()
   const invitesOff = app.useInvitesDisabled()
   const owner = me?.person.role === 'owner'
@@ -262,6 +265,12 @@ export function AccountPage() {
         <Row onClick={() => void logout()} title={t('account.logout')} destructive centered />
       </Section>
 
+      {a?.self_delete && (
+        <Section footer={a.self_delete === 'allowed' ? t('leave.footer', { family: quote(a.name, lang) }) : undefined}>
+          <Row onClick={() => setLeaving(true)} iconInset leading={<IconTile icon={UserX} color="red" />} title={t('leave.row')} destructive chevron />
+        </Section>
+      )}
+
       {owner && a && features().accountDelete && (
         <Section footer={t('account.delete.footer', { family: quote(a.name, lang) })}>
           <Row to="/account/delete" iconInset leading={<IconTile icon={Trash2} color="red" />} title={t('account.delete')} destructive chevron />
@@ -269,6 +278,7 @@ export function AccountPage() {
       )}
 
       <InviteSheet open={inviting} onClose={() => setInviting(false)} />
+      <LeaveSheet open={leaving} onClose={() => setLeaving(false)} />
       {(app.access || recoveryOn) && (
         <MemberSheet
           open={detail}

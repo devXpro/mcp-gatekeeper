@@ -179,11 +179,18 @@ export interface MemberPatch {
 }
 
 /** GET /api/account; an application adds its own fields (a multi-module hub: `modules`). */
+/**
+ * `self_delete` of GET /api/account (people.Options.SelfDelete): whether the viewer may delete their own account now
+ * (`DELETE /api/me`), or the code that route refuses it with. Absent while the option is off.
+ */
+export type SelfDelete = 'allowed' | 'last_owner' | 'superadmin'
+
 export interface Account {
   id: string
   name: string
   members: Member[] | null
   invites: InviteRow[] | null
+  self_delete?: SelfDelete
 }
 
 /** POST /api/account/invites */
