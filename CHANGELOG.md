@@ -6,6 +6,8 @@ API).
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-13
+
 For applications where people make their own accounts and an app store requires them to delete them in the app.
 Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
 
@@ -542,7 +544,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...v0.6.0
