@@ -321,6 +321,54 @@ func testLockConflicts(t *testing.T, open Open) {
 	}
 }
 
+// testLockLastOwner runs the shape of "leave while another owner remains" (people.Service.Leave) many times at once:
+// each owner, in a transaction, finds the other owners, locks them, and deletes itself only when there is one. Whatever
+// the isolation of the adapter's transactions, exactly one owner may stay: without the locks, transactions that each
+// delete only their own record would all commit on MongoDB and leave none.
+func testLockLastOwner(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a := seedAccount(t, s, "Family")
+	const n = 8
+	owners := make([]core.Person, n)
+	for i := range n {
+		owners[i] = seedPerson(t, s, a.ID, fmt.Sprintf("Owner %d", i))
+	}
+	errLast := errors.New("the last owner")
+	errs := race(n, func(i int) error {
+		return s.Tx(ctx, func(ctx context.Context) error {
+			list, err := s.People().ListByAccount(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			others := slices.DeleteFunc(list, func(p core.Person) bool {
+				return p.ID == owners[i].ID || p.Role != core.RoleOwner
+			})
+			if len(others) == 0 {
+				return errLast
+			}
+			for _, p := range others {
+				if err := s.People().Lock(ctx, p.ID); err != nil {
+					return err
+				}
+			}
+			return s.People().Delete(ctx, owners[i].ID)
+		})
+	})
+	last := 0
+	for _, err := range errs {
+		if errors.Is(err, errLast) {
+			last++
+			continue
+		}
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, last, "one owner found itself the last")
+	list, err := s.People().ListByAccount(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Len(t, list, 1, "exactly one owner stays")
+}
+
 // testInviteAppConnect: an app connect grant keeps its challenge and the address it was approved from, and the device
 // link its exchange made names the grant (docs/NATIVE.md, "App connect"); every other invite has neither.
 func testInviteAppConnect(t *testing.T, open Open) {

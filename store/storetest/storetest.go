@@ -27,7 +27,8 @@
 //     SetRecoveryNotice sets and, with nil, clears, and which Rename, Disable and SetAccess leave alone;
 //   - PersonStore.Lock and SessionStore.Lock change nothing a read returns and answer core.ErrNotFound for an unknown
 //     record; transactions that each lock the same record, read, and then insert behave as if they ran one after
-//     another (on MongoDB a lock is a write, so such transactions conflict and run again);
+//     another (on MongoDB a lock is a write, so such transactions conflict and run again), and so do transactions
+//     that each lock the others' records and delete their own (the last owner of an account stays);
 //   - an adapter that implements store.Purger (it has no TTL indexes) deletes with Purge what the TTL indexes of the
 //     MongoDB adapter would: see the Purge test for the retention. Adapters without a Purger skip that test;
 //   - Tx: commit, rollback on an error from fn, a Tx inside a Tx joins the outer one, and a write inside an open
@@ -77,6 +78,7 @@ func Run(t *testing.T, open Open) {
 		{"RecoveryNotice", testRecoveryNotice},
 		{"Lock", testLock},
 		{"LockConflicts", testLockConflicts},
+		{"LockLastOwner", testLockLastOwner},
 		{"OAuthClients", testOAuthClients},
 		{"OAuthCodes", testOAuthCodes},
 		{"ConsumeCodeConcurrent", testConsumeCodeConcurrent},

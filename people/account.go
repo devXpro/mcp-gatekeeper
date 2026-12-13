@@ -22,8 +22,8 @@ import (
 // viewer sees with their switches).
 type AccountFields interface {
 	// AccountFields returns top-level fields for the viewer's account; every value must marshal to JSON. A key of
-	// this package's answer ("id", "name", "members", "invites") is refused with 500. An error is answered like
-	// every error of this package.
+	// this package's answer ("id", "name", "members", "invites", and "self_delete" with Options.SelfDelete) is refused
+	// with 500. An error is answered like every error of this package.
 	AccountFields(ctx context.Context, v core.Viewer) (map[string]any, error)
 }
 
@@ -100,6 +100,10 @@ func (s *Service) RegisterRoutes(mux *http.ServeMux) {
 		mux.Handle("DELETE /api/admin/accounts/{id}", view(s.adminDeleteAccount, super, step))
 	}
 	mux.Handle("GET /api/admin/audit", view(s.systemAudit, super))
+	if s.o.SelfDelete {
+		// The refusals (409) come before step-up, as the role checks do.
+		mux.Handle("DELETE /api/me", view(s.deleteMe, s.mayLeave, step))
+	}
 	if s.o.Recovery != nil {
 		mux.Handle("POST /api/account/members/{id}/recovery", view(s.issueRecovery(s.memberTarget), owner, step))
 		mux.Handle("DELETE /api/account/members/{id}/recovery", view(s.revokeRecovery(s.memberTarget), owner))
@@ -217,10 +221,13 @@ type accountJSON struct {
 	Name    string         `json:"name"`
 	Members []memberJSON   `json:"members"`
 	Invites []inviteJSON   `json:"invites"`
+	// Only with Options.SelfDelete (without it the answer keeps its old bytes): whether the viewer may delete their
+	// own account now (SelfDeleteAllowed), or the code DELETE /api/me refuses it with.
+	SelfDelete string `json:"self_delete,omitempty"`
 }
 
-// getAccount is GET /api/account: the viewer's account, its members, its live invites (the owner's view only) and
-// the application's fields.
+// getAccount is GET /api/account: the viewer's account, its members, its live invites (the owner's view only),
+// "self_delete" with Options.SelfDelete, and the application's fields.
 func (s *Service) getAccount(w http.ResponseWriter, r *http.Request) {
 	ctx, v := r.Context(), viewer(r)
 	people, err := s.Members(ctx, v.Account.ID)
@@ -258,6 +265,11 @@ func (s *Service) getAccount(w http.ResponseWriter, r *http.Request) {
 			out.Invites = append(out.Invites, s.inviteRow(inv))
 		}
 	}
+	reserved := []string{"id", "name", "members", "invites"}
+	if s.o.SelfDelete {
+		out.SelfDelete = selfDeleteState(v.Person, people, s.now())
+		reserved = append(reserved, "self_delete")
+	}
 	var extra map[string]any
 	if s.o.Fields != nil {
 		if extra, err = s.o.Fields.AccountFields(ctx, v); err != nil {
@@ -267,7 +279,7 @@ func (s *Service) getAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	base, err := json.Marshal(out)
 	if err == nil {
-		base, err = withFields(base, extra, "id", "name", "members", "invites")
+		base, err = withFields(base, extra, reserved...)
 	}
 	if err != nil {
 		s.fail(w, r, err)
