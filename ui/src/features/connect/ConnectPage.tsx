@@ -7,7 +7,7 @@ import { useLocation } from 'react-router'
 import { useApp, type Resource } from '../../app/context'
 import { AssistantTile } from '../../components/assistant'
 import { Page } from '../../components/page'
-import { ButtonAnchor } from '../../components/ui/button'
+import { Button, ButtonAnchor } from '../../components/ui/button'
 import { CopyField } from '../../components/ui/copy'
 import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
@@ -18,6 +18,7 @@ import { assistantName } from '../../lib/assistant'
 import { api, seg } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { copyText } from '../../lib/clipboard'
+import { isPhoneOrTablet } from '../../lib/device'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
 import { useDelayed, useNow } from '../../lib/hooks'
@@ -25,6 +26,7 @@ import { spring } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Connection } from '../../lib/types'
+import { ChatGPTSheet } from './ChatGPTSheet'
 import { CHATGPT_URL, claudeConnectorLink } from './links'
 
 // Сервисы (/connect): every resource of the account as a card: its connection address, one tap to add it to ChatGPT
@@ -244,6 +246,15 @@ function ServiceCard({
   const blockId = useId()
   const collapsible = open !== undefined
 
+  // On a phone or tablet the ChatGPT app takes every link to chatgpt.com and cannot add connectors: the button shows a
+  // sheet (where to go, the address to copy) instead of linking there.
+  const [phoneDevice] = useState(() => isPhoneOrTablet())
+  const [sheet, setSheet] = useState(false)
+  const showSheet = () => {
+    if (blockOpen !== undefined) onFlowStart(connections.map(connId))
+    setSheet(true)
+  }
+
   const copyAndOpen = (assistant: 'chatgpt' | 'claude') => {
     if (blockOpen !== undefined) onFlowStart(connections.map(connId))
     // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab. Claude's
@@ -258,15 +269,27 @@ function ServiceCard({
       <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
       <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <ButtonAnchor
-          href={CHATGPT_URL}
-          variant="tinted"
-          size="md"
-          onClick={() => copyAndOpen('chatgpt')}
-          icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
-        >
-          {t('connect.chatgpt')}
-        </ButtonAnchor>
+        {phoneDevice ? (
+          <Button
+            variant="tinted"
+            size="md"
+            onClick={showSheet}
+            aria-haspopup="dialog"
+            icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+          >
+            {t('connect.chatgpt')}
+          </Button>
+        ) : (
+          <ButtonAnchor
+            href={CHATGPT_URL}
+            variant="tinted"
+            size="md"
+            onClick={() => copyAndOpen('chatgpt')}
+            icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
+          >
+            {t('connect.chatgpt')}
+          </ButtonAnchor>
+        )}
         <ButtonAnchor
           href={claudeConnectorLink(m.name, m.mcp_url)}
           variant="tinted"
@@ -277,7 +300,7 @@ function ServiceCard({
           {t('connect.claude')}
         </ButtonAnchor>
       </div>
-      <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? 'connect.hint')}</p>
+      <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? (phoneDevice ? 'connect.hint.phone' : 'connect.hint'))}</p>
     </div>
   )
   const list = <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
@@ -365,6 +388,7 @@ function ServiceCard({
         </AnimatePresence>
         {End && <End resource={m} owner={owner} />}
       </Collapse>
+      <ChatGPTSheet open={sheet} address={m.mcp_url} onClose={() => setSheet(false)} />
     </Section>
   )
 }
