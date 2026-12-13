@@ -17,7 +17,9 @@
 //   - lists are oldest first (by creation time, then id); the audit is newest first, by its store-assigned id, and a
 //     cursor that is not an audit id is an error; a limit <= 0 means 50 and a limit above 1000 means 1000;
 //   - AccountStore.Delete runs Cascade.DeletePerson for every person of the account, then Cascade.DeleteAccount;
-//     PersonStore.Delete runs Cascade.DeletePerson. Every Cascade runs inside the delete's transaction, and an error
+//     PersonStore.Delete runs Cascade.DeletePerson, and deletes the invites that name the person (Invite.PersonID) and
+//     the person-bound ones they made (Invite.CreatedBy with a PersonID), but not the member and owner invites they
+//     made. Every Cascade runs inside the delete's transaction, and an error
 //     from one rolls the whole delete back;
 //   - a person and an invite keep an access term (AccessUntil) and permission ids; no permissions (nil or empty) read
 //     back as nil, and SetAccess replaces both, clearing what it is given nothing for;
@@ -79,6 +81,7 @@ func Run(t *testing.T, open Open) {
 		{"Lock", testLock},
 		{"LockConflicts", testLockConflicts},
 		{"LockLastOwner", testLockLastOwner},
+		{"DeletePersonInvites", testDeletePersonInvites},
 		{"OAuthClients", testOAuthClients},
 		{"OAuthCodes", testOAuthCodes},
 		{"ConsumeCodeConcurrent", testConsumeCodeConcurrent},

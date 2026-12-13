@@ -221,6 +221,15 @@ func (p personStore) Delete(ctx context.Context, id core.PersonID) error {
 		if err := s.deleteGrants(ctx, kv("person_id", string(id))); err != nil {
 			return err
 		}
+		// The one-time links bound to a person: the person's own (device links, app connect grants, recovery links
+		// for them) and the recovery links they made for someone else, which die with their issuer. Family invites
+		// they made name nobody and keep working, as before.
+		if _, err := s.c(colInvites).deleteMany(ctx, bson.D{{Key: "$or", Value: bson.A{
+			kv("person_id", string(id)),
+			bson.D{{Key: "created_by", Value: string(id)}, {Key: "person_id", Value: bson.D{{Key: "$gt", Value: ""}}}},
+		}}}); err != nil {
+			return err
+		}
 		return s.cascadePerson(ctx, id)
 	})
 }

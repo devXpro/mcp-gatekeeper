@@ -251,6 +251,9 @@ func (d *data) deletePerson(id core.PersonID) {
 	delete(d.people, id)
 	maps.DeleteFunc(d.passkeys, func(_ string, pk core.Passkey) bool { return pk.PersonID == id })
 	maps.DeleteFunc(d.sessions, func(_ string, s core.Session) bool { return s.PersonID == id })
+	maps.DeleteFunc(d.invites, func(_ string, inv core.Invite) bool {
+		return inv.PersonID == id || inv.CreatedBy == id && inv.PersonID != ""
+	})
 	for gid, g := range d.grants {
 		if g.PersonID == id {
 			d.deleteGrant(gid)

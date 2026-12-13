@@ -985,8 +985,11 @@ race.
 **What goes**, in one transaction, exactly as when an owner removes a member (`DELETE /api/account/members/{id}`):
 the person, their passkeys, every session of theirs (this one and the other devices', browser and app), their OAuth
 grants and tokens, and whatever the application deletes with a person (`store.Cascade.DeletePerson`, and an
-application's own `PersonStore.Delete` wrapper). The account, its other people and its data stay; invites the person
-made stay until they expire. The application's `Eraser` is not called: that is for a whole account.
+application's own `PersonStore.Delete` wrapper), and the one-time links bound to them: their device links and app
+connect grants, the recovery links made for them, and the recovery links they made for someone else (dead without
+their issuer). The account, its other people and its data stay; member and owner invites the person made stay and
+keep working (redeeming them never looks at their maker), as after a removal. The application's `Eraser` is not
+called: that is for a whole account.
 
 **Audit**, in the account: `account.member.leave`, actor and target the person, detail `{"role": "member"}` or
 `{"role": "owner"}`, the client's address, and the person's name as it was (`actor_name` in the audit API, after they
@@ -1817,8 +1820,13 @@ client-side navigation, which would skip that check: its `?next=` refuses `/conn
   (`account.member.leave`), `people.CodeLastOwner`, `people.CodeSuperadmin`, `people.ErrLastOwner`,
   `people.ErrSuperadminLeave` and the `people.SelfDelete*` values.
 - **Unchanged:** with the option off, every answer and every route of v0.9.0, byte for byte; `native_level` stays `1`.
-- **Your own store adapter:** nothing new; `PersonStore.Lock` must conflict with a concurrent delete of the same
-  person (`storetest` `LockLastOwner`).
+- **Changed, for every deletion of a person** (self-deletion and an owner's removal): `PersonStore.Delete` also
+  deletes the invites with the person's id in `person_id` (device links, app connect grants, recovery links for them)
+  and the person-bound ones they made (`created_by` on a link that has a `person_id`: recovery links for someone
+  else). Before, these stayed until the account went; they could not be redeemed. Member and owner invites the person
+  made are kept, unchanged.
+- **Your own store adapter:** delete those invites in `PersonStore.Delete` (`storetest` `DeletePersonInvites`);
+  `PersonStore.Lock` must conflict with a concurrent delete of the same person (`storetest` `LockLastOwner`).
 - **Route tables:** an application that mounts the people routes from its own list adds `DELETE /api/me` to the
   **people** list (package `people` registers it, not `auth`).
 - **UI package:** "Delete my account" on `/account` when the account carries `self_delete`; no `configure()` option.

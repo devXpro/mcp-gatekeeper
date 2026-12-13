@@ -231,6 +231,10 @@ func (s *Store) deletePersonData(ctx context.Context, id core.PersonID) error {
 	for _, stmt := range []string{
 		`DELETE FROM gk_passkeys WHERE person_id = ?`,
 		`DELETE FROM gk_sessions WHERE person_id = ?`,
+		// The one-time links bound to a person: the person's own (device links, app connect grants, recovery links
+		// for them) and the recovery links they made for someone else, which die with their issuer. Family invites
+		// they made name nobody and keep working, as before.
+		`DELETE FROM gk_invites WHERE person_id = ?1 OR (created_by = ?1 AND person_id <> '')`,
 	} {
 		if _, err := q.ExecContext(ctx, stmt, string(id)); err != nil {
 			return err

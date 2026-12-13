@@ -369,6 +369,72 @@ func testLockLastOwner(t *testing.T, open Open) {
 	assert.Len(t, list, 1, "exactly one owner stays")
 }
 
+// testDeletePersonInvites: deleting a person deletes, in the same delete, the one-time links bound to them (their device
+// links, app connect grants and the device links those made, the recovery links made for them) and the recovery
+// links they made for someone else, which can no longer be redeemed. The member and owner invites they made name no
+// person and stay; so does everything of the other people and accounts.
+func testDeletePersonInvites(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a, other := seedAccount(t, s, "Family"), seedAccount(t, s, "Other")
+	alice, dana := seedPerson(t, s, a.ID, "Alice"), seedPerson(t, s, a.ID, "Dana")
+	bella := core.Person{ID: core.PersonID(core.NewID(core.PrefixPerson)), AccountID: a.ID, Name: "Bella",
+		Role: core.RoleMember, CreatedAt: ms()}
+	require.NoError(t, s.People().Create(ctx, bella))
+	frank := seedPerson(t, s, other.ID, "Frank")
+	now := ms()
+	n := 0
+	link := func(id string, kind core.InviteKind, acc core.AccountID, name string, by, person core.PersonID) {
+		n++
+		inv := core.Invite{ID: id, TokenHash: hash(id), Kind: kind, AccountID: acc, Name: name, CreatedBy: by,
+			PersonID: person, CreatedAt: now.Add(time.Duration(n) * time.Millisecond), ExpiresAt: now.Add(time.Hour)}
+		if kind == core.InviteAppConnect {
+			inv.Challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+		}
+		require.NoError(t, s.Invites().Create(ctx, inv))
+	}
+	link("inv_bella_device", core.InviteDevice, a.ID, "Bella", bella.ID, bella.ID)
+	link("inv_bella_grant", core.InviteAppConnect, a.ID, "Bella", bella.ID, bella.ID)
+	require.NoError(t, s.Invites().Create(ctx, core.Invite{ID: "inv_bella_app_link", TokenHash: hash("inv_bella_app_link"),
+		Kind: core.InviteDevice, AccountID: a.ID, Name: "Bella", CreatedBy: bella.ID, PersonID: bella.ID,
+		CreatedAt: now.Add(50 * time.Millisecond), ExpiresAt: now.Add(10 * time.Minute), AppGrant: "inv_bella_grant"}))
+	link("inv_bella_recovery", core.InviteRecovery, a.ID, "Bella", alice.ID, bella.ID)
+	link("inv_alice_device", core.InviteDevice, a.ID, "Alice", alice.ID, alice.ID)
+	link("inv_alice_member", core.InviteMember, a.ID, "Erin", alice.ID, "")
+	link("inv_dana_recovers_alice", core.InviteRecovery, a.ID, "Alice", dana.ID, alice.ID)
+	link("inv_dana_member", core.InviteMember, a.ID, "Gina", dana.ID, "")
+	link("inv_dana_owner", core.InviteOwner, a.ID, "Hana", dana.ID, "")
+	link("inv_frank_device", core.InviteDevice, other.ID, "Frank", frank.ID, frank.ID)
+
+	ids := func(acc core.AccountID) []string {
+		t.Helper()
+		list, err := s.Invites().ListByAccount(ctx, acc)
+		require.NoError(t, err)
+		var out []string
+		for _, inv := range list {
+			out = append(out, inv.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	require.NoError(t, s.People().Delete(ctx, bella.ID))
+	assert.Equal(t, []string{"inv_alice_device", "inv_alice_member", "inv_dana_member", "inv_dana_owner",
+		"inv_dana_recovers_alice"}, ids(a.ID), "Bella's links and the one made for her are gone")
+	for _, id := range []string{"inv_bella_device", "inv_bella_grant", "inv_bella_app_link", "inv_bella_recovery"} {
+		_, err := s.Invites().Peek(ctx, hash(id), now)
+		require.ErrorIs(t, err, core.ErrNotFound, id)
+	}
+
+	require.NoError(t, s.People().Delete(ctx, dana.ID))
+	assert.Equal(t, []string{"inv_alice_device", "inv_alice_member", "inv_dana_member", "inv_dana_owner"}, ids(a.ID),
+		"the recovery link Dana made goes; the family invites Dana made stay")
+	got, err := s.Invites().Peek(ctx, hash("inv_dana_member"), now)
+	require.NoError(t, err)
+	assert.Equal(t, dana.ID, got.CreatedBy, "a family invite keeps working after its maker left")
+	assert.Equal(t, []string{"inv_frank_device"}, ids(other.ID))
+}
+
 // testInviteAppConnect: an app connect grant keeps its challenge and the address it was approved from, and the device
 // link its exchange made names the grant (docs/NATIVE.md, "App connect"); every other invite has neither.
 func testInviteAppConnect(t *testing.T, open Open) {

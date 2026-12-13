@@ -198,9 +198,9 @@ Rules every adapter follows (pinned by `store/storetest`):
   store call with that context joins it. A `Tx` inside a `Tx` joins the outer one. Your own collections or tables
   join too: with `mongostore` the context carries the Mongo session, with `sqlitestore` use `st.Conn(ctx)`.
 - **Cascades.** `AccountStore.Delete` removes the account with its people, passkeys, sessions, invites, grants, codes
-  and tokens. `PersonStore.Delete` removes a person with their passkeys, sessions, grants and tokens. Registered
-  `store.Cascade`s run inside the same transaction, so the application deletes its own rows atomically. Audit entries
-  stay.
+  and tokens. `PersonStore.Delete` removes a person with their passkeys, sessions, grants and tokens, and the one-time
+  links bound to them (device links, app connect grants, recovery links for or by them). Registered `store.Cascade`s
+  run inside the same transaction, so the application deletes its own rows atomically. Audit entries stay.
 - **Errors.** `core.ErrNotFound`, `ErrConflict`, `ErrExpired`, `ErrUsed`, wrapped with `%w`.
 - **One-time use is atomic.** Consuming an invite or a code and rotating a refresh token: of two concurrent calls,
   one wins.

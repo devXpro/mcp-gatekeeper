@@ -49,6 +49,16 @@ func TestDeleteMeMember(t *testing.T) {
 	e.grant(f.bella, core.AssistantClaude)
 	tok := e.session(f.bella, true)
 	other := e.session(f.bella, false) // another device of hers
+	now := time.Now().UTC()
+	for _, inv := range []core.Invite{
+		{ID: "inv_device", Kind: core.InviteDevice, CreatedBy: f.bella.ID, PersonID: f.bella.ID},
+		{ID: "inv_recovery", Kind: core.InviteRecovery, CreatedBy: f.alice.ID, PersonID: f.bella.ID},
+		{ID: "inv_member", Kind: core.InviteMember, CreatedBy: f.alice.ID},
+	} {
+		inv.TokenHash, inv.AccountID, inv.Name, inv.CreatedAt, inv.ExpiresAt = hashToken(inv.ID), f.acc.ID, "Bella", now,
+			now.Add(time.Hour)
+		require.NoError(t, e.st.Invites().Create(ctx, inv))
+	}
 	assert.Equal(t, people.SelfDeleteAllowed, selfDelete(t, e, tok))
 
 	w := e.do(http.MethodDelete, "/api/me", confirm("Bella"), tok)
@@ -71,6 +81,10 @@ func TestDeleteMeMember(t *testing.T) {
 	grants, err := e.st.OAuth().ListGrantsByAccount(ctx, f.acc.ID)
 	require.NoError(t, err)
 	assert.Empty(t, grants, "her connections went with her")
+	invites, err := e.st.Invites().ListByAccount(ctx, f.acc.ID)
+	require.NoError(t, err)
+	require.Len(t, invites, 1, "her device link and the recovery link for her went with her")
+	assert.Equal(t, "inv_member", invites[0].ID)
 
 	// The account and everyone else stay.
 	_, err = e.st.Accounts().Get(ctx, f.acc.ID)

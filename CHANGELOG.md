@@ -29,7 +29,17 @@ Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
 - **UI package:** "Delete my account" on `/account` when the account carries `self_delete`: a sheet with what goes and
   what stays, the person's name as confirmation and a step-up, then the farewell page (`/account/deleted?me=1`). The
   last owner is pointed to "Delete everything", the superadmin is told why not. New strings in all 14 languages.
-- **storetest:** `LockLastOwner`, transactions that lock the others' records and delete their own leave exactly one.
+- **storetest:** `LockLastOwner`, transactions that lock the others' records and delete their own leave exactly one;
+  `DeletePersonInvites`.
+
+### Changed
+
+- **`PersonStore.Delete`** (both adapters; a self-deletion and an owner's removal alike) also deletes the one-time
+  links bound to the person, in the same transaction: invites whose `PersonID` is the person (device links, app
+  connect grants and the device links they made, recovery links for them) and the person-bound links they made
+  (recovery links for someone else). They could not be redeemed any more but kept the person's id and name until the
+  account went. Member and owner invites the person made stay and keep working, as before. An own store adapter does
+  the same (`storetest` `DeletePersonInvites`).
 
 ## [0.9.0] - 2026-12-12
 

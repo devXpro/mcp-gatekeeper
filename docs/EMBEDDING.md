@@ -763,10 +763,10 @@ ppl, err := people.New(people.Options{ /* ... */
   owner gets `409 last_owner` (they delete the account instead), the superadmin `409 superadmin`.
 - **The request:** `DELETE /api/me` with a session, step-up and `{"confirm": "<their own name>"}`; `204`. The cookie
   is cleared for a browser session.
-- **The effect** is a removal's: `PersonStore.Delete` (passkeys, sessions, grants, tokens and your registered
-  `store.Cascade`s) in one transaction, audited as `account.member.leave` in the account. An application that learns
-  of removed people through its store (a `Cascade`, or its own `PersonStore.Delete` wrapper) learns of this one the
-  same way; your `Eraser` is not called (the account stays).
+- **The effect** is a removal's: `PersonStore.Delete` (passkeys, sessions, grants, tokens, the person-bound one-time
+  links, and your registered `store.Cascade`s) in one transaction, audited as `account.member.leave` in the account.
+  An application that learns of removed people through its store (a `Cascade`, or its own `PersonStore.Delete`
+  wrapper) learns of this one the same way; your `Eraser` is not called (the account stays).
 - **Discovery:** `GET /api/account` carries `"self_delete": "allowed" | "last_owner" | "superadmin"` while the option
   is on. The UI package shows "Delete my account" on `/account` from it; there is no `configure()` option to set.
 - **Go:** `(*people.Service).Leave(ctx, account, person, ip)` is the same rule and effect without the HTTP checks.
