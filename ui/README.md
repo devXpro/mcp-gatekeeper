@@ -147,7 +147,18 @@ opens by itself, with its card, when the person returns to the page after pressi
 connection of that card appears (kept in memory only), and `/connect?connected#<resource id>` opens that card and its
 block. `BodyEnd` stays outside the section.
 
-The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` outside the shell;
+**ChatGPT on phones and tablets.** The ChatGPT app takes every link to chatgpt.com, and it cannot add connectors (those
+are added on ChatGPT's website only). So on a phone or tablet (iOS, iPadOS, Android; `isPhoneOrTablet()` in
+`ui/src/lib/device.ts`: the user agent, with touch points for an iPad that sends a Mac user agent) the "Connect in
+ChatGPT" button is a real button, not a link: it opens a sheet with three steps (open chatgpt.com on a computer, add a
+custom MCP server there and paste the service's address, which sits in the sheet with a Copy button, then approve the
+sign-in) and does not navigate. The footnote under the buttons becomes `connect.hint.phone` (unless your `hintKey` names
+one). "chatgpt.com" is plain text on purpose. On a computer nothing changes: the link, the copied address and the toast.
+Claude is the same everywhere. The wording, ChatGPT's menu names included, is in the `connect.chatgpt.sheet.*` strings, so
+you can follow ChatGPT's changes by overriding them in `strings`.
+
+The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` (and `?me=1` after
+"delete my account") outside the shell;
 `/connect`, `/account`, `/account/passkeys`, `/account/sessions`, `/account/language`, `/account/appearance`, `/account/audit`,
 `/account/delete` and a not-found page inside it. `gatekeeperRoutes({ routes, publicRoutes, indexRoute })` returns the route
 table for an application that builds its own router; `AppProvider` gives the screens their slots without one.
@@ -265,6 +276,23 @@ without the Go options sees the screens it saw before.
   - The app link is `<scheme>://open?hub=<origin>&kind=connect`. It carries the hub's address and nothing else, never a
     token (any app may claim a scheme) and never touches the clipboard. A scheme that is not a custom one (`http`,
     `https`, `javascript`, …) is ignored.
+
+### Delete my account
+
+Shown when `GET /api/account` carries `self_delete` (`people.Options.SelfDelete`; [docs/NATIVE.md](../docs/NATIVE.md#deleting-your-own-account)).
+There is no `configure()` option: without the field nothing shows and nothing is sent.
+
+- **The row** "Delete my account" (`leave.row`) sits on `/account` after "Sign out" and before the owner's
+  "Delete everything"; with `"allowed"` its footer says the family and its data stay. A tap opens `LeaveSheet`.
+- **`"allowed"`:** the sheet says what goes (the person's passkeys, sign-ins on every device, ChatGPT and Claude
+  connections) and what stays (the family and its data), asks for the person's own name (`leave.type`; the button
+  stays off until it matches, trimmed), then a step-up, then `DELETE /api/me {"confirm": "<name>"}`. On `204` it goes
+  to `/account/deleted?me=1`: the farewell page with `leave.done.*`.
+- **`"last_owner"`:** why the last owner cannot leave (`leave.last_owner`), and "Delete everything" linking to
+  `/account/delete` for an owner when the application has it (`accountDelete`).
+- **`"superadmin"`:** why not (`leave.superadmin`); no action.
+- **A `409 last_owner` or `superadmin` in the answer** (another owner left meanwhile) switches the sheet to that
+  state and reads the account again. Other errors show under the field, worded by `errorText`.
 
 ### Sign-in and join with these options
 

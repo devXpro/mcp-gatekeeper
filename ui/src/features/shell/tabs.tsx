@@ -8,6 +8,7 @@ import { Sheet } from '../../components/ui/sheet'
 import { AppIcon, Avatar } from '../../components/ui/tile'
 import { cn } from '../../lib/cn'
 import { fade } from '../../lib/motion'
+import { shownName } from '../../lib/names'
 import { tabPath, type TabId } from './navstack'
 import type { TabDef } from './tabdefs'
 
@@ -137,7 +138,7 @@ export function Sidebar({
     <aside className="material hairline-e fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex">
       <div className="flex items-center gap-2.5 px-2 pb-6">
         <AppIcon size={30} />
-        <span className="truncate type-headline">{familyName}</span>
+        <span className="truncate type-headline">{shownName(familyName, t)}</span>
       </div>
       <nav aria-label={t('nav.sections')}>
         <ul className="flex flex-col gap-0.5">
@@ -166,7 +167,7 @@ export function Sidebar({
       </nav>
       <div className="mt-auto flex items-center gap-2 rounded-md px-2 py-1.5">
         <Avatar id={person.id} name={person.name} size={32} />
-        <span className="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium">{person.name}</span>
+        <span className="min-w-0 flex-1 truncate text-[14px] leading-5 font-medium">{shownName(person.name, t)}</span>
         <motion.button
           type="button"
           onClick={onLogout}

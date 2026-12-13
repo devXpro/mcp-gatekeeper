@@ -69,7 +69,10 @@ type PersonStore interface {
 	// transactions anyway. A rule that reads some of a person's records and then adds one (at most five pending
 	// device links, one live recovery link) locks the person first. An unknown person is core.ErrNotFound.
 	Lock(ctx context.Context, id core.PersonID) error
-	// Delete removes the person with their passkeys, sessions, grants and tokens, then runs the registered Cascades.
+	// Delete removes the person with their passkeys, sessions, grants and tokens, and the one-time links bound to a
+	// person that name them (Invite.PersonID: device links, app connect grants, recovery links for them, or
+	// Invite.CreatedBy on such a link: the recovery links they made for someone else); then it runs the registered
+	// Cascades. Member and owner invites they made stay (they name no person, and work whoever made them).
 	Delete(ctx context.Context, id core.PersonID) error
 }
 

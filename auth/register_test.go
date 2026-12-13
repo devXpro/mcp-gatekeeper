@@ -330,6 +330,12 @@ func TestRegisterBeginChecks(t *testing.T) {
 		{"a backtick in the account", map[string]any{"token": token, "name": "Алиса", "account_name": "Се`мья"},
 			"account_name must not"},
 		{"a number for a name", map[string]any{"token": token, "name": 5}, "name has the wrong type"},
+		{"a zero-width space for a name", map[string]any{"token": token, "name": "\u200b", "account_name": "Home"},
+			"name must contain at least one visible character"},
+		{"a hangul filler for the account", map[string]any{"token": token, "name": "Alice", "account_name": "\u3164\u3164"},
+			"account_name must contain at least one visible character"},
+		{"a variation selector for a name", map[string]any{"token": token, "name": "\ufe0f", "account_name": "Home"},
+			"name must contain at least one visible character"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := wantError(t, b.do(http.MethodPost, "/api/auth/register/begin", tc.body), http.StatusBadRequest, "invalid")
@@ -351,6 +357,47 @@ func TestRegisterBeginChecks(t *testing.T) {
 		CreatedAt: e.clock.Now(), ExpiresAt: e.clock.Now().Add(time.Hour)}))
 	wantError(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]any{"token": raw}), http.StatusBadRequest, "invalid")
 	wantStatus(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]any{"token": raw, "name": "Белла"}), http.StatusOK)
+}
+
+// A name the rule would refuse today, stored in an invite made before it, is not offered and not used: the person
+// gives a visible one, as for an invite with no name; a name of their own in the request is checked as always.
+func TestRegisterWithInvisibleInviteName(t *testing.T) {
+	e := newEnv(t)
+	b := e.browser()
+	ctx := context.Background()
+	_, admin := e.superadmin(newDevice())
+	for kind, id := range map[core.InviteKind]string{core.InviteMember: "inv_invisiblememberna", core.InviteOwner: "inv_invisibleownernam"} {
+		raw := newToken()
+		require.NoError(t, e.st.Invites().Create(ctx, core.Invite{ID: id, TokenHash: hashToken(raw), Kind: kind,
+			Name: "\u200b\u2060", AccountID: core.AccountID(admin.Account.ID), CreatedBy: core.PersonID(admin.Person.ID),
+			CreatedAt: e.clock.Now(), ExpiresAt: e.clock.Now().Add(time.Hour)}))
+		info := b.do(http.MethodPost, "/api/auth/token", map[string]string{"token": raw})
+		wantStatus(t, info, http.StatusOK)
+		assert.Contains(t, info.Body.String(), `"name":""`, "the stored name is not offered")
+		wantError(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]any{"token": raw}), http.StatusBadRequest, "invalid")
+		body := wantError(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]any{"token": raw, "name": "\u2060"}),
+			http.StatusBadRequest, "invalid")
+		assert.Contains(t, body.Message, "name must contain at least one visible character")
+		wantStatus(t, b.do(http.MethodPost, "/api/auth/register/begin", map[string]any{"token": raw, "name": "Bella"}), http.StatusOK)
+	}
+}
+
+// An invite carries a name the rule accepts, whoever issues it.
+func TestIssueInviteRefusesInvisibleNames(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	_, admin := e.superadmin(newDevice())
+	aid, pid := core.AccountID(admin.Account.ID), core.PersonID(admin.Person.ID)
+	for _, name := range []string{"\u200b", "\u2060\u200f", "\u3164", "\ufe0f", "\U000e0041", "\u0301", "\u00a0"} {
+		for _, kind := range []core.InviteKind{core.InviteMember, core.InviteOwner} {
+			_, err := e.a.IssueInvite(ctx, kind, aid, name, pid)
+			require.ErrorIs(t, err, ErrInvalidName, "%+q %s", name, kind)
+		}
+		_, err := e.a.IssueInviteWithAccess(ctx, core.InviteMember, aid, name, pid, nil, nil)
+		require.ErrorIs(t, err, ErrInvalidName, "%+q", name)
+	}
+	_, err := e.a.IssueInvite(ctx, core.InviteMember, aid, "\U0001F3E0", pid)
+	require.NoError(t, err, "an emoji is a visible name")
 }
 
 func TestRegistrationRejected(t *testing.T) {

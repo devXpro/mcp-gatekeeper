@@ -321,6 +321,120 @@ func testLockConflicts(t *testing.T, open Open) {
 	}
 }
 
+// testLockLastOwner runs the shape of "leave while another owner remains" (people.Service.Leave) many times at once:
+// each owner, in a transaction, finds the other owners, locks them, and deletes itself only when there is one. Whatever
+// the isolation of the adapter's transactions, exactly one owner may stay: without the locks, transactions that each
+// delete only their own record would all commit on MongoDB and leave none.
+func testLockLastOwner(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a := seedAccount(t, s, "Family")
+	const n = 8
+	owners := make([]core.Person, n)
+	for i := range n {
+		owners[i] = seedPerson(t, s, a.ID, fmt.Sprintf("Owner %d", i))
+	}
+	errLast := errors.New("the last owner")
+	errs := race(n, func(i int) error {
+		return s.Tx(ctx, func(ctx context.Context) error {
+			list, err := s.People().ListByAccount(ctx, a.ID)
+			if err != nil {
+				return err
+			}
+			others := slices.DeleteFunc(list, func(p core.Person) bool {
+				return p.ID == owners[i].ID || p.Role != core.RoleOwner
+			})
+			if len(others) == 0 {
+				return errLast
+			}
+			for _, p := range others {
+				if err := s.People().Lock(ctx, p.ID); err != nil {
+					return err
+				}
+			}
+			return s.People().Delete(ctx, owners[i].ID)
+		})
+	})
+	last := 0
+	for _, err := range errs {
+		if errors.Is(err, errLast) {
+			last++
+			continue
+		}
+		require.NoError(t, err)
+	}
+	assert.Equal(t, 1, last, "one owner found itself the last")
+	list, err := s.People().ListByAccount(ctx, a.ID)
+	require.NoError(t, err)
+	assert.Len(t, list, 1, "exactly one owner stays")
+}
+
+// testDeletePersonInvites: deleting a person deletes, in the same delete, the one-time links bound to them (their device
+// links, app connect grants and the device links those made, the recovery links made for them) and the recovery
+// links they made for someone else, which can no longer be redeemed. The member and owner invites they made name no
+// person and stay; so does everything of the other people and accounts.
+func testDeletePersonInvites(t *testing.T, open Open) {
+	ctx := t.Context()
+	s := open(t)
+	a, other := seedAccount(t, s, "Family"), seedAccount(t, s, "Other")
+	alice, dana := seedPerson(t, s, a.ID, "Alice"), seedPerson(t, s, a.ID, "Dana")
+	bella := core.Person{ID: core.PersonID(core.NewID(core.PrefixPerson)), AccountID: a.ID, Name: "Bella",
+		Role: core.RoleMember, CreatedAt: ms()}
+	require.NoError(t, s.People().Create(ctx, bella))
+	frank := seedPerson(t, s, other.ID, "Frank")
+	now := ms()
+	n := 0
+	link := func(id string, kind core.InviteKind, acc core.AccountID, name string, by, person core.PersonID) {
+		n++
+		inv := core.Invite{ID: id, TokenHash: hash(id), Kind: kind, AccountID: acc, Name: name, CreatedBy: by,
+			PersonID: person, CreatedAt: now.Add(time.Duration(n) * time.Millisecond), ExpiresAt: now.Add(time.Hour)}
+		if kind == core.InviteAppConnect {
+			inv.Challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+		}
+		require.NoError(t, s.Invites().Create(ctx, inv))
+	}
+	link("inv_bella_device", core.InviteDevice, a.ID, "Bella", bella.ID, bella.ID)
+	link("inv_bella_grant", core.InviteAppConnect, a.ID, "Bella", bella.ID, bella.ID)
+	require.NoError(t, s.Invites().Create(ctx, core.Invite{ID: "inv_bella_app_link", TokenHash: hash("inv_bella_app_link"),
+		Kind: core.InviteDevice, AccountID: a.ID, Name: "Bella", CreatedBy: bella.ID, PersonID: bella.ID,
+		CreatedAt: now.Add(50 * time.Millisecond), ExpiresAt: now.Add(10 * time.Minute), AppGrant: "inv_bella_grant"}))
+	link("inv_bella_recovery", core.InviteRecovery, a.ID, "Bella", alice.ID, bella.ID)
+	link("inv_alice_device", core.InviteDevice, a.ID, "Alice", alice.ID, alice.ID)
+	link("inv_alice_member", core.InviteMember, a.ID, "Erin", alice.ID, "")
+	link("inv_dana_recovers_alice", core.InviteRecovery, a.ID, "Alice", dana.ID, alice.ID)
+	link("inv_dana_member", core.InviteMember, a.ID, "Gina", dana.ID, "")
+	link("inv_dana_owner", core.InviteOwner, a.ID, "Hana", dana.ID, "")
+	link("inv_frank_device", core.InviteDevice, other.ID, "Frank", frank.ID, frank.ID)
+
+	ids := func(acc core.AccountID) []string {
+		t.Helper()
+		list, err := s.Invites().ListByAccount(ctx, acc)
+		require.NoError(t, err)
+		var out []string
+		for _, inv := range list {
+			out = append(out, inv.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+
+	require.NoError(t, s.People().Delete(ctx, bella.ID))
+	assert.Equal(t, []string{"inv_alice_device", "inv_alice_member", "inv_dana_member", "inv_dana_owner",
+		"inv_dana_recovers_alice"}, ids(a.ID), "Bella's links and the one made for her are gone")
+	for _, id := range []string{"inv_bella_device", "inv_bella_grant", "inv_bella_app_link", "inv_bella_recovery"} {
+		_, err := s.Invites().Peek(ctx, hash(id), now)
+		require.ErrorIs(t, err, core.ErrNotFound, id)
+	}
+
+	require.NoError(t, s.People().Delete(ctx, dana.ID))
+	assert.Equal(t, []string{"inv_alice_device", "inv_alice_member", "inv_dana_member", "inv_dana_owner"}, ids(a.ID),
+		"the recovery link Dana made goes; the family invites Dana made stay")
+	got, err := s.Invites().Peek(ctx, hash("inv_dana_member"), now)
+	require.NoError(t, err)
+	assert.Equal(t, dana.ID, got.CreatedBy, "a family invite keeps working after its maker left")
+	assert.Equal(t, []string{"inv_frank_device"}, ids(other.ID))
+}
+
 // testInviteAppConnect: an app connect grant keeps its challenge and the address it was approved from, and the device
 // link its exchange made names the grant (docs/NATIVE.md, "App connect"); every other invite has neither.
 func testInviteAppConnect(t *testing.T, open Open) {

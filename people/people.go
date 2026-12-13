@@ -13,6 +13,9 @@
 // the application's permissions on invites and members, CoOwners lets the superadmin invite more owners into their
 // own account, and SingleAccount turns account creation and deletion off. Without them every answer is as before.
 //
+// SelfDelete lets a person delete their own account (DELETE /api/me), as an app store asks of an application where
+// people make accounts (Service.Leave). Without it every answer is as before.
+//
 // Recovery (a RecoveryIssuer, package auth through the application's adapter) turns recovery links on: an owner
 // restores the access of a member or co-owner of their account, the superadmin that of an owner of any account
 // (core.MayRecover).
@@ -142,6 +145,12 @@ type Options struct {
 	// /api/account (to an owner) and "owners" on the rows of GET /api/admin/accounts. nil leaves every answer as before.
 	// Package auth makes the links only with auth.Options.Recovery on.
 	Recovery RecoveryIssuer
+	// SelfDelete lets a signed-in person delete their own account (docs/NATIVE.md, "Deleting your own account"):
+	// DELETE /api/me, with step-up and their name as confirmation; a member always may, an owner while another active
+	// owner of the account remains, the superadmin never (see Service.Leave). GET /api/account then carries
+	// "self_delete", which is how a client finds the feature. false: the route is absent and every answer is as
+	// before.
+	SelfDelete bool
 
 	Log   *slog.Logger // nil discards
 	Clock core.Clock   // nil is the system clock

@@ -22,6 +22,66 @@ App Attest does for iOS. Additive: without the new option nothing changes, byte 
   package) and `attestation_format`. `auth.ParseAndroidStatusList` reads Google's revocation list for
   `AndroidAttest.Revoked`; the gatekeeper fetches nothing. Docs: NATIVE.md, SECURITY.md, EMBEDDING.md, OPERATIONS.md.
 
+## [0.10.0] - 2026-12-13
+
+For applications where people make their own accounts and an app store requires them to delete them in the app.
+Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
+
+### Added
+
+- **`people.Options.SelfDelete`**: a signed-in person deletes their own account with `DELETE /api/me` (session, CSRF
+  header, step-up, and `{"confirm": "<their own display name>"}`), from a browser or a native app's
+  `Authorization: Session`. `204`; a browser session's cookie is cleared.
+  - A member always may. An owner may while another active owner of the account remains; the last owner gets
+    `409 last_owner` (`people.CodeLastOwner`: delete the account instead), the superadmin `409 superadmin`
+    (`people.CodeSuperadmin`). The refusals come before step-up. A wrong or missing `confirm` is `400 invalid`.
+  - The effect is a removal's: `PersonStore.Delete` (passkeys, sessions, grants, tokens and the application's
+    `Cascade`s) in one transaction that locks the account's other owners, so two owners leaving at once cannot both
+    go. Audited in the account as `account.member.leave` (`people.ActionMemberLeave`), actor and target the person,
+    detail `role`. The application's `Eraser` is not called.
+  - `GET /api/account` carries `"self_delete": "allowed" | "last_owner" | "superadmin"` while the option is on: how
+    the UI and a native app find the feature and what to show.
+  - `(*people.Service).Leave` for an application's own use; `people.ErrLastOwner`, `people.ErrSuperadminLeave`.
+  - Docs: NATIVE.md ("Deleting your own account": the exact request, answers and errors), EMBEDDING.md, SECURITY.md,
+    ARCHITECTURE.md, UI.md.
+- **UI package:** "Delete my account" on `/account` when the account carries `self_delete`: a sheet with what goes and
+  what stays, the person's name as confirmation and a step-up, then the farewell page (`/account/deleted?me=1`). The
+  last owner is pointed to "Delete everything", the superadmin is told why not. New strings in all 14 languages.
+- **storetest:** `LockLastOwner`, transactions that lock the others' records and delete their own leave exactly one;
+  `DeletePersonInvites`.
+
+### Changed
+
+- **`PersonStore.Delete`** (both adapters; a self-deletion and an owner's removal alike) also deletes the one-time
+  links bound to the person, in the same transaction: invites whose `PersonID` is the person (device links, app
+  connect grants and the device links they made, recovery links for them) and the person-bound links they made
+  (recovery links for someone else). They could not be redeemed any more but kept the person's id and name until the
+  account went. Member and owner invites the person made stay and keep working, as before. An own store adapter does
+  the same (`storetest` `DeletePersonInvites`).
+- **UI: "Connect in ChatGPT" on phones and tablets** (iOS, iPadOS, Android) opens a sheet instead of a link to
+  chatgpt.com. The ChatGPT app takes that link and cannot add connectors (they are added on ChatGPT's website only), so
+  the sheet says so and lists three steps: open chatgpt.com in a browser on a computer, add a custom MCP server and paste
+  the service's address (shown with a Copy button), sign in with your passkey and approve. It is a dialog with a title,
+  Escape, a close button and Done; "chatgpt.com" is plain text, never a link. Computers and Claude are unchanged. New
+  `isPhoneOrTablet()` (`ui/src/lib/device.ts`). Six new keys in all 14 languages (`connect.chatgpt.sheet.*`, and
+  `connect.hint.phone`, the footnote on phones unless an application's `hintKey` names one).
+- **Names need a visible character** (not opt-in: the one exception to the line above). `auth.NormalizeName` refuses a
+  name that has nothing a reader can see: only zero-width spaces and joiners, word joiners, bidirectional marks and other
+  format characters (Unicode Cc, Cf, Cs, Co), spaces and separators (Zs, Zl, Zp), default-ignorable code points (Hangul
+  fillers, variation selectors, tag characters, ...) or combining marks with no base. Letters of every script and emoji
+  are fine. Modules and apps drew such a name as an empty string. It is one function (`hasVisible`) inside the one name
+  rule, so it covers every path that sets a name: the first superadmin's setup (`name`, `account_name`), joining by an
+  owner or member invite, the name an invite carries (`POST /api/account/invites`, `IssueInvite`), creating a family
+  (`POST /api/admin/accounts`), passkey names and `auth.App` names. The error is the usual `400 invalid`
+  (`name must contain at least one visible character`; `ErrInvalidName` from the Go API). No data is migrated: an invite
+  made earlier with such a name is not offered on the join page (`POST /api/auth/token` answers `"name": ""`) and not
+  used, the person types their own.
+- **UI: invisible names.** The join, invite and new-family forms say why before sending (`form.visible`, new `nameError`
+  and `nameProblem` in `ui/src/lib/names.ts`; the length is counted in characters, not UTF-16 units). Where the screens
+  draw a stored name with nothing visible (rows, titles, sidebar, consent, audit, recovery), they show "Unnamed"
+  (`name.unnamed`) and the `Avatar` a `?`. Two new keys in all 14 languages. `shownName`, `hasVisibleCharacter`,
+  `nameError` and `nameProblem` are exported for an application's own pages.
+
 ## [0.9.0] - 2026-12-12
 
 For applications whose accounts keep a resource from some of their people (a multi-module hub: the owner picks who in
@@ -500,7 +560,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.5.0...v0.6.0

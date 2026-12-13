@@ -13,6 +13,7 @@ import { dayDiff, fmtDate, fmtDateTime, fmtTime } from '../../lib/format'
 import { useDelayed, useSticky } from '../../lib/hooks'
 import { useAccount, useAudit, useMe } from '../../lib/queries'
 import type { AuditEntry, Lang } from '../../lib/types'
+import { shownName } from '../../lib/names'
 
 // The audit log: the family's own (/account/audit) and, for the superadmin, the system's
 // (/admin/audit). Entries are grouped by local day; a tap shows the whole entry. Details never hold secrets. A member
@@ -51,9 +52,12 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
   const entries = audit.data?.pages.flat() ?? []
 
   const who = (e: AuditEntry) => {
-    if (e.actor_name) return e.actor_name
-    if (e.actor && typeof e.actor === 'object') return e.actor.name ?? e.actor.id
-    if (typeof e.actor === 'string' && e.actor) return people.find((p) => p.id === e.actor)?.name ?? e.actor
+    if (e.actor_name) return shownName(e.actor_name, t)
+    if (e.actor && typeof e.actor === 'object') return e.actor.name !== undefined ? shownName(e.actor.name, t) : e.actor.id
+    if (typeof e.actor === 'string' && e.actor) {
+      const p = people.find((x) => x.id === e.actor)
+      return p ? shownName(p.name, t) : e.actor
+    }
     return t('audit.system')
   }
   const words = (e: AuditEntry) => t(`audit.action.${e.action}`, { defaultValue: e.action })

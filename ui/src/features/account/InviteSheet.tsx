@@ -17,6 +17,7 @@ import { quote } from '../../lib/format'
 import { fade } from '../../lib/motion'
 import { qk, useAccount, useMe } from '../../lib/queries'
 import type { CreatedInvite, InviteBody, Role } from '../../lib/types'
+import { nameError } from '../../lib/names'
 import { PermissionPicker, TermPicker } from './AccessPickers'
 
 // Invite someone into the family (owner, step-up): their name, then the one-time link. With the
@@ -63,7 +64,7 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
   const create = async () => {
     const n = name.trim()
     const body: InviteBody = { name: n }
-    const e: Errors = { name: n ? undefined : t('form.required') }
+    const e: Errors = { name: nameError(n, t) }
     if (owner) body.role = 'owner'
     if (pickers) {
       const end = termEnd(term, new Date())

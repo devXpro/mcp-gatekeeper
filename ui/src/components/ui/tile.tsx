@@ -1,6 +1,7 @@
 import { Blocks, type LucideIcon } from 'lucide-react'
 import { brand } from '../../config'
 import { cn } from '../../lib/cn'
+import { hasVisibleCharacter } from '../../lib/names'
 import { tileColor, type TileColor } from '../../lib/tiles'
 
 export type { TileColor }
@@ -81,7 +82,7 @@ export function AppIcon({ size = 72, className }: { size?: number; className?: s
 export function Avatar({ id, name, size = 40, className }: { id: string; name: string; size?: number; className?: string }) {
   const letters = name
     .split(/\s+/)
-    .filter(Boolean)
+    .filter(hasVisibleCharacter)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join('')

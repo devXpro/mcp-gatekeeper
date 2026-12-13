@@ -65,6 +65,9 @@ export { DirectionContext } from './features/shell/direction'
 export { canGoBack, previousIs, tabPath, type TabId } from './features/shell/navstack'
 export { ACCOUNT_TAB, CONNECT_TAB, DEFAULT_TABS } from './features/shell/tabdefs'
 
+// Names: the form check and the "Unnamed" fallback
+export { hasVisibleCharacter, nameError, nameProblem, shownName } from './lib/names'
+
 // Strings and languages
 export {
   currentLang,

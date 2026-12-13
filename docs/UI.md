@@ -24,14 +24,18 @@ slot, the access pickers, error handling and strings.
 | `/setup` | First run: the superadmin's passkey and account name (from a setup link) | no |
 | `/join` | Joining by invite, device link or recovery link | no |
 | `/consent` | The OAuth consent screen, native apps included | no (signs in when needed) |
-| `/account/deleted` | Farewell after "delete everything" | no |
+| `/account/deleted` | Farewell after "delete everything", and (`?me=1`) after "delete my account" | no |
 | `/connect` | How to connect each resource to ChatGPT and Claude, the person's connections | yes |
-| `/account` | Account, people, invites, member detail | yes |
+| `/account` | Account, people, invites, member detail, "delete my account" (with `people.Options.SelfDelete`) | yes |
 | `/account/passkeys` | The person's passkeys, «Подключить устройство» (device links) | yes |
 | `/account/sessions` | Where the person is signed in, «Выйти» per session | yes |
 | `/account/language`, `/account/appearance` | Language and theme | yes |
 | `/account/audit` | The account's audit log | yes |
 | `/account/delete` | Delete everything (owner) | yes |
+
+On `/connect`, "Connect in ChatGPT" behaves differently on phones and tablets: the ChatGPT app takes links to chatgpt.com
+and cannot add connectors, so the button opens a sheet (steps, the address with Copy) instead of a link. Computers and
+Claude are unchanged. Details and strings: `ui/README.md`.
 
 Plus a signed-in shell (tab bar on phones, sidebar on desktop) with slots for your own tabs and routes, the design
 system (`Page`, `Section`, `Row`, `Button`, `Sheet`, `TextField`, …), step-up handling (`useStepUp`), an API client
@@ -137,6 +141,7 @@ Some Go options change what the screens may do. Keep both sides in step:
 | `auth.Options.DeviceLinks` | nothing: «Подключить устройство» shows when `GET /api/me/device-links` answers |
 | `auth.Options.Apps` | nothing: passkey rows with `app` show the app's name (and the generic key glyph, never the application's icon) |
 | `people.Options.Recovery` | nothing: «Восстановить доступ» shows when member rows carry `recovery` and admin rows `owners` |
+| `people.Options.SelfDelete` | nothing: "Delete my account" shows on `/account` when `GET /api/account` carries `self_delete` |
 | the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
 | an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link |
 
@@ -182,6 +187,16 @@ connections), so only `Badge`, `Note` and `End` fill it.
   pre-paint script must set `dir` too, and your own pages should use logical classes (`ms-`, `pe-`, `start-`,
   `text-start`). See `ui/README.md`, Strings and languages.
 - `errorText(err, t)` words an `ApiError` by its code (`error.<code>`). Add keys for your own error codes.
+
+## Names
+
+- A form that takes a person's or a family's name (join, invite, new family) checks it before sending, with the server's
+  rule as far as a form can say it: 1 to 40 characters, one of them visible (`nameError(value, t)`; the texts are
+  `form.required`, `form.maxLength` and `form.visible`). The server stays the authority and answers `400 invalid`.
+- Where the screens draw a person's or a family's name (rows, titles, the sidebar, consent, the audit log), a stored
+  name with nothing visible in it (made before the server refused such names) is drawn as "Unnamed" (`name.unnamed`),
+  and its `Avatar` shows `?`. Use `shownName(name, t)` for your own pages, and `hasVisibleCharacter(name)` to test a
+  name. Confirmation fields (deleting an account, leaving) still compare the stored name.
 
 ## Your own pages
 
