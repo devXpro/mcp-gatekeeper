@@ -33,6 +33,10 @@ slot, the access pickers, error handling and strings.
 | `/account/audit` | The account's audit log | yes |
 | `/account/delete` | Delete everything (owner) | yes |
 
+On `/connect`, "Connect in ChatGPT" behaves differently on phones and tablets: the ChatGPT app takes links to chatgpt.com
+and cannot add connectors, so the button opens a sheet (steps, the address with Copy) instead of a link. Computers and
+Claude are unchanged. Details and strings: `ui/README.md`.
+
 Plus a signed-in shell (tab bar on phones, sidebar on desktop) with slots for your own tabs and routes, the design
 system (`Page`, `Section`, `Row`, `Button`, `Sheet`, `TextField`, …), step-up handling (`useStepUp`), an API client
 that sends the CSRF header, and RU/EN strings.

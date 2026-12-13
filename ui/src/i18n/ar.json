@@ -177,7 +177,7 @@
   "connect.chatgpt": "الاتصال في ChatGPT",
   "connect.chatgpt.sheet.lead": "يضيف ChatGPT الموصّلات على موقعه فقط، وليس في تطبيقه.",
   "connect.chatgpt.sheet.step1": "على جهاز كمبيوتر، افتح chatgpt.com في المتصفح وسجّل الدخول.",
-  "connect.chatgpt.sheet.step2": "افتح «Plugins»، واضغط «+»، ثم اختر «Add custom MCP server». الصق هذا العنوان بوصفه عنوان URL للخادم:",
+  "connect.chatgpt.sheet.step2": "افتح «⁦Plugins⁩»، واضغط «⁦+⁩»، ثم اختر «⁦Add custom MCP server⁩». الصق هذا العنوان بوصفه عنوان ⁦URL⁩ للخادم:",
   "connect.chatgpt.sheet.step3": "عندما يفتح ChatGPT صفحة المركز الخاص بك، سجّل الدخول بمفتاح المرور ووافق.",
   "connect.chatgpt.sheet.title": "الاتصال في ChatGPT",
   "connect.claude": "الاتصال في Claude",

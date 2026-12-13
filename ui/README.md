@@ -147,6 +147,16 @@ opens by itself, with its card, when the person returns to the page after pressi
 connection of that card appears (kept in memory only), and `/connect?connected#<resource id>` opens that card and its
 block. `BodyEnd` stays outside the section.
 
+**ChatGPT on phones and tablets.** The ChatGPT app takes every link to chatgpt.com, and it cannot add connectors (those
+are added on ChatGPT's website only). So on a phone or tablet (iOS, iPadOS, Android; `isPhoneOrTablet()` in
+`ui/src/lib/device.ts`: the user agent, with touch points for an iPad that sends a Mac user agent) the "Connect in
+ChatGPT" button is a real button, not a link: it opens a sheet with three steps (open chatgpt.com on a computer, add a
+custom MCP server there and paste the service's address, which sits in the sheet with a Copy button, then approve the
+sign-in) and does not navigate. The footnote under the buttons becomes `connect.hint.phone` (unless your `hintKey` names
+one). "chatgpt.com" is plain text on purpose. On a computer nothing changes: the link, the copied address and the toast.
+Claude is the same everywhere. The wording, ChatGPT's menu names included, is in the `connect.chatgpt.sheet.*` strings, so
+you can follow ChatGPT's changes by overriding them in `strings`.
+
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` (and `?me=1` after
 "delete my account") outside the shell;
 `/connect`, `/account`, `/account/passkeys`, `/account/sessions`, `/account/language`, `/account/appearance`, `/account/audit`,

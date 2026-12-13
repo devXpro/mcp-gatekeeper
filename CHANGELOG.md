@@ -40,6 +40,13 @@ Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
   (recovery links for someone else). They could not be redeemed any more but kept the person's id and name until the
   account went. Member and owner invites the person made stay and keep working, as before. An own store adapter does
   the same (`storetest` `DeletePersonInvites`).
+- **UI: "Connect in ChatGPT" on phones and tablets** (iOS, iPadOS, Android) opens a sheet instead of a link to
+  chatgpt.com. The ChatGPT app takes that link and cannot add connectors (they are added on ChatGPT's website only), so
+  the sheet says so and lists three steps: open chatgpt.com in a browser on a computer, add a custom MCP server and paste
+  the service's address (shown with a Copy button), sign in with your passkey and approve. It is a dialog with a title,
+  Escape, a close button and Done; "chatgpt.com" is plain text, never a link. Computers and Claude are unchanged. New
+  `isPhoneOrTablet()` (`ui/src/lib/device.ts`). Six new keys in all 14 languages (`connect.chatgpt.sheet.*`, and
+  `connect.hint.phone`, the footnote on phones unless an application's `hintKey` names one).
 
 ## [0.9.0] - 2026-12-12
 
