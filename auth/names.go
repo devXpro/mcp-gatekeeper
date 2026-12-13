@@ -62,9 +62,9 @@ const MaxNameLen = 40
 // ErrInvalidName is wrapped by NormalizeName's errors.
 var ErrInvalidName = errors.New("invalid name")
 
-// NormalizeName trims a display name (a person, an account, a passkey) and checks it: 1 to 40 characters, no control
-// characters, no line or paragraph separators, no bidirectional controls, and no double quotes, backslashes or
-// backticks. Names reach the identity claims modules get and the assistants' answers, where a line break or a quote
+// NormalizeName trims a display name (a person, an account, a passkey) and checks it: 1 to 40 characters, at least one
+// visible character (hasVisible), no control characters, no line or paragraph separators, no bidirectional controls,
+// and no double quotes, backslashes or backticks. Names reach the identity claims modules get and the assistants' answers, where a line break or a quote
 // could pass for an instruction of its own. Package people takes the same rule (people.Options.NormalizeName).
 func NormalizeName(v string) (string, error) {
 	n, problem := checkName(v)
@@ -83,7 +83,31 @@ func checkName(v string) (string, string) {
 	if !utf8.ValidString(v) || strings.ContainsFunc(v, badNameRune) {
 		return "", "must not contain control characters, line breaks, quotes, backslashes or backticks"
 	}
+	if !hasVisible(v) {
+		return "", "must contain at least one visible character"
+	}
 	return v, ""
+}
+
+// hasVisible reports whether s has a character a reader can see: a rune that is not invisible and not a combining mark
+// (a mark with no base draws nothing, and a base makes the name visible anyway). A name without one is drawn empty by
+// every module and app that shows it.
+func hasVisible(s string) bool {
+	for _, r := range s {
+		if !invisibleRune(r) && !unicode.IsMark(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// invisibleRune reports whether r draws nothing: a control, format, surrogate, private-use, space or line or
+// paragraph separator character (Unicode categories Cc, Cf, Cs, Co, Zs, Zl, Zp), or a default-ignorable code point:
+// the Hangul fillers, U+034F, the Khmer inherent vowels, the variation selectors, the unassigned tag block and the
+// like, which are not all in those categories.
+func invisibleRune(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Cs, unicode.Co, unicode.Zs, unicode.Zl, unicode.Zp,
+		unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
 // Code points a name may not hold besides the control characters. They are numbers, not literals, so this file never

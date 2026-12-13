@@ -161,6 +161,9 @@ func TestRenamePasskey(t *testing.T) {
 	wantError(t, b.do(http.MethodPatch, "/api/me/passkeys/pk_nonenonenonenone", map[string]string{"name": "Мой"}),
 		http.StatusNotFound, "not_found")
 	wantError(t, b.do(http.MethodPatch, "/api/me/passkeys/"+own.ID, map[string]string{"name": ""}), http.StatusBadRequest, "invalid")
+	body := wantError(t, b.do(http.MethodPatch, "/api/me/passkeys/"+own.ID, map[string]string{"name": "\u200b\u2060"}),
+		http.StatusBadRequest, "invalid")
+	assert.Equal(t, "name must contain at least one visible character", body.Message)
 	assert.Equal(t, hers.Name, decodeAs[[]passkeyBody](t, bella.do(http.MethodGet, "/api/me/passkeys", nil))[0].Name)
 
 	e.st.setFail("Passkeys.Get", assert.AnError)

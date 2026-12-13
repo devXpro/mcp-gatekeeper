@@ -73,6 +73,9 @@ func (a *Auth) tokenInfo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := tokenInfoJSON{Kind: inv.Kind, Name: inv.Name}
+	if inv.Kind == core.InviteOwner || inv.Kind == core.InviteMember {
+		out.Name = storedInviteName(inv.Name)
+	}
 	switch inv.Kind {
 	case core.InviteSetup:
 		target, found, err := a.setupTarget(ctx)
@@ -197,6 +200,15 @@ func requiredName(field, v string) (string, error) {
 	return n, nil
 }
 
+// storedInviteName is the name an owner or member invite carries, or "" when it fails the name rule: an invite made
+// before the rule required a visible character is not offered as the person's name, who then must give one.
+func storedInviteName(v string) string {
+	if _, problem := checkName(v); problem != "" {
+		return ""
+	}
+	return v
+}
+
 // planRegistration decides what registering with inv creates, and the name the passkey shows.
 func (a *Auth) planRegistration(ctx context.Context, inv core.Invite, name, accountName string) (*registration, string, error) {
 	if inv.Kind == core.InviteDevice || inv.Kind == core.InviteRecovery {
@@ -245,7 +257,7 @@ func (a *Auth) planRegistration(ctx context.Context, inv core.Invite, name, acco
 		} else if err != nil {
 			return nil, "", err
 		}
-		reg.personName = cmpOr(name, inv.Name)
+		reg.personName = cmpOr(name, storedInviteName(inv.Name))
 		if reg.personName == "" {
 			return nil, "", invalid("name is required")
 		}
