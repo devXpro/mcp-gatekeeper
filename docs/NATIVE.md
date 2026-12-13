@@ -18,6 +18,7 @@ comes from the embedding application's options.
 - [Device links](#device-links)
 - [Recovery links](#recovery-links)
 - [App connect](#app-connect)
+- [Deleting your own account](#deleting-your-own-account)
 - [The app authenticator](#the-app-authenticator)
 - [Discovery](#discovery)
 - [Links, QR codes and app links](#links-qr-codes-and-app-links)
@@ -43,6 +44,7 @@ comes from the embedding application's options.
 | Discovery fields | The gatekeeper's part of an application's discovery document | `(*auth.Auth).Discovery()` | a helper, serves nothing |
 | App connect (v0.6.0) | A native app connects through the site's web page in a system browser sheet: the person approves with their passkey, the app exchanges a one-time code with its PKCE verifier for a device link | `auth.Options.AppConnect` | off |
 | App Attest (v0.6.0) | The app connect exchange takes a code only from a genuine copy of an allowed iOS app, proven by Apple's App Attest and verified offline | `auth.Options.AppAttest` (needs `AppConnect`) | unset |
+| Deleting your own account (unreleased) | A signed-in person deletes their own account with `DELETE /api/me`; `self_delete` on `GET /api/account` says whether they may | `people.Options.SelfDelete` | off |
 
 With every option off, every existing answer is v0.4.3's, byte for byte, and the browser's cookie path never changes.
 With `AppConnect` off or on, every answer of v0.5.0 to a browser stays v0.5.0's, byte for byte.
@@ -909,6 +911,99 @@ real device, with the first TestFlight exchange. One oddity of Apple's published
 "expected public key SHA256 hash" is not the key ID, although step 5 says it must be; the key ID equals `SHA-256` of
 the uncompressed point, and that is what this code checks.
 
+## Deleting your own account
+
+**Status: unreleased (after v0.9.0).** A signed-in person deletes their own account, from the web or from a native
+app: an app store asks this of every app where people create accounts, and here people create theirs by joining with
+an invite. The route exists only with `people.Options.SelfDelete` on (default off; with it off every answer is
+v0.9.0's, byte for byte).
+
+### Who may
+
+- **A member:** always.
+- **An owner:** while another **active** owner of the same account remains (co-owners, `people.Options.CoOwners`; the
+  superadmin, as the owner of their own account, counts). The account's last active owner is refused with `409
+  last_owner`: deleting the account (`DELETE /api/account`, "Delete everything") is how they leave.
+- **The superadmin:** never, `409 superadmin`. The operator manages that access on the server (`reset-access`, a new
+  setup link).
+- Only the viewer: the route takes no id, and no field of the body names a person.
+
+### How a client finds it
+
+`GET /api/account` carries one more top-level key, only while the option is on:
+
+```json
+{"id": "acc_family2222222222", "name": "The Example Family", "members": [ … ], "invites": [],
+  "self_delete": "allowed"}
+```
+
+| `self_delete` | Meaning | The client shows |
+|---|---|---|
+| absent | the option is off: the route answers `404` | nothing |
+| `"allowed"` | the viewer may delete their account now | "Delete my account" with the confirmation |
+| `"last_owner"` | the viewer is the account's last active owner | why not, and the way to delete the account instead |
+| `"superadmin"` | the viewer is the superadmin | why not |
+
+The value is computed for the viewer at the time of the request; `DELETE /api/me` checks again (another owner may have
+left meanwhile). `self_delete` joins the keys an application's `AccountFields` may not use (only while the option is
+on). Discovery does not mention the feature: the account answer is where a client learns it, as it learns about
+"Restore access" from `recovery` on the member rows.
+
+### `DELETE /api/me`
+
+Session (a cookie, or `Authorization: Session <token>`), the CSRF header, and a step-up.
+
+```http
+DELETE /api/me HTTP/1.1
+Host: hub.example.org
+Authorization: Session <token>
+X-Family-Hub: 1
+Content-Type: application/json
+
+{"confirm": "Bella"}
+```
+
+`confirm` must equal the person's own display name (`GET /api/me` → `person.name`) exactly, as `DELETE /api/account`
+takes the account's name. The client trims what the person typed; the server compares as is.
+
+| Case | Answer |
+|---|---|
+| deleted | `204`, no body. A cookie session gets `Set-Cookie: <SessionCookie>=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`; a native session gets no cookie header. |
+| no session | `401 no_session` |
+| no CSRF header, or a cross-site request | `403 forbidden` |
+| the last active owner | `409 last_owner`, `{"error":"last_owner","message":"you are the last owner of the account: delete the account instead"}` |
+| the superadmin | `409 superadmin`, `{"error":"superadmin","message":"the superadmin cannot delete their own account here: the operator manages it on the server"}` |
+| no fresh step-up | `403 step_up_required` |
+| `confirm` missing, wrong, or not a string; no body | `400 invalid` |
+| the session ended while the request ran | `401 no_session`, nothing deleted ([requests in flight](#requests-in-flight)) |
+| the option is off | `404` (the route is absent; the application's not-found answer) |
+
+The order of the checks: session and CSRF, then the refusals (`409`, before step-up, so a passkey prompt never comes
+before a "no"), then step-up, then the body. A client that read `self_delete` first never meets the `409`s except in a
+race.
+
+**What goes**, in one transaction, exactly as when an owner removes a member (`DELETE /api/account/members/{id}`):
+the person, their passkeys, every session of theirs (this one and the other devices', browser and app), their OAuth
+grants and tokens, and whatever the application deletes with a person (`store.Cascade.DeletePerson`, and an
+application's own `PersonStore.Delete` wrapper). The account, its other people and its data stay; invites the person
+made stay until they expire. The application's `Eraser` is not called: that is for a whole account.
+
+**Audit**, in the account: `account.member.leave`, actor and target the person, detail `{"role": "member"}` or
+`{"role": "owner"}`, the client's address, and the person's name as it was (`actor_name` in the audit API, after they
+are gone).
+
+**Two owners at once:** the transaction locks the account's other owners (`store.PersonStore.Lock`) before it deletes
+the person, so two co-owners leaving at the same moment cannot both go: one succeeds, the other gets `409 last_owner`,
+on SQLite and on MongoDB (`storetest` `LockLastOwner`).
+
+**After it** the token is dead: the next request with it is `401 no_session`. A native app forgets the hub's session
+and the person's local data of it, and goes back to its start screen. The web UI goes to `/account/deleted?me=1`, the
+farewell page.
+
+The Go side for an application's own use: `(*people.Service).Leave(ctx, account, person, ip)` applies the same rules
+and effect without the HTTP checks (no confirmation, no step-up); `people.ErrLastOwner` and
+`people.ErrSuperadminLeave` are its refusals.
+
 ## The app authenticator
 
 On a server whose domain is not built into the app, the app is itself the WebAuthn authenticator and client. This is
@@ -1510,8 +1605,8 @@ filtered in the process.
 
 ## Errors
 
-Two new codes, `recovery_refused` and (v0.6.0) `attestation_invalid`. Everything else uses the existing codes of
-`httpsec` and `auth`.
+New codes: `recovery_refused`, (v0.6.0) `attestation_invalid`, and (unreleased) `last_owner` and `superadmin`.
+Everything else uses the existing codes of `httpsec` and `auth`.
 
 | Code | Status | Where | Meaning |
 |---|---|---|---|
@@ -1525,6 +1620,8 @@ Two new codes, `recovery_refused` and (v0.6.0) `attestation_invalid`. Everything
 | `invalid` | 400 | `POST /api/auth/app-connect/token` (v0.6.0) | a request with a browser's headers (`Origin`, `Sec-Fetch-Site`, `Sec-Fetch-Mode`) |
 | `not_found` | 404 | `POST /api/auth/app-connect/token` (v0.6.0) | every refusal of the code, the verifier or the person, with one message |
 | `attestation_invalid` (`auth.CodeAttestationInvalid`) | 400 | `POST /api/auth/app-connect/token` with `auth.Options.AppAttest` (v0.6.0) | the App Attest attestation is missing or did not verify, with one message whatever check failed; checked before the code, which stays live ([App Attest](#app-attest)) |
+| `last_owner` (`people.CodeLastOwner`) | 409 | `DELETE /api/me` (unreleased) | the viewer is the account's last active owner; they delete the account instead ([deleting your own account](#deleting-your-own-account)) |
+| `superadmin` (`people.CodeSuperadmin`) | 409 | `DELETE /api/me` (unreleased) | the viewer is the superadmin, whose access the operator manages on the server |
 
 **What a native client must handle:**
 
@@ -1535,6 +1632,7 @@ Two new codes, `recovery_refused` and (v0.6.0) `attestation_invalid`. Everything
 | `forbidden` | 403 | stop: the role does not allow it, or the CSRF header is missing (a client bug) |
 | `access_ended` | 403 | at sign-in: the person's term has ended; ask the owner |
 | `recovery_refused` | 403 | explain; do not retry |
+| `last_owner`, `superadmin` | 409 | at `DELETE /api/me`: explain why not (the last owner: point to deleting the account); do not retry |
 | `not_found` | 404 | for a link: "this link is not valid any more"; otherwise refresh the screen |
 | `conflict` | 409 | the message says what (a passkey already registered, the last passkey, too many pending links) |
 | `invalid` | 400 | for a ceremony: start it again; otherwise the message names the field |
@@ -1712,6 +1810,23 @@ client-side navigation, which would skip that check: its `?next=` refuses `/conn
 
 ## Versioning and upgrade notes
 
+### Unreleased: deleting your own account
+
+- **Added:** `people.Options.SelfDelete` (default off): [`DELETE /api/me`](#deleting-your-own-account) and
+  `self_delete` on `GET /api/account`; `(*people.Service).Leave`; `people.ActionMemberLeave`
+  (`account.member.leave`), `people.CodeLastOwner`, `people.CodeSuperadmin`, `people.ErrLastOwner`,
+  `people.ErrSuperadminLeave` and the `people.SelfDelete*` values.
+- **Unchanged:** with the option off, every answer and every route of v0.9.0, byte for byte; `native_level` stays `1`.
+- **Your own store adapter:** nothing new; `PersonStore.Lock` must conflict with a concurrent delete of the same
+  person (`storetest` `LockLastOwner`).
+- **Route tables:** an application that mounts the people routes from its own list adds `DELETE /api/me` to the
+  **people** list (package `people` registers it, not `auth`).
+- **UI package:** "Delete my account" on `/account` when the account carries `self_delete`; no `configure()` option.
+
+| Option | Type | Default | Effect when set |
+|---|---|---|---|
+| `people.Options.SelfDelete` | bool | `false` | `DELETE /api/me` and `self_delete` on `GET /api/account` |
+
 ### v0.7.0
 
 - **Added:** `core.Session.CredentialID`, [the passkey a session was opened with](#the-passkey-a-session-was-opened-with);
@@ -1818,6 +1933,9 @@ present after a recovery), and the session kind.
   v0.6.0: `POST /api/me/app-connect` and `POST /api/auth/app-connect/token`; its discovery document gets
   `app_connect` from `a.Discovery()` by itself.
 - `appLinks` for the UI package from its scheme and App Store settings.
+- Deleting your own account (unreleased): `people.Options.SelfDelete: true`, and `DELETE /api/me` in its people route
+  list. Its `PersonStore.Delete` wrapper queues the person's erase from the modules, as for a removal, with nothing
+  more to add.
 
 ## Decisions on the open points
 

@@ -21,6 +21,7 @@ answered as described.
 - [Step 10: Start and stop](#step-10-start-and-stop)
 - [Optional: access terms, permissions, co-owners](#optional-access-terms-permissions-co-owners)
 - [Optional: native apps](#optional-native-apps)
+- [Optional: deleting your own account](#optional-deleting-your-own-account)
 - [Optional: Cloudflare Tunnel](#optional-cloudflare-tunnel)
 - [Optional: application hooks](#optional-application-hooks)
 - [Configuration reference](#configuration-reference)
@@ -348,6 +349,9 @@ Roles in short:
 | Superadmin (made by the setup link; an owner of the first account) | Everything an owner can, plus create and delete accounts (unless `SingleAccount`), read the system audit, invite and manage co-owners (with `CoOwners`). Never sees another account's members, connections or audit. |
 | Owner | Invite and remove members, change members' access (with `Permissions`), revoke any member's connection, delete the account. With `CoOwners`, everything that targets another owner or the superadmin is the superadmin's alone. |
 | Member | See the account, revoke their own connections, read their own audit entries. |
+
+With `SelfDelete`, anyone may also delete their own account (`DELETE /api/me`): a member always, an owner while another
+active owner of the account remains, the superadmin never ([below](#optional-deleting-your-own-account)).
 
 The account always comes from the session. No account route takes an account id from the client.
 
@@ -743,6 +747,34 @@ a read returns) and pass `store/storetest`.
 (`IssueRecovery` refuses) and every pending recovery link is refused; the discovery document reports it as
 `gatekeeper.recovery`.
 
+## Optional: deleting your own account
+
+App stores require that a person who can make an account in an app can also delete it there. With `SelfDelete`, a
+signed-in person deletes their own account, from the web UI or a native app ([NATIVE.md](NATIVE.md#deleting-your-own-account)
+has the exact contract):
+
+```go
+ppl, err := people.New(people.Options{ /* ... */
+	SelfDelete: true, // DELETE /api/me and "self_delete" on GET /api/account
+})
+```
+
+- **Who:** a member always; an owner while another active owner of the account remains (with `CoOwners`); the last
+  owner gets `409 last_owner` (they delete the account instead), the superadmin `409 superadmin`.
+- **The request:** `DELETE /api/me` with a session, step-up and `{"confirm": "<their own name>"}`; `204`. The cookie
+  is cleared for a browser session.
+- **The effect** is a removal's: `PersonStore.Delete` (passkeys, sessions, grants, tokens and your registered
+  `store.Cascade`s) in one transaction, audited as `account.member.leave` in the account. An application that learns
+  of removed people through its store (a `Cascade`, or its own `PersonStore.Delete` wrapper) learns of this one the
+  same way; your `Eraser` is not called (the account stays).
+- **Discovery:** `GET /api/account` carries `"self_delete": "allowed" | "last_owner" | "superadmin"` while the option
+  is on. The UI package shows "Delete my account" on `/account` from it; there is no `configure()` option to set.
+- **Go:** `(*people.Service).Leave(ctx, account, person, ip)` is the same rule and effect without the HTTP checks.
+- **Route tables:** package `people` registers `DELETE /api/me`. If you mount routes from your own list, add it to the
+  people list.
+
+Off (the default), the route is absent and every answer is as before.
+
 ## Optional: Cloudflare Tunnel
 
 To get a public https URL for a machine at home:
@@ -824,7 +856,7 @@ The gatekeeper reads no environment variables and no files on its own. Everythin
 |---|---|---|
 | `auth.New(auth.Options)` | `Site`, `Brand`, `Store` | `Logger`, `Clock`, `Admin`, `AdminCLI`, `ResetSteps`, `OnAccessReset`, `NativeSessions`, `DeviceLinks`, `Recovery`, `Apps`, `ExtraOrigins`, `OperatorLinks` |
 | `oauth.New(oauth.Options)` | `Site`, `Brand`, `Store`, `Sessions`, `Catalog`, `Paths` | `Logger`, `Clock`, `ConsentStepUpOff`, `TxnBindingOff`, `RefuseConnectorCallback`, `NativeApps` |
-| `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Recovery`, `Log`, `Clock` |
+| `people.New(people.Options)` | `Site`, `Brand`, `Sessions`, `Store`, `Inviter`, `Revoker`, `NormalizeName` | `Eraser`, `Fields`, `Summaries`, `Connections`, `Permissions`, `CoOwners`, `SingleAccount`, `Recovery`, `SelfDelete`, `Log`, `Clock` |
 | `mcpguard.New(mcpguard.Options)` | `Site`, `Paths`, `Tokens`, `People`, `Resources` | `Brand`, `PingInterval`, `InFlightPerResource`, `InFlightKey`, `FailuresPerAddress`, `Log`, `Clock` |
 | `httpsec.New(httpsec.Options)` | `Site` | `Routes`, `Trusted`, `Refused`, `RefusedMessage`, `MaxBody`, `Logger` |
 | `httpsec.NewServer(httpsec.ServerOptions)` | `Listen`, `Handler` | `Logger` |

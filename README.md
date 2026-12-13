@@ -38,6 +38,10 @@ extracted from a live deployment and reviewed.
   Optional access terms (guests) and application-defined permissions. Connections listed and revocable per person.
   An application can keep a resource from some people of an account (`core.PersonalCatalog`): the consent, the token
   endpoint and the MCP check then ask about the person too ([docs/EMBEDDING.md](docs/EMBEDDING.md)).
+- **Deleting your own account** (opt-in, `people.Options.SelfDelete`), as app stores require: a person deletes
+  themselves with `DELETE /api/me` (step-up, their name as confirmation), from the web or a native app. A member
+  always may, an owner while another owner remains; the last owner deletes the account instead, and the superadmin's
+  access stays the operator's ([docs/NATIVE.md](docs/NATIVE.md#deleting-your-own-account)).
 - **Audit.** Every sign-in, consent, revocation and membership change, with no secret in any entry or log line.
 - **Storage.** MongoDB or SQLite behind one interface and one conformance suite. Your own tables join the
   gatekeeper's transactions and deletes.
@@ -270,7 +274,7 @@ where the answer returns. Without declared apps, nothing changes. Details: [docs
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, packages, the connector flow, trust boundaries, storage model, sessions, admin socket, tunnel |
 | [docs/EMBEDDING.md](docs/EMBEDDING.md) | Step-by-step integration, configuration reference, a complete program |
 | [docs/OAUTH.md](docs/OAUTH.md) | Endpoints, clients, authorize, consent, tokens, revocation, native apps, rate limits |
-| [docs/NATIVE.md](docs/NATIVE.md) | Native clients of the account API: session transport, sessions, device and recovery links, the app authenticator, discovery |
+| [docs/NATIVE.md](docs/NATIVE.md) | Native clients of the account API: session transport, sessions, device and recovery links, app connect, deleting your own account, the app authenticator, discovery |
 | [docs/SECURITY.md](docs/SECURITY.md) | Threat model, secrets and what is stored hashed, your responsibilities |
 | [docs/UI.md](docs/UI.md) | The admin UI package: setup, serving it from Go, theming, strings |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Migrations, retention, first run, lost access, upgrading between versions |

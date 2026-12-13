@@ -6,6 +6,31 @@ API).
 
 ## [Unreleased]
 
+For applications where people make their own accounts and an app store requires them to delete them in the app.
+Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
+
+### Added
+
+- **`people.Options.SelfDelete`**: a signed-in person deletes their own account with `DELETE /api/me` (session, CSRF
+  header, step-up, and `{"confirm": "<their own display name>"}`), from a browser or a native app's
+  `Authorization: Session`. `204`; a browser session's cookie is cleared.
+  - A member always may. An owner may while another active owner of the account remains; the last owner gets
+    `409 last_owner` (`people.CodeLastOwner`: delete the account instead), the superadmin `409 superadmin`
+    (`people.CodeSuperadmin`). The refusals come before step-up. A wrong or missing `confirm` is `400 invalid`.
+  - The effect is a removal's: `PersonStore.Delete` (passkeys, sessions, grants, tokens and the application's
+    `Cascade`s) in one transaction that locks the account's other owners, so two owners leaving at once cannot both
+    go. Audited in the account as `account.member.leave` (`people.ActionMemberLeave`), actor and target the person,
+    detail `role`. The application's `Eraser` is not called.
+  - `GET /api/account` carries `"self_delete": "allowed" | "last_owner" | "superadmin"` while the option is on: how
+    the UI and a native app find the feature and what to show.
+  - `(*people.Service).Leave` for an application's own use; `people.ErrLastOwner`, `people.ErrSuperadminLeave`.
+  - Docs: NATIVE.md ("Deleting your own account": the exact request, answers and errors), EMBEDDING.md, SECURITY.md,
+    ARCHITECTURE.md, UI.md.
+- **UI package:** "Delete my account" on `/account` when the account carries `self_delete`: a sheet with what goes and
+  what stays, the person's name as confirmation and a step-up, then the farewell page (`/account/deleted?me=1`). The
+  last owner is pointed to "Delete everything", the superadmin is told why not. New strings in all 14 languages.
+- **storetest:** `LockLastOwner`, transactions that lock the others' records and delete their own leave exactly one.
+
 ## [0.9.0] - 2026-12-12
 
 For applications whose accounts keep a resource from some of their people (a multi-module hub: the owner picks who in

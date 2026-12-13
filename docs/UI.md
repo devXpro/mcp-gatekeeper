@@ -24,9 +24,9 @@ slot, the access pickers, error handling and strings.
 | `/setup` | First run: the superadmin's passkey and account name (from a setup link) | no |
 | `/join` | Joining by invite, device link or recovery link | no |
 | `/consent` | The OAuth consent screen, native apps included | no (signs in when needed) |
-| `/account/deleted` | Farewell after "delete everything" | no |
+| `/account/deleted` | Farewell after "delete everything", and (`?me=1`) after "delete my account" | no |
 | `/connect` | How to connect each resource to ChatGPT and Claude, the person's connections | yes |
-| `/account` | Account, people, invites, member detail | yes |
+| `/account` | Account, people, invites, member detail, "delete my account" (with `people.Options.SelfDelete`) | yes |
 | `/account/passkeys` | The person's passkeys, «Подключить устройство» (device links) | yes |
 | `/account/sessions` | Where the person is signed in, «Выйти» per session | yes |
 | `/account/language`, `/account/appearance` | Language and theme | yes |
@@ -137,6 +137,7 @@ Some Go options change what the screens may do. Keep both sides in step:
 | `auth.Options.DeviceLinks` | nothing: «Подключить устройство» shows when `GET /api/me/device-links` answers |
 | `auth.Options.Apps` | nothing: passkey rows with `app` show the app's name (and the generic key glyph, never the application's icon) |
 | `people.Options.Recovery` | nothing: «Восстановить доступ» shows when member rows carry `recovery` and admin rows `owners` |
+| `people.Options.SelfDelete` | nothing: "Delete my account" shows on `/account` when `GET /api/account` carries `self_delete` |
 | the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
 | an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link |
 

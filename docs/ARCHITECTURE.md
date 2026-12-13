@@ -230,6 +230,8 @@ Rules every adapter follows (pinned by `store/storetest`):
   `people.Options.SingleAccount`, account creation and deletion are off.
 - With `people.Options.Permissions`, a member can have an end date (`AccessUntil`) and application-defined permission
   ids. The gatekeeper stores and validates them; the application enforces them.
+- With `people.Options.SelfDelete`, a person deletes their own account (`DELETE /api/me`): a member always, an owner
+  while another owner remains, never the superadmin.
 
 ## Admin socket
 

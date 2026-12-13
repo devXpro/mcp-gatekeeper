@@ -48,6 +48,7 @@ The native clients of v0.5.0 (all opt-in; the full rows are in [NATIVE.md](NATIV
 | The holder of an old passkey or session, during a recovery | Keep a device link, passkey, recovery link or invite written right after the wipe. | Every write that hands out access checks the session again inside its transaction, with a write that conflicts on MongoDB too. |
 | An owner, or the superadmin, who recovers someone to act as them | Read that person's personal services. | Accepted by design when recovery is turned on; the person is signed out everywhere at once and, while the link is pending, sees it on their own `GET /api/me`; the "access restored" notice goes to whoever redeems the link, so in this case the person learns of it from their keys that stopped working and from the account's audit, which names the issuer. |
 | A session thief ending the real person's sessions | Sign them out. | Ending another session takes a step-up. |
+| A session thief deleting the real person's account (with `SelfDelete`) | Remove them from the account, with their passkeys and connections. | A step-up and the person's own name; the last owner and the superadmin cannot; audited in the account (`account.member.leave`). The account's owner can invite them back; their data in the application stays with the account. |
 | Whoever reads a demo's review notes | Join the demo as its seeded person (operator links), with that person's full role in the application (for a superadmin: everything the application lets its superadmin do on that host). | Opt-in, socket only; the tokens never reach a log or the audit. The demo server must hold nothing else: its own host or container runtime and user, nothing deployable beyond the example, no credentials beyond its own, tokens rotated after each review ([NATIVE.md](NATIVE.md#operator-links-a-demo-server)). |
 
 Out of scope: a compromised host or application binary, TLS (terminate it at the edge), denial of service at network
@@ -86,7 +87,8 @@ scale (the edge's job), and enforcing application permissions (the application's
   `Sec-Fetch-Site: same-origin` when the browser sends them. `RequireViewer` applies this to every session-protected
   write.
 - **Step-up:** dangerous actions need a passkey assertion less than 5 minutes old: adding or deleting a passkey,
-  signing out other devices, creating an invite, removing a member, deleting an account, widening a member's access,
+  signing out other devices, creating an invite, removing a member, deleting an account, deleting your own account
+  (with `people.Options.SelfDelete`, which also takes the person's name as confirmation), widening a member's access,
   approving a new OAuth grant (unless `ConsentStepUpOff`).
 - **Pages:** `webui` sends the application's CSP on every SPA answer (`httpsec.DefaultCSP` allows no inline script or
   style), HSTS for a year (without `includeSubDomains`), `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`,
