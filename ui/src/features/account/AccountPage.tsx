@@ -23,6 +23,7 @@ import { absent, qk, useAccount, useMe, usePasskeys, useSessions } from '../../l
 import { useThemePref } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
+import { shownName } from '../../lib/names'
 import { InviteSheet } from './InviteSheet'
 import { LeaveSheet } from './LeaveSheet'
 import { LanguageName } from './ChoicePages'
@@ -99,15 +100,16 @@ export function AccountPage() {
     }
   }
 
+  const pageName = a?.name ?? me?.account.name
   return (
-    <Page title={a?.name ?? me?.account.name ?? t('account.title')}>
+    <Page title={pageName === undefined ? t('account.title') : shownName(pageName, t)}>
       <PendingRecoveryBanner />
       {me && (
         <Section>
           <Row
             className="min-h-[68px] [--row-inset:72px]"
             leading={<Avatar id={me.person.id} name={me.person.name} size={44} />}
-            title={<span className="type-headline">{me.person.name}</span>}
+            title={<span className="type-headline">{shownName(me.person.name, t)}</span>}
             subtitle={[t(`role.${me.person.role}`), me.person.superadmin ? t('role.superadmin') : undefined].filter(Boolean).join(' · ')}
           />
         </Section>
@@ -152,7 +154,7 @@ export function AccountPage() {
                       <Avatar id={m.id} name={m.name} size={30} />
                     )
                   }
-                  title={m.you ? t('account.member.you', { name: m.name }) : m.name}
+                  title={m.you ? t('account.member.you', { name: shownName(m.name, t) }) : shownName(m.name, t)}
                   titleClassName={inactive ? 'text-label-2' : undefined}
                   subtitle={`${t(`role.${m.role}`)} · ${live ? t('recovery.until', { time: fmtRelative(live.expires_at, lang, now) }) : memberTerm(m, inactive)}`}
                   onClick={open ? () => (sheet ? setDetail({ member: m }) : setRemoving(m)) : undefined}
@@ -192,7 +194,7 @@ export function AccountPage() {
                 <Row
                   iconInset
                   leading={<IconTile icon={MailPlus} color="gray" />}
-                  title={inv.name}
+                  title={shownName(inv.name, t)}
                   subtitle={[inv.role === 'owner' ? t('invite.role.owner') : undefined, t('account.invite.until', { time: fmtRelative(inv.expires_at, lang, now) })]
                     .filter(Boolean)
                     .join(' · ')}

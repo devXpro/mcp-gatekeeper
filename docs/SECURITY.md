@@ -97,7 +97,10 @@ scale (the edge's job), and enforcing application permissions (the application's
   other headers. They echo nothing from the request.
 - **Names:** `auth.NormalizeName` limits names to 1 to 40 characters without control characters, separators,
   bidirectional controls, quotes, backslashes or backticks. Names reach assistants' answers, where a line break could
-  pass for an instruction.
+  pass for an instruction. A name also needs at least one visible character: a name of zero-width spaces, joiners,
+  word joiners, bidirectional marks, other format characters, spaces, Hangul fillers, variation selectors, tag
+  characters or bare combining marks would be drawn as an empty string, by the modules and the apps. The one rule
+  covers every name a person or an application can set (see [EMBEDDING.md](EMBEDDING.md#names)).
 
 ## The MCP door
 

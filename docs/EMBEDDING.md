@@ -342,6 +342,28 @@ ppl, err := people.New(people.Options{
 `Site`, `Brand.SessionCookie`, `Sessions`, `Store`, `Inviter`, `Revoker` and `NormalizeName` are required.
 `Revoker` is the `*oauth.Server` of step 4, so build `oauth` first.
 
+#### Names
+
+`auth.NormalizeName` is the one rule for every display name: it trims the name and refuses one that is not 1 to 40
+characters, holds a control character, a line or paragraph separator, a bidirectional control, a double quote, a
+backslash or a backtick, or has **no visible character**. Not visible: Unicode categories Cc, Cf, Cs, Co, Zs, Zl and
+Zp (zero-width spaces and joiners, word joiner, bidirectional marks, other format characters, every kind of space),
+the default-ignorable code points (Hangul fillers, variation selectors, tag characters, ...) and combining marks with
+no base character. Letters of any script and emoji are visible, so a name made of one emoji is a name.
+
+A refusal is `400 invalid` with the problem in `message` (`name must contain at least one visible character`;
+`invalid name: it must contain at least one visible character` from the Go API, wrapping `auth.ErrInvalidName` or
+`people.ErrInvalidName`). The rule applies to:
+
+- registering with a setup link (`name`, `account_name`) and with an owner or member invite (`name`);
+- the name an invite carries (`POST /api/account/invites`, `people.Service.Invite`, `auth.IssueInvite`);
+- creating a family (`POST /api/admin/accounts`: `name`, `owner_name`; `people.Service.CreateAccount`);
+- passkey names (`POST /api/me/passkeys/begin`, `PATCH /api/me/passkeys/{id}`) and `auth.App` names.
+
+An invite made before the rule, with a name that fails it, is not offered to the person on the join page
+(`POST /api/auth/token` answers `"name": ""`) and not used: they type a name of their own. Stored names are never
+migrated; the UI package draws a stored name without a visible character as "Unnamed" (`name.unnamed`).
+
 Roles in short:
 
 | Who | Can |

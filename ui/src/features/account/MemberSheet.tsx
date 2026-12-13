@@ -34,6 +34,7 @@ import { fade } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Account, Connection, Member, MemberPatch, PermissionInfo } from '../../lib/types'
+import { shownName } from '../../lib/names'
 import { PermissionPicker, TermPicker } from './AccessPickers'
 import { RevokeRecoveryButton } from './RecoverySheet'
 
@@ -61,9 +62,10 @@ export function MemberSheet({
   /** «Восстановить доступ»: offered only when the member rows carry `recovery` (the application has recovery links) */
   onRecover?: (m: Member) => void
 }) {
+  const { t } = useTranslation()
   const shown = useSticky(open)
   return (
-    <Sheet open={!!open} onClose={onClose} title={shown?.member.name ?? ''}>
+    <Sheet open={!!open} onClose={onClose} title={shown ? shownName(shown.member.name, t) : ''}>
       {shown && <MemberBody key={`${shown.member.id}:${shown.extend ? 1 : 0}`} open={shown} onClose={onClose} onRemove={onRemove} onRecover={onRecover} />}
     </Sheet>
   )

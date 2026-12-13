@@ -17,6 +17,7 @@ import { fade } from '../../lib/motion'
 import { qk } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { CreatedRecovery, RecoveryLink } from '../../lib/types'
+import { shownName } from '../../lib/names'
 
 // «Восстановить доступ» (docs/NATIVE.md, Recovery links): an owner for a person of their account (a member, or a
 // co-owner), the superadmin for an owner of any account. The sheet spells out what happens first, then makes the link
@@ -54,7 +55,7 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
   const [created, setCreated] = useState<CreatedRecovery>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const name = target.person.name
+  const name = shownName(target.person.name, t)
 
   const create = async () => {
     setBusy(true)
@@ -120,7 +121,7 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
           <RecoveryConsequences name={name} side="issuer" className="mt-4" />
           {target.live && (
             <p className="mt-4 px-1 type-footnote text-label-2">
-              {t('recovery.live', { time: fmtRelative(target.live.expires_at, lang), by: target.live.created_by.name })}
+              {t('recovery.live', { time: fmtRelative(target.live.expires_at, lang), by: shownName(target.live.created_by.name, t) })}
             </p>
           )}
           {error && (

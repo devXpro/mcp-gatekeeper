@@ -23,6 +23,7 @@ import { ltr, quote } from '../../lib/format'
 import { inlineSign, spring } from '../../lib/motion'
 import { qk, useMe, useTxn } from '../../lib/queries'
 import type { ConsentTool, ConsentTxn, Redirect } from '../../lib/types'
+import { shownName } from '../../lib/names'
 
 // Consent (docs/OAUTH.md, Consent). An assistant sent the person here from its connector window:
 // /oauth/authorize kept a transaction and redirected to /consent?txn=…. Without a session the page signs the person in
@@ -251,8 +252,8 @@ function Consent({
                 <Rise delay={0.16}>
                   <p className="mt-2 type-subheadline text-balance text-label-2">
                     {me
-                      ? t('consent.subtitle', { family: quote(txn.account.name, lang), name: me.person.name })
-                      : t('consent.subtitle.family', { family: quote(txn.account.name, lang) })}
+                      ? t('consent.subtitle', { family: quote(shownName(txn.account.name, t), lang), name: shownName(me.person.name, t) })
+                      : t('consent.subtitle.family', { family: quote(shownName(txn.account.name, t), lang) })}
                   </p>
                 </Rise>
               </motion.div>
@@ -304,7 +305,7 @@ function Consent({
                 subtitle={selfNamed ? <span className="text-warning-text">{t('consent.app.self_named')}</span> : undefined}
                 trailing={<span className="truncate">{txn.client_name || who}</span>}
               />
-              <Row title={t('consent.family')} trailing={<span className="truncate">{txn.account.name}</span>} />
+              <Row title={t('consent.family')} trailing={<span className="truncate">{shownName(txn.account.name, t)}</span>} />
               <Row title={t('consent.return_to')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{scheme ? `${scheme}:` : txn.redirect_host}</span>} />
             </Section>
           </Rise>

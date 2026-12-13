@@ -27,6 +27,7 @@ import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
 import { qk } from '../../lib/queries'
 import type { Begin, InviteKind, Me, TokenInfo } from '../../lib/types'
+import { nameError } from '../../lib/names'
 
 // The first run (/setup) and invites (/join): open the one-time link, read what it is for, name
 // yourself (and the family, for a new one), create the passkey. One step per screen; both routes take any kind of
@@ -121,12 +122,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   }
   const nextOf = (s: Step) => order[order.indexOf(s) + 1] ?? 'done'
   const prevOf = (s: Step) => order[order.indexOf(s) - 1]
-  const checkName = (v: string) => {
-    const n = v.trim()
-    if (n.length < 1) return t('form.required')
-    if (n.length > 40) return t('form.maxLength', { max: 40 })
-    return undefined
-  }
+  const checkName = (v: string) => nameError(v, t)
 
   const create = async () => {
     if (!token || !info) return

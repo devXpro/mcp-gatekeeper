@@ -188,6 +188,16 @@ connections), so only `Badge`, `Note` and `End` fill it.
   `text-start`). See `ui/README.md`, Strings and languages.
 - `errorText(err, t)` words an `ApiError` by its code (`error.<code>`). Add keys for your own error codes.
 
+## Names
+
+- A form that takes a person's or a family's name (join, invite, new family) checks it before sending, with the server's
+  rule as far as a form can say it: 1 to 40 characters, one of them visible (`nameError(value, t)`; the texts are
+  `form.required`, `form.maxLength` and `form.visible`). The server stays the authority and answers `400 invalid`.
+- Where the screens draw a person's or a family's name (rows, titles, the sidebar, consent, the audit log), a stored
+  name with nothing visible in it (made before the server refused such names) is drawn as "Unnamed" (`name.unnamed`),
+  and its `Avatar` shows `?`. Use `shownName(name, t)` for your own pages, and `hasVisibleCharacter(name)` to test a
+  name. Confirmation fields (deleting an account, leaving) still compare the stored name.
+
 ## Your own pages
 
 - Add signed-in pages with `routes` (give each a `handle: { page, tab, depth }`), public pages with `publicRoutes`,

@@ -47,6 +47,22 @@ Opt-in: with the option off, every route and answer is v0.9.0's, byte for byte.
   Escape, a close button and Done; "chatgpt.com" is plain text, never a link. Computers and Claude are unchanged. New
   `isPhoneOrTablet()` (`ui/src/lib/device.ts`). Six new keys in all 14 languages (`connect.chatgpt.sheet.*`, and
   `connect.hint.phone`, the footnote on phones unless an application's `hintKey` names one).
+- **Names need a visible character** (not opt-in: the one exception to the line above). `auth.NormalizeName` refuses a
+  name that has nothing a reader can see: only zero-width spaces and joiners, word joiners, bidirectional marks and other
+  format characters (Unicode Cc, Cf, Cs, Co), spaces and separators (Zs, Zl, Zp), default-ignorable code points (Hangul
+  fillers, variation selectors, tag characters, ...) or combining marks with no base. Letters of every script and emoji
+  are fine. Modules and apps drew such a name as an empty string. It is one function (`hasVisible`) inside the one name
+  rule, so it covers every path that sets a name: the first superadmin's setup (`name`, `account_name`), joining by an
+  owner or member invite, the name an invite carries (`POST /api/account/invites`, `IssueInvite`), creating a family
+  (`POST /api/admin/accounts`), passkey names and `auth.App` names. The error is the usual `400 invalid`
+  (`name must contain at least one visible character`; `ErrInvalidName` from the Go API). No data is migrated: an invite
+  made earlier with such a name is not offered on the join page (`POST /api/auth/token` answers `"name": ""`) and not
+  used, the person types their own.
+- **UI: invisible names.** The join, invite and new-family forms say why before sending (`form.visible`, new `nameError`
+  and `nameProblem` in `ui/src/lib/names.ts`; the length is counted in characters, not UTF-16 units). Where the screens
+  draw a stored name with nothing visible (rows, titles, sidebar, consent, audit, recovery), they show "Unnamed"
+  (`name.unnamed`) and the `Avatar` a `?`. Two new keys in all 14 languages. `shownName`, `hasVisibleCharacter`,
+  `nameError` and `nameProblem` are exported for an application's own pages.
 
 ## [0.9.0] - 2026-12-12
 

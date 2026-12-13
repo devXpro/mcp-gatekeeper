@@ -23,6 +23,7 @@ import { qk, useAdminAccounts, useMe } from '../../lib/queries'
 import { tileColor } from '../../lib/tiles'
 import { toast } from '../../lib/toast'
 import type { AdminAccount, AdminAccountCreated, AdminOwner } from '../../lib/types'
+import { nameError, shownName } from '../../lib/names'
 
 // The superadmin's families: only names and counts, never their data; create one
 // with its owner's invite link, or delete one by typing its name. The application puts this section on its own admin
@@ -58,7 +59,7 @@ function Families() {
               onClick={() => setOpen(a)}
               iconInset
               leading={<IconTile icon={Users} color={tileColor(a.id)} />}
-              title={a.name}
+              title={shownName(a.name, t)}
               subtitle={[
                 t('admin.family.people', { count: count(a.members) }),
                 t('admin.family.services', { count: count(a.modules) }),
@@ -110,7 +111,7 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
   const create = async () => {
     const n = name.trim()
     const o = owner.trim()
-    const e = { name: n ? undefined : t('form.required'), owner: o ? undefined : t('form.required') }
+    const e = { name: nameError(n, t), owner: nameError(o, t) }
     setErrors(e)
     if (e.name || e.owner) return
     setBusy(true)
@@ -132,7 +133,7 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
       {created ? (
         <motion.div key="link" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
           <p className="mb-5 px-1 text-center type-subheadline text-label-2">
-            {t('admin.family.created', { family: quote(created.account.name, lang), name: owner.trim() })}
+            {t('admin.family.created', { family: quote(shownName(created.account.name, t), lang), name: owner.trim() })}
           </p>
           <InviteLink
             url={created.invite.url}
@@ -197,9 +198,10 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
 }
 
 function FamilySheet({ account, onClose, onRecover }: { account: AdminAccount | null; onClose: () => void; onRecover: (o: AdminOwner) => void }) {
+  const { t } = useTranslation()
   const shown = useSticky(account)
   return (
-    <Sheet open={!!account} onClose={onClose} title={shown?.name ?? ''}>
+    <Sheet open={!!account} onClose={onClose} title={shown ? shownName(shown.name, t) : ''}>
       {shown && <FamilyBody key={shown.id} account={shown} onDone={onClose} onRecover={onRecover} />}
     </Sheet>
   )
@@ -289,7 +291,7 @@ function FamilyOwners({ owners, onRecover }: { owners: AdminOwner[]; onRecover: 
           <Row
             className="[--row-inset:60px]"
             leading={<Avatar id={o.id} name={o.name} size={30} />}
-            title={o.name}
+            title={shownName(o.name, t)}
             subtitle={o.recovery ? t('recovery.until', { time: fmtRelative(o.recovery.expires_at, lang, now) }) : t('recovery.owner')}
             onClick={() => onRecover(o)}
             aria-label={t('recovery.open.label', { name: o.name })}

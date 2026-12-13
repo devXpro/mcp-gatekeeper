@@ -71,7 +71,8 @@
 //	a.IssueRecovery(ctx, target, by)     a recovery link (people.RecoveryIssuer through the application's adapter)
 //	a.Discovery()                        the gatekeeper's part of a discovery document for native apps
 //	Options.OnAccessReset                the application hears of every reset-access (an alert for its owner)
-//	auth.NormalizeName(v)                the name rule (1–40 characters, no controls, quotes, backslashes, backticks)
+//	auth.NormalizeName(v)                the name rule (1–40 characters, one of them visible, no controls, quotes,
+//	                                     backslashes, backticks)
 //
 // # Setup links and invites
 //

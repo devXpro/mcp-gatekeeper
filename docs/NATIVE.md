@@ -385,7 +385,9 @@ Unchanged request `{"token": "<token>"}`, rate limit 20 per client address a min
 ### Registration for the new kinds
 
 `POST /api/auth/register/begin` with `{"token": "<token>"}`. `name` and `account_name` are ignored for `device` and
-`recovery`: nothing is renamed. The answer is today's `{"options": PublicKeyCredentialCreationOptionsJSON}` with:
+`recovery`: nothing is renamed. For the other kinds the names go through the name rule (`auth.NormalizeName`): a name
+with no visible character, such as one of zero-width spaces, is `400 invalid` (`name must contain at least one visible
+character`). The answer is today's `{"options": PublicKeyCredentialCreationOptionsJSON}` with:
 
 - `user.id` = base64url of the person id's bytes, `user.name` and `user.displayName` = the person's name;
 - `excludeCredentials` = the person's usable passkeys for `device` (an authenticator that holds one says so at once);
