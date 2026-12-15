@@ -22,6 +22,14 @@ App Attest does for iOS. Additive: without the new option nothing changes, byte 
   package) and `attestation_format`. `auth.ParseAndroidStatusList` reads Google's revocation list for
   `AndroidAttest.Revoked`; the gatekeeper fetches nothing. Docs: NATIVE.md, SECURITY.md, EMBEDDING.md, OPERATIONS.md.
 
+### Changed
+
+- **UI package:** where Apple and Google name a passkey differently (Ukrainian, Dutch, Polish, Brazilian Portuguese,
+  Traditional Chinese), the texts use Google's word, and in Ukrainian, Dutch and Traditional Chinese the passkeys page,
+  the mentions of its name, the sign-in hint and the page's explanation give Apple's word in brackets. Texts only: no
+  key changes. An application that overrides `passkeys.*` or points people to the page by name should check its own
+  texts.
+
 ## [0.10.0] - 2026-12-13
 
 For applications where people make their own accounts and an app store requires them to delete them in the app.
