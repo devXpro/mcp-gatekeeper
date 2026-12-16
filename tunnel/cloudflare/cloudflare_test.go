@@ -27,8 +27,10 @@ type fakeCloudflared struct {
 	envs      [][]string
 	loginFail bool
 	noCert    bool
+	certPEM   []byte // the certificate login saves; nil saves a placeholder
 	createOut string // non-empty: create fails with this output
 	dnsOut    string // non-empty: route dns fails with this output
+	deleteOut string // non-empty: delete fails with this output
 	certSeen  []string
 }
 
@@ -65,7 +67,11 @@ func (f *fakeCloudflared) Run(_ context.Context, env, args []string, line func(s
 			if err := os.MkdirAll(filepath.Join(envValue(env, "HOME"), ".cloudflared"), 0o700); err != nil {
 				return "", err
 			}
-			if err := os.WriteFile(filepath.Join(envValue(env, "HOME"), ".cloudflared", "cert.pem"), []byte("CERT"), 0o600); err != nil {
+			pem := f.certPEM
+			if pem == nil {
+				pem = []byte("CERT")
+			}
+			if err := os.WriteFile(filepath.Join(envValue(env, "HOME"), ".cloudflared", "cert.pem"), pem, 0o600); err != nil {
 				return "", err
 			}
 		}
@@ -73,6 +79,11 @@ func (f *fakeCloudflared) Run(_ context.Context, env, args []string, line func(s
 	}
 	f.certSeen = append(f.certSeen, cert)
 	switch args[1] {
+	case "delete":
+		if f.deleteOut != "" {
+			return f.deleteOut, errors.New("exit status 1")
+		}
+		return "", nil
 	case "create":
 		if f.createOut != "" {
 			return f.createOut, errors.New("exit status 1")
@@ -138,6 +149,8 @@ func TestConnect(t *testing.T) {
 		"tunnel route dns " + tunnelID + " hub.example.com",
 	}, f.commands())
 	assert.Equal(t, 1, strings.Count(out.String(), "https://dash.cloudflare.com/argotunnel"), "the link is shown once")
+	assert.Contains(t, out.String(), "\n"+waitLine+"\n", "how long the link works, in words that stay true")
+	assert.NotContains(t, out.String(), "four")
 	assert.Contains(t, out.String(), "Deleted the Cloudflare account certificate")
 
 	// Every step runs with a private HOME, the certificate in it, and no PATH to open a browser with.
@@ -218,7 +231,8 @@ func TestConnectFailures(t *testing.T) {
 		{name: "bad host", host: "hub", want: "not a full host name"},
 		{name: "host with a path", host: "hub.example.com/x", want: "not a full host name"},
 		{name: "login fails", host: "hub.example.com", fake: &fakeCloudflared{loginFail: true},
-			want: "authorization did not complete (the link lives a few minutes): Failed to fetch resource", calls: 1},
+			want: "the Cloudflare authorization did not complete (Failed to fetch resource): the link works only " +
+				"while cloudflared waits for it, several minutes; run the command again for a fresh one", calls: 1},
 		{name: "login leaves no certificate", host: "hub.example.com", fake: &fakeCloudflared{noCert: true},
 			want: "authorization did not complete", calls: 1},
 		{name: "tunnel name taken", host: "hub.example.com",
@@ -242,6 +256,8 @@ func TestConnectFailures(t *testing.T) {
 			_, err := c.Connect(t.Context(), ConnectOptions{Hostname: tt.host}, &bytes.Buffer{})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.want)
+			assert.Equal(t, f.loginFail || f.noCert, errors.Is(err, ErrNotAuthorized), "only a login ends unauthorized")
+			assert.Equal(t, strings.Contains(f.dnsOut, "already exists"), errors.Is(err, ErrDNSRecordExists))
 			assert.Len(t, f.commands(), tt.calls)
 			noLeftoverHome(t, c)
 			assert.NoFileExists(t, filepath.Join(c.dir, ConfigFile))

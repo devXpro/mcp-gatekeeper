@@ -802,12 +802,13 @@ Off (the default), the route is absent and every answer is as before.
 To get a public https URL for a machine at home:
 
 ```go
-// A one-time connect command: login link, tunnel, DNS, config. No API token.
+// A one-time connect command: login link, tunnel, DNS, config. No API token of yours.
 conn, err := cloudflare.New(cloudflare.Options{
 	Dir:        filepath.Join(dataDir, "tunnel"),
 	Service:    "http://notes:8080", // where cloudflared sends the traffic
 	NamePrefix: "notes-",
 	StartHint:  "docker compose restart cloudflared",
+	StopHint:   "docker compose stop cloudflared", // printed by Disconnect
 })
 err = reg.Add(adminsock.Command{
 	Name: "cloudflare connect", Usage: "<hostname>", Summary: "create the Cloudflare Tunnel for this server",
@@ -818,8 +819,21 @@ err = reg.Add(adminsock.Command{
 		_, err := conn.Connect(ctx, cloudflare.ConnectOptions{Hostname: inv.Args[0]}, inv.Out)
 		return err
 	},
+}, adminsock.Command{
+	Name: "cloudflare disconnect", Summary: "delete the Cloudflare Tunnel and its DNS record",
+	Run: func(ctx context.Context, inv adminsock.Invocation) error {
+		_, err := conn.Disconnect(ctx, inv.Out) // a fresh login link, then the CNAME, the tunnel and its files
+		return err
+	},
 })
 ```
+
+The operator has only as long as `cloudflared` waits to open the link (several minutes). A connect or disconnect that
+ends without the authorization is `cloudflare.ErrNotAuthorized`: run it again for a fresh link, as an installer may do
+in a loop. `Disconnect` deletes the hostname's CNAME with the token of the account certificate the login gives
+(`cloudflared` has no command for it); when Cloudflare refuses, the tunnel still goes and the error wraps
+`cloudflare.ErrDNSRecordKept`, which says what to delete in the dashboard. A directory without a tunnel is
+`cloudflare.ErrNotConnected`.
 
 Run the tunnel either with a `cloudflared` service of your stack on the same directory, or inside the process with a
 `Supervisor`:
