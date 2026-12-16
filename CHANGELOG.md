@@ -15,8 +15,19 @@ API).
   `credentials.json` and `tunnel.json`, and the certificate. A DNS record Cloudflare refuses to delete does not stop
   the rest: the error wraps `ErrDNSRecordKept` and says what to delete in the dashboard. A directory without a tunnel
   is `ErrNotConnected`. New `Options.StopHint` (printed last), `Options.APIBase` and `Options.HTTPClient` (tests).
-- **`ErrNotAuthorized`**: a connect (or disconnect) whose authorization did not complete while `cloudflared` waited.
-  Run it again for a fresh link: an installer can offer a new one in a loop.
+  - Before it deletes anything it asks Cloudflare for the name of the zone the operator authorized: a zone that does
+    not hold the hostname stops it with `ErrWrongZone` (the message names that zone; nothing is deleted), so the real
+    CNAME is not left behind a deleted tunnel. A zone Cloudflare does not name is not checked.
+  - It returns a `Disconnected`: the directory's `Record`, and `DNSRecordDeleted`, `TunnelDeleted` and
+    `FilesDeleted`, filled in on every way out, so a caller can audit a partial outcome.
+- **`ErrNotAuthorized`**: a connect (or disconnect) whose authorization link was shown and then expired or was not
+  used while `cloudflared` waited. Run it again for a fresh link: an installer can offer a new one in a loop. A login
+  that fails before it shows the link returns the real error (e.g. `cloudflared is not installed here`), and a stopped
+  one wraps `context.Canceled`; neither is `ErrNotAuthorized`.
+- **`Connector.StopLogin`** stops the `Connect`, `Start` or `Disconnect` that waits for its authorization, which then
+  ends with an error that wraps `context.Canceled`, having created or deleted nothing; it reports whether it stopped
+  one. A call past its authorization is left alone. A newer connect or disconnect uses it to take over from one whose
+  operator has gone.
 
 ### Fixed
 

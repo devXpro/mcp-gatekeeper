@@ -256,7 +256,8 @@ Rules every adapter follows (pinned by `store/storetest`):
   Cloudflare API token of the operator's is used.
 - `Connector.Disconnect` runs `cloudflared tunnel login` again, deletes the hostname's CNAME to the tunnel through
   Cloudflare's API with the token inside that fresh account certificate (`cloudflared` cannot delete a DNS record),
-  then `tunnel delete -f`, and removes the directory's files and the certificate.
+  then `tunnel delete -f`, and removes the directory's files and the certificate. It first checks that the authorized
+  zone holds the hostname, and deletes nothing when it does not (`ErrWrongZone`).
 - `Supervisor` runs one `cloudflared` child and restarts it with a 1 s to 60 s backoff. **Named** mode runs the
   tunnel the connector made. **Quick** mode runs a `*.trycloudflare.com` quick tunnel: no account, but the hostname
   changes on every start, and SSE is not carried. Since every new hostname is a new WebAuthn RP ID, every quick

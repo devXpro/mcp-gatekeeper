@@ -242,11 +242,15 @@ iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
 - A hostname that already has a DNS record fails with `cloudflare.ErrDNSRecordExists` unless
   `ConnectOptions.OverwriteDNS`.
 - The authorization link works only while `cloudflared tunnel login` waits for it: several minutes (about ten with
-  cloudflared 2026.11). A connect that ends without it is `cloudflare.ErrNotAuthorized`; run it again for a fresh link.
+  cloudflared 2026.11). A connect that showed the link and ended without the authorization is
+  `cloudflare.ErrNotAuthorized`; run it again for a fresh link. `Connector.StopLogin` stops one that still waits for
+  it, so a newer command can take over.
 - **Removing it:** `Connector.Disconnect` (an admin command over it) asks for a fresh authorization, deletes the
   hostname's CNAME to the tunnel, the tunnel (`cloudflared tunnel delete -f`, also while a connector still runs it)
-  and the directory's three files. If Cloudflare refuses the DNS record, the rest still goes and the error
-  (`cloudflare.ErrDNSRecordKept`) says to delete the CNAME in the dashboard. Stop the `cloudflared` service afterwards.
+  and the directory's three files. If the operator picks a zone that does not hold the hostname, it deletes nothing
+  and fails with `cloudflare.ErrWrongZone`; run it again and pick the hostname's zone. If Cloudflare refuses the DNS
+  record, the rest still goes and the error (`cloudflare.ErrDNSRecordKept`) says to delete the CNAME in the dashboard.
+  Stop the `cloudflared` service afterwards.
 - **Quick tunnel** (`Supervisor` in `Quick` mode): no account, but the hostname changes at every start, there is no
   uptime promise, no SSE, and every new hostname needs new passkeys. For trying only.
 - `Supervisor.Status()` reports `starting`, `probing`, `connected`, `failing` or `stopped`, with the URL and the last

@@ -829,11 +829,18 @@ err = reg.Add(adminsock.Command{
 ```
 
 The operator has only as long as `cloudflared` waits to open the link (several minutes). A connect or disconnect that
-ends without the authorization is `cloudflare.ErrNotAuthorized`: run it again for a fresh link, as an installer may do
-in a loop. `Disconnect` deletes the hostname's CNAME with the token of the account certificate the login gives
-(`cloudflared` has no command for it); when Cloudflare refuses, the tunnel still goes and the error wraps
-`cloudflare.ErrDNSRecordKept`, which says what to delete in the dashboard. A directory without a tunnel is
-`cloudflare.ErrNotConnected`.
+showed the link and ended without the authorization is `cloudflare.ErrNotAuthorized`: run it again for a fresh link,
+as an installer may do in a loop. A login that fails before it shows the link returns the real error (e.g.
+`cloudflared` is not installed), and one stopped by its context or by `conn.StopLogin()` wraps `context.Canceled`.
+`StopLogin` stops only a call that waits for its authorization (it reports whether it did): a newer command uses it
+to take over from one whose operator has gone, without cutting one that is already creating or deleting.
+
+`Disconnect` deletes the hostname's CNAME with the token of the account certificate the login gives (`cloudflared`
+has no command for it). If the operator authorized a zone that does not hold the hostname, it deletes nothing and
+fails with `cloudflare.ErrWrongZone`, which names that zone. When Cloudflare refuses the DNS record, the tunnel still
+goes and the error wraps `cloudflare.ErrDNSRecordKept`, which says what to delete in the dashboard. A directory
+without a tunnel is `cloudflare.ErrNotConnected`. Its `cloudflare.Disconnected` result says what went
+(`DNSRecordDeleted`, `TunnelDeleted`, `FilesDeleted`), also when it fails half-way.
 
 Run the tunnel either with a `cloudflared` service of your stack on the same directory, or inside the process with a
 `Supervisor`:

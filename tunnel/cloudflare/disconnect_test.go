@@ -2,6 +2,7 @@ package cloudflare
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
@@ -36,7 +37,9 @@ func testCertPEM(t *testing.T, zone string) []byte {
 type fakeAPI struct {
 	mu       sync.Mutex
 	records  []dnsRecord
-	refuse   bool // every request: 403 with an authentication error
+	zone     string // the zone's name; "" is example.com
+	noZone   bool   // the zone's own request: 403 with an authentication error
+	refuse   bool   // every request: 403 with an authentication error
 	requests []string
 	auth     []string
 }
@@ -50,7 +53,7 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	answer := func(result any) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"success": true, "errors": []any{}, "result": result})
 	}
-	if a.refuse {
+	if a.refuse || (a.noZone && r.URL.Path == "/zones/"+testZone) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10000,"message":"Authentication error"}],"result":null}`))
 		return
@@ -76,7 +79,11 @@ func (a *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":81044,"message":"Record does not exist."}]}`))
 	case r.Method == http.MethodGet && r.URL.Path == "/zones/"+testZone:
-		answer(map[string]string{"id": testZone, "name": "example.com"})
+		name := a.zone
+		if name == "" {
+			name = "example.com"
+		}
+		answer(map[string]string{"id": testZone, "name": name})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":7003,"message":"No route for that URI"}]}`))
@@ -117,6 +124,16 @@ func connected(t *testing.T, f *fakeCloudflared, api *fakeAPI) *Connector {
 	return c
 }
 
+// hubRecord is tunnel.json as connected leaves it.
+var hubRecord = Record{Name: "acme-hub-example-com", ID: tunnelID, Hostname: "hub.example.com"}
+
+func assertKept(t *testing.T, c *Connector) {
+	t.Helper()
+	for _, name := range []string{ConfigFile, CredentialsFile, RecordFile} {
+		assert.FileExists(t, filepath.Join(c.dir, name), "kept, so the command can run again")
+	}
+}
+
 func tunnelRecord() dnsRecord {
 	return dnsRecord{ID: testRecord, Type: "CNAME", Name: "hub.example.com", Content: tunnelID + ".cfargotunnel.com"}
 }
@@ -140,11 +157,12 @@ func TestDisconnect(t *testing.T) {
 	c := connected(t, f, api)
 
 	var out bytes.Buffer
-	rec, err := c.Disconnect(t.Context(), &out)
+	d, err := c.Disconnect(t.Context(), &out)
 	require.NoError(t, err, out.String())
-	assert.Equal(t, Record{Name: "acme-hub-example-com", ID: tunnelID, Hostname: "hub.example.com"}, rec)
+	assert.Equal(t, Disconnected{Record: hubRecord, DNSRecordDeleted: true, TunnelDeleted: true, FilesDeleted: true}, d)
 	assert.Equal(t, []string{"tunnel login", "tunnel delete -f " + tunnelID}, f.commands())
 	assert.Equal(t, []string{
+		"GET /zones/" + testZone,
 		"GET /zones/" + testZone + "/dns_records?name=hub.example.com",
 		"DELETE /zones/" + testZone + "/dns_records/" + testRecord,
 	}, api.seen())
@@ -189,8 +207,9 @@ func TestDisconnectLeavesOtherRecords(t *testing.T) {
 	}}
 	c := connected(t, f, api)
 	var out bytes.Buffer
-	_, err := c.Disconnect(t.Context(), &out)
+	d, err := c.Disconnect(t.Context(), &out)
 	require.NoError(t, err, out.String())
+	assert.Equal(t, Disconnected{Record: hubRecord, TunnelDeleted: true, FilesDeleted: true}, d)
 	assert.Len(t, api.recs(), 2)
 	assert.Contains(t, out.String(), "hub.example.com points elsewhere (A 203.0.113.7, CNAME "+
 		"6ff42ae2-0000-4adf-8112-31c55c1551ef.cfargotunnel.com), not at this tunnel: left alone.")
@@ -212,8 +231,9 @@ func TestDisconnectDNSRefused(t *testing.T) {
 	api := &fakeAPI{records: []dnsRecord{tunnelRecord()}, refuse: true}
 	c := connected(t, f, api)
 	var out bytes.Buffer
-	_, err := c.Disconnect(t.Context(), &out)
+	d, err := c.Disconnect(t.Context(), &out)
 	require.ErrorIs(t, err, ErrDNSRecordKept)
+	assert.Equal(t, Disconnected{Record: hubRecord, TunnelDeleted: true, FilesDeleted: true}, d)
 	assert.Equal(t, "the tunnel is deleted, but the DNS record of hub.example.com is not (cannot list the records of "+
 		"hub.example.com: the API answered 10000 Authentication error): delete its CNAME in the Cloudflare dashboard "+
 		"(the zone, DNS, Records)", err.Error())
@@ -230,30 +250,129 @@ func TestDisconnectDNSRefused(t *testing.T) {
 	assertGone(t, c)
 }
 
+// A zone that does not hold the hostname stops the disconnect before anything is deleted: the real CNAME would
+// dangle behind a deleted tunnel.
+func TestDisconnectWrongZone(t *testing.T) {
+	for _, zone := range []string{"example.org", "other.example.com", "hub.example.com.example.net"} {
+		t.Run(zone, func(t *testing.T) {
+			f := &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
+			api := &fakeAPI{zone: zone, records: []dnsRecord{tunnelRecord()}}
+			c := connected(t, f, api)
+			d, err := c.Disconnect(t.Context(), &bytes.Buffer{})
+			require.ErrorIs(t, err, ErrWrongZone)
+			assert.NotErrorIs(t, err, ErrDNSRecordKept)
+			assert.EqualError(t, err, "you authorized the zone "+zone+", which does not hold hub.example.com: nothing "+
+				"was deleted; run the command again and pick the zone of hub.example.com")
+			assert.Equal(t, Disconnected{Record: hubRecord}, d)
+			assert.Equal(t, []string{"GET /zones/" + testZone}, api.seen(), "no DNS record is asked for or deleted")
+			assert.Equal(t, []string{"tunnel login"}, f.commands(), "no tunnel delete")
+			assert.Len(t, api.recs(), 1)
+			assertKept(t, c)
+			noLeftoverHome(t, c)
+		})
+	}
+}
+
+// A zone Cloudflare does not name is not checked: the disconnect goes on as before and deletes what it can.
+func TestDisconnectZoneUnknown(t *testing.T) {
+	f := &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
+	api := &fakeAPI{noZone: true, records: []dnsRecord{tunnelRecord()}}
+	c := connected(t, f, api)
+	var out bytes.Buffer
+	d, err := c.Disconnect(t.Context(), &out)
+	require.NoError(t, err, out.String())
+	assert.Equal(t, Disconnected{Record: hubRecord, DNSRecordDeleted: true, TunnelDeleted: true, FilesDeleted: true}, d)
+	assert.Equal(t, []string{
+		"GET /zones/" + testZone,
+		"GET /zones/" + testZone + "/dns_records?name=hub.example.com",
+		"DELETE /zones/" + testZone + "/dns_records/" + testRecord,
+	}, api.seen())
+	assert.Equal(t, []string{"tunnel login", "tunnel delete -f " + tunnelID}, f.commands())
+	assertGone(t, c)
+
+	// Without a record there, the sentence names no zone, and the zone is not asked for twice.
+	f = &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
+	api = &fakeAPI{noZone: true}
+	c = connected(t, f, api)
+	out.Reset()
+	d, err = c.Disconnect(t.Context(), &out)
+	require.NoError(t, err)
+	assert.Equal(t, Disconnected{Record: hubRecord, TunnelDeleted: true, FilesDeleted: true}, d)
+	assert.Contains(t, out.String(), "hub.example.com has no DNS record in the zone you authorized: nothing to delete there")
+	assert.Equal(t, []string{"GET /zones/" + testZone, "GET /zones/" + testZone + "/dns_records?name=hub.example.com"},
+		api.seen())
+	assertGone(t, c)
+}
+
+func TestInZone(t *testing.T) {
+	for _, tt := range []struct {
+		host, zone string
+		want       bool
+	}{
+		{"hub.example.com", "example.com", true},
+		{"example.com", "example.com", true},
+		{"a.b.example.com", "example.com", true},
+		{"HUB.Example.com", "example.COM.", true},
+		{"hub.notexample.com", "example.com", false},
+		{"hub.example.com", "b.example.com", false},
+		{"example.com", "hub.example.com", false},
+		{"hub.example.com", "example.org", false},
+	} {
+		assert.Equal(t, tt.want, inZone(tt.host, tt.zone), tt.host+" in "+tt.zone)
+	}
+}
+
 func TestDisconnectFailures(t *testing.T) {
 	t.Run("not authorized", func(t *testing.T) {
 		f := &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
 		api := &fakeAPI{records: []dnsRecord{tunnelRecord()}}
 		c := connected(t, f, api)
 		f.loginFail = true
-		_, err := c.Disconnect(t.Context(), &bytes.Buffer{})
+		d, err := c.Disconnect(t.Context(), &bytes.Buffer{})
 		require.ErrorIs(t, err, ErrNotAuthorized)
+		assert.Equal(t, Disconnected{Record: hubRecord}, d)
 		assert.Equal(t, []string{"tunnel login"}, f.commands())
 		assert.Empty(t, api.seen(), "nothing is deleted")
-		assert.FileExists(t, filepath.Join(c.dir, RecordFile))
+		assertKept(t, c)
+		noLeftoverHome(t, c)
+	})
+	t.Run("stopped at the login", func(t *testing.T) {
+		f := &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
+		api := &fakeAPI{records: []dnsRecord{tunnelRecord()}}
+		c := connected(t, f, api)
+		f.waiting = make(chan struct{})
+		type result struct {
+			d   Disconnected
+			err error
+		}
+		done := make(chan result, 1)
+		go func() {
+			d, err := c.Disconnect(t.Context(), &bytes.Buffer{})
+			done <- result{d, err}
+		}()
+		<-f.waiting
+		assert.True(t, c.StopLogin())
+		res := <-done
+		require.ErrorIs(t, res.err, context.Canceled)
+		assert.NotErrorIs(t, res.err, ErrNotAuthorized)
+		assert.Equal(t, Disconnected{Record: hubRecord}, res.d)
+		assert.Equal(t, []string{"tunnel login"}, f.commands())
+		assert.Empty(t, api.seen(), "nothing is deleted")
+		assertKept(t, c)
 		noLeftoverHome(t, c)
 	})
 	t.Run("the tunnel stays", func(t *testing.T) {
 		f := &fakeCloudflared{certPEM: testCertPEM(t, testZone)}
-		c := connected(t, f, &fakeAPI{records: []dnsRecord{tunnelRecord()}})
+		api := &fakeAPI{records: []dnsRecord{tunnelRecord()}}
+		c := connected(t, f, api)
 		f.deleteOut = "Can't get tunnel information. Please check tunnel id: " + tunnelID + ": not found\n"
-		_, err := c.Disconnect(t.Context(), &bytes.Buffer{})
+		d, err := c.Disconnect(t.Context(), &bytes.Buffer{})
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "could not delete the tunnel: Can't get tunnel information")
 		assert.Contains(t, err.Error(), "pick the zone of hub.example.com")
-		for _, name := range []string{ConfigFile, CredentialsFile, RecordFile} {
-			assert.FileExists(t, filepath.Join(c.dir, name), "kept, so the command can run again")
-		}
+		assert.Equal(t, Disconnected{Record: hubRecord, DNSRecordDeleted: true}, d, "the CNAME went, the rest did not")
+		assert.Empty(t, api.recs())
+		assertKept(t, c)
 		noLeftoverHome(t, c)
 	})
 	t.Run("deleted in the dashboard", func(t *testing.T) {

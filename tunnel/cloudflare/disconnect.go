@@ -57,9 +57,34 @@ func (e dnsKeptError) Error() string {
 
 func (dnsKeptError) Unwrap() error { return ErrDNSRecordKept }
 
+// ErrWrongZone marks a disconnect that stopped because the operator authorized a zone that does not hold the tunnel's
+// hostname. Nothing was deleted; the message names the zone and says to run the command again and pick the
+// hostname's. Test it with errors.Is.
+var ErrWrongZone = errors.New("the authorized zone does not hold the hostname")
+
+// wrongZoneError is the error of a disconnect authorized for another zone: the operator's message, and ErrWrongZone
+// for errors.Is.
+type wrongZoneError struct{ zone, host string }
+
+func (e wrongZoneError) Error() string {
+	return "you authorized the zone " + e.zone + ", which does not hold " + e.host + ": nothing was deleted; run the " +
+		"command again and pick the zone of " + e.host
+}
+
+func (wrongZoneError) Unwrap() error { return ErrWrongZone }
+
+// Disconnected is what a Disconnect did: the tunnel the directory named, and which of its parts are gone.
+type Disconnected struct {
+	Record
+	DNSRecordDeleted bool // the hostname's CNAME to the tunnel, deleted now; false with no error: there was none
+	TunnelDeleted    bool // the tunnel, deleted now or by Cloudflare already
+	FilesDeleted     bool // config.yml, credentials.json and tunnel.json
+}
+
 // Disconnect removes the tunnel the directory holds (tunnel.json), after a fresh authorization:
 //
-//  1. `cloudflared tunnel login` prints a link, as at Connect; the operator picks the zone of the hostname.
+//  1. `cloudflared tunnel login` prints a link, as at Connect; the operator picks the zone of the hostname. If
+//     Cloudflare names a zone that does not hold the hostname, the disconnect stops there with ErrWrongZone.
 //  2. The hostname's CNAME to the tunnel (<tunnel id>.cfargotunnel.com) is deleted through Cloudflare's API, with the
 //     token of the account certificate the login gave: cloudflared has no command for it. A record of the hostname
 //     that points elsewhere is left alone.
@@ -67,30 +92,33 @@ func (dnsKeptError) Unwrap() error { return ErrDNSRecordKept }
 //     deleted already counts as deleted.
 //  4. config.yml, credentials.json and tunnel.json leave the directory, and the account certificate is deleted.
 //
-// A DNS record Cloudflare would not delete does not stop the rest: the tunnel and the files still go, and the error
-// wraps ErrDNSRecordKept. A directory without a tunnel is ErrNotConnected and runs nothing; an authorization that does
-// not complete is ErrNotAuthorized and deletes nothing; a tunnel cloudflared cannot delete keeps the files, so the
-// command can run again. The tunnel's record is returned whenever the directory names a tunnel.
-func (c *Connector) Disconnect(ctx context.Context, out io.Writer) (Record, error) {
+// A zone Cloudflare would not name is not checked, and a DNS record it would not delete does not stop the rest: the
+// tunnel and the files still go, and the error wraps ErrDNSRecordKept. A directory without a tunnel is ErrNotConnected and runs
+// nothing; an authorization that does not complete is ErrNotAuthorized, a login stopped by ctx or StopLogin wraps
+// context.Canceled, and neither deletes anything; a tunnel cloudflared cannot delete keeps the files, so the command
+// can run again. The result names the tunnel whenever the directory does, and says what was deleted on every way out,
+// so a caller can audit a partial outcome.
+func (c *Connector) Disconnect(ctx context.Context, out io.Writer) (d Disconnected, err error) {
 	if !c.mu.TryLock() {
-		return Record{}, errors.New("another `cloudflare connect` or `cloudflare disconnect` is running")
+		return d, errors.New("another `cloudflare connect` or `cloudflare disconnect` is running")
 	}
 	defer c.mu.Unlock()
 	rec, err := ReadRecord(c.dir)
 	if err != nil {
-		return Record{}, err
+		return d, err
 	}
 	if rec.ID == "" {
-		return Record{}, fmt.Errorf("%w: %s names no tunnel", ErrNotConnected, filepath.Join(c.dir, RecordFile))
+		return d, fmt.Errorf("%w: %s names no tunnel", ErrNotConnected, filepath.Join(c.dir, RecordFile))
 	}
 	if !tunnelIDRe.MatchString(rec.ID) {
-		return Record{}, fmt.Errorf("%s is broken: %q is not a tunnel id", RecordFile, rec.ID)
+		return d, fmt.Errorf("%s is broken: %q is not a tunnel id", RecordFile, rec.ID)
 	}
+	d.Record = rec
 
 	// The account certificate lives only in this temporary HOME, removed on every way out.
 	home, err := os.MkdirTemp(c.tempDir, "cloudflared-")
 	if err != nil {
-		return rec, err
+		return d, err
 	}
 	defer func() { _ = os.RemoveAll(home) }()
 	cert := filepath.Join(home, ".cloudflared", "cert.pem")
@@ -102,15 +130,28 @@ func (c *Connector) Disconnect(ctx context.Context, out io.Writer) (Record, erro
 	}
 	intro := fmt.Sprintf("Step 1/3: authorize Cloudflare. Open the link below, sign in and pick the zone of %s.", zoneOf)
 	if err := c.login(ctx, env, cert, intro, out, &reporter{}); err != nil {
-		return rec, err
+		return d, err
 	}
 
 	var kept error
 	if rec.Hostname == "" {
 		_, _ = fmt.Fprintln(out, "Step 2/3: no hostname was pointed at this tunnel, so there is no DNS record to delete.")
 	} else {
+		// The zone the operator picked must hold the hostname, or its CNAME would stay behind a deleted tunnel. A zone
+		// Cloudflare does not name is not checked: the steps below still run, and say what they could not do.
+		oc, err := readOriginCert(cert)
+		var zone string
+		if err == nil {
+			zone = c.zoneName(ctx, oc)
+		}
+		if zone != "" && !inZone(rec.Hostname, zone) {
+			return d, wrongZoneError{zone: zone, host: rec.Hostname}
+		}
 		_, _ = fmt.Fprintf(out, "Step 2/3: delete the DNS record of %s.\n", rec.Hostname)
-		said, err := c.deleteDNS(ctx, cert, rec)
+		var said string
+		if err == nil {
+			said, d.DNSRecordDeleted, err = c.deleteDNS(ctx, oc, zone, rec)
+		}
 		if err != nil {
 			kept = dnsKeptError{host: rec.Hostname, why: err.Error()}
 			_, _ = fmt.Fprintf(out, "Could not delete it: %v.\n", err)
@@ -122,27 +163,46 @@ func (c *Connector) Disconnect(ctx context.Context, out io.Writer) (Record, erro
 	_, _ = fmt.Fprintf(out, "Step 3/3: delete tunnel %s (%s).\n", rec.Name, rec.ID)
 	if dout, err := c.run(ctx, env, "tunnel", "delete", "-f", rec.ID); err != nil {
 		if !goneRe.MatchString(dout) {
-			return rec, fmt.Errorf("could not delete the tunnel: %s (if you picked a zone of another Cloudflare "+
+			return d, fmt.Errorf("could not delete the tunnel: %s (if you picked a zone of another Cloudflare "+
 				"account, run this again and pick the zone of %s); its files stay in %s", lastLine(dout, err), zoneOf,
 				c.dir)
 		}
 		_, _ = fmt.Fprintln(out, "Cloudflare had deleted the tunnel already.")
 	}
+	d.TunnelDeleted = true
 	for _, name := range []string{ConfigFile, CredentialsFile, RecordFile} {
 		if err := os.Remove(filepath.Join(c.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return rec, fmt.Errorf("the tunnel is deleted, but its %s is not: %w", name, err)
+			return d, fmt.Errorf("the tunnel is deleted, but its %s is not: %w", name, err)
 		}
 	}
+	d.FilesDeleted = true
 	_, _ = fmt.Fprintf(out, "Deleted the tunnel, and its %s, %s and %s in %s.\n", ConfigFile, CredentialsFile,
 		RecordFile, c.dir)
 	if err := os.Remove(cert); err != nil {
-		return rec, fmt.Errorf("could not delete the account certificate: %w", err)
+		return d, fmt.Errorf("could not delete the account certificate: %w", err)
 	}
 	_, _ = fmt.Fprintln(out, "Deleted the Cloudflare account certificate.")
 	if c.stopHint != "" {
 		_, _ = fmt.Fprintf(out, "Stop the tunnel's connector: %s\n", c.stopHint)
 	}
-	return rec, kept
+	return d, kept
+}
+
+// inZone reports whether host is the zone's name or a name under it, by whole labels and in any case.
+func inZone(host, zone string) bool {
+	host, zone = strings.ToLower(host), strings.ToLower(strings.TrimSuffix(zone, "."))
+	return host == zone || strings.HasSuffix(host, "."+zone)
+}
+
+// zoneName is the name of the zone the certificate is for, as Cloudflare's API tells it; "" when it cannot be asked.
+func (c *Connector) zoneName(ctx context.Context, oc originCert) string {
+	var z struct {
+		Name string `json:"name"`
+	}
+	if c.api(ctx, oc, http.MethodGet, "/zones/"+oc.ZoneID, nil, &z) != nil {
+		return ""
+	}
+	return strings.TrimSpace(z.Name)
 }
 
 // originCert is the token block of cert.pem (cloudflared's credentials.OriginCert).
@@ -187,17 +247,14 @@ type dnsRecord struct {
 	Content string `json:"content"`
 }
 
-// deleteDNS deletes the hostname's CNAME to the tunnel in the zone the operator authorized, and says what it did. A
-// zone without such a record is no error: the sentence says so, and names the zone when Cloudflare tells it.
-func (c *Connector) deleteDNS(ctx context.Context, cert string, rec Record) (string, error) {
-	oc, err := readOriginCert(cert)
-	if err != nil {
-		return "", err
-	}
+// deleteDNS deletes the hostname's CNAME to the tunnel in the zone the operator authorized (named zone, "" when
+// Cloudflare did not tell it), says what it did and whether it deleted the record. A zone without such a record is no
+// error: the sentence says so, and names the zone when it is known.
+func (c *Connector) deleteDNS(ctx context.Context, oc originCert, zone string, rec Record) (string, bool, error) {
 	q := url.Values{"name": {rec.Hostname}}
 	var records []dnsRecord
 	if err := c.api(ctx, oc, http.MethodGet, "/zones/"+oc.ZoneID+"/dns_records", q, &records); err != nil {
-		return "", fmt.Errorf("cannot list the records of %s: %w", rec.Hostname, err)
+		return "", false, fmt.Errorf("cannot list the records of %s: %w", rec.Hostname, err)
 	}
 	target := strings.ToLower(rec.ID + tunnelTarget)
 	var others []string
@@ -210,26 +267,23 @@ func (c *Connector) deleteDNS(ctx context.Context, cert string, rec Record) (str
 			continue
 		}
 		if !cfIDRe.MatchString(r.ID) {
-			return "", fmt.Errorf("the API named the record %q, which is not a record id", r.ID)
+			return "", false, fmt.Errorf("the API named the record %q, which is not a record id", r.ID)
 		}
 		if err := c.api(ctx, oc, http.MethodDelete, "/zones/"+oc.ZoneID+"/dns_records/"+r.ID, nil, nil); err != nil {
-			return "", fmt.Errorf("cannot delete the CNAME of %s: %w", rec.Hostname, err)
+			return "", false, fmt.Errorf("cannot delete the CNAME of %s: %w", rec.Hostname, err)
 		}
-		return fmt.Sprintf("Deleted the CNAME %s → %s.", rec.Hostname, target), nil
+		return fmt.Sprintf("Deleted the CNAME %s → %s.", rec.Hostname, target), true, nil
 	}
 	if len(others) > 0 {
 		return fmt.Sprintf("%s points elsewhere (%s), not at this tunnel: left alone.", rec.Hostname,
-			strings.Join(others, ", ")), nil
+			strings.Join(others, ", ")), false, nil
 	}
-	zone := "the zone you authorized"
-	var z struct {
-		Name string `json:"name"`
-	}
-	if c.api(ctx, oc, http.MethodGet, "/zones/"+oc.ZoneID, nil, &z) == nil && z.Name != "" {
-		zone = "the zone you authorized (" + z.Name + ")"
+	where := "the zone you authorized"
+	if zone != "" {
+		where = "the zone you authorized (" + zone + ")"
 	}
 	return fmt.Sprintf("%s has no DNS record in %s: nothing to delete there (if it has one in another zone, delete "+
-		"it in the dashboard).", rec.Hostname, zone), nil
+		"it in the dashboard).", rec.Hostname, where), false, nil
 }
 
 // apiAnswer is the envelope of every answer of Cloudflare's API.
