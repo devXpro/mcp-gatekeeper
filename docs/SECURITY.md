@@ -179,8 +179,10 @@ Whoever reaches the socket is the server operator: commands need no passkey, ses
   a socket is never removed.
 - `tunnel/cloudflare`: `cloudflared` runs with an exact, minimal environment and a private empty `HOME`, never with a
   secret in its arguments. The account certificate lives only in a temporary `HOME` and is deleted when the connect
-  ends. `config.yml`, `tunnel.json` and the credentials are written `0600`. A quick tunnel's host is read only from
-  the child's own output, so another local process on the metrics port cannot redirect it.
+  or disconnect ends. A disconnect reads the token inside it once, sends it only to Cloudflare's API in an
+  `Authorization` header (to delete the hostname's CNAME), and never writes it to the output, an error or a log.
+  `config.yml`, `tunnel.json` and the credentials are written `0600`. A quick tunnel's host is read only from the
+  child's own output, so another local process on the metrics port cannot redirect it.
 
 ## Your responsibilities
 

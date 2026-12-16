@@ -71,7 +71,7 @@ the application's handler wrapped by `mcpguard`.
 | `httpsec` | HTTP plumbing: the front handler, server with SSE-safe timeouts, trusted peers, security headers, JSON errors, body limits, request log. | `New`, `NewServer`, `PeerGuard`, `WriteError` |
 | `adminsock` | Operator commands over a unix socket, with a client CLI. | `NewRegistry`, `New`, `CLI`, `Command` |
 | `webui` | Serves the application's built SPA from an `fs.FS`. | `New`, `Options` |
-| `tunnel/cloudflare` | Creates a Cloudflare Tunnel with the `cloudflared` CLI (no API token) and supervises a `cloudflared` child (named or quick tunnel). | `New`, `Connector`, `NewSupervisor`, `Supervisor` |
+| `tunnel/cloudflare` | Creates (and removes) a Cloudflare Tunnel with the `cloudflared` CLI (no API token of the operator's) and supervises a `cloudflared` child (named or quick tunnel). | `New`, `Connector`, `NewSupervisor`, `Supervisor` |
 | `ui/` (npm) | `@devxpro/mcp-gatekeeper-ui`: TSX sources of the admin UI (sign-in, setup, join, consent, connect, account, people, passkeys, audit, shell). | `configure`, `GatekeeperApp` |
 
 Dependency direction: `core` ← `store` ← adapters; `core`, `store`, `httpsec` ← `auth`, `oauth`, `people`,
@@ -253,7 +253,11 @@ Rules every adapter follows (pinned by `store/storetest`):
 
 - `Connector.Connect` (or `Start`, in the background) runs `cloudflared tunnel login`, `tunnel create` and
   `tunnel route dns`, writes `config.yml` and `tunnel.json` (mode `0600`), and deletes the account certificate. No
-  Cloudflare API token is used.
+  Cloudflare API token of the operator's is used.
+- `Connector.Disconnect` runs `cloudflared tunnel login` again, deletes the hostname's CNAME to the tunnel through
+  Cloudflare's API with the token inside that fresh account certificate (`cloudflared` cannot delete a DNS record),
+  then `tunnel delete -f`, and removes the directory's files and the certificate. It first checks that the authorized
+  zone holds the hostname, and deletes nothing when it does not (`ErrWrongZone`).
 - `Supervisor` runs one `cloudflared` child and restarts it with a 1 s to 60 s backoff. **Named** mode runs the
   tunnel the connector made. **Quick** mode runs a `*.trycloudflare.com` quick tunnel: no account, but the hostname
   changes on every start, and SSE is not carried. Since every new hostname is a new WebAuthn RP ID, every quick

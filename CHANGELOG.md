@@ -22,6 +22,41 @@ App Attest does for iOS. Additive: without the new option nothing changes, byte 
   package) and `attestation_format`. `auth.ParseAndroidStatusList` reads Google's revocation list for
   `AndroidAttest.Revoked`; the gatekeeper fetches nothing. Docs: NATIVE.md, SECURITY.md, EMBEDDING.md, OPERATIONS.md.
 
+## [0.10.1] - 2026-12-16
+
+For Family Hub's one-command installer: a tunnel can be removed, and an expired authorization is told apart from
+other failures.
+
+### Added
+
+- **`tunnel/cloudflare`: `Connector.Disconnect`** removes the tunnel a directory holds, after a fresh authorization
+  link: it deletes the hostname's CNAME to the tunnel through Cloudflare's API with the token of the new account
+  certificate (`cloudflared` has no command for it; a record that points elsewhere is left alone), then the tunnel
+  (`cloudflared tunnel delete -f`; one deleted in the dashboard counts as deleted), then `config.yml`,
+  `credentials.json` and `tunnel.json`, and the certificate. A DNS record Cloudflare refuses to delete does not stop
+  the rest: the error wraps `ErrDNSRecordKept` and says what to delete in the dashboard. A directory without a tunnel
+  is `ErrNotConnected`. New `Options.StopHint` (printed last), `Options.APIBase` and `Options.HTTPClient` (tests).
+  - Before it deletes anything it asks Cloudflare for the name of the zone the operator authorized: a zone that does
+    not hold the hostname stops it with `ErrWrongZone` (the message names that zone; nothing is deleted), so the real
+    CNAME is not left behind a deleted tunnel. A zone Cloudflare does not name is not checked.
+  - It returns a `Disconnected`: the directory's `Record`, and `DNSRecordDeleted`, `TunnelDeleted` and
+    `FilesDeleted`, filled in on every way out, so a caller can audit a partial outcome.
+- **`ErrNotAuthorized`**: a connect (or disconnect) whose authorization link was shown and then expired or was not
+  used while `cloudflared` waited. Run it again for a fresh link: an installer can offer a new one in a loop. A login
+  that fails before it shows the link returns the real error (e.g. `cloudflared is not installed here`), and a stopped
+  one wraps `context.Canceled`; neither is `ErrNotAuthorized`.
+- **`Connector.StopLogin`** stops the `Connect`, `Start` or `Disconnect` that waits for its authorization, which then
+  ends with an error that wraps `context.Canceled`, having created or deleted nothing; it reports whether it stopped
+  one. A call past its authorization is left alone. A newer connect or disconnect uses it to take over from one whose
+  operator has gone.
+
+### Fixed
+
+- The text under the authorization link said that `cloudflared` gives up "after a few minutes (about four)"; it waits
+  about ten (nine were measured with cloudflared 2026.11: ten requests to Cloudflare, each held open for up to a
+  minute). It now says "several minutes", which stays true when `cloudflared` changes, and the error of an expired
+  link says to run the command again for a fresh one.
+
 ## [0.10.0] - 2026-12-13
 
 For applications where people make their own accounts and an app store requires them to delete them in the app.
