@@ -202,7 +202,7 @@ func TestDisconnectLeavesOtherRecords(t *testing.T) {
 	out.Reset()
 	_, err = c.Disconnect(t.Context(), &out)
 	require.NoError(t, err)
-	assert.Contains(t, out.String(), "hub.example.com has no DNS record in the zone you authorized, example.com,")
+	assert.Contains(t, out.String(), "hub.example.com has no DNS record in the zone you authorized (example.com): nothing to delete there")
 	assertGone(t, c)
 }
 

@@ -226,7 +226,7 @@ func (c *Connector) deleteDNS(ctx context.Context, cert string, rec Record) (str
 		Name string `json:"name"`
 	}
 	if c.api(ctx, oc, http.MethodGet, "/zones/"+oc.ZoneID, nil, &z) == nil && z.Name != "" {
-		zone = "the zone you authorized, " + z.Name + ","
+		zone = "the zone you authorized (" + z.Name + ")"
 	}
 	return fmt.Sprintf("%s has no DNS record in %s: nothing to delete there (if it has one in another zone, delete "+
 		"it in the dashboard).", rec.Hostname, zone), nil
