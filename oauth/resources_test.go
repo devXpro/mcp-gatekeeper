@@ -74,8 +74,8 @@ func newBundleHarness(t *testing.T, plain bool) (*harness, *bundleCatalog) {
 		c = &bundleCatalog{
 			personalCatalog: &personalCatalog{fakeCatalog: f, kept: map[core.PersonID][]core.ResourceID{}},
 			per: map[core.PersonID][]core.ToolInfo{alice.Person.ID: {
-				{Name: "messages_list", Title: "Сообщения", Access: "read", Group: "Notes"},
-				{Name: "photos_news", Title: "Новости", Access: "read", Group: "Детский сад"},
+				{Name: "messages_list", Title: "Messages", Access: "read", Group: "Notes"},
+				{Name: "photos_news", Title: "News", Access: "read", Group: "Photos"},
 			}},
 		}
 		if plain {
@@ -106,8 +106,8 @@ func TestTxnInfoShowsTheResourceForTheViewer(t *testing.T) {
 			"name": "Family Hub",
 			"description": "Every service in one connector",
 			"tools": [
-				{"name": "messages_list", "title": "Сообщения", "access": "read", "group": "Notes"},
-				{"name": "photos_news", "title": "Новости", "access": "read", "group": "Детский сад"}
+				{"name": "messages_list", "title": "Messages", "access": "read", "group": "Notes"},
+				{"name": "photos_news", "title": "News", "access": "read", "group": "Photos"}
 			]
 		},
 		"account": {"id": "acc_millers", "name": "Millers"},
