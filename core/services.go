@@ -97,6 +97,9 @@ type ToolInfo struct {
 	Name   string
 	Title  string
 	Access string // "read" or "write"
+	// Group is the section the consent screen lists the tool under, e.g. the service a tool of a resource that
+	// bundles several services belongs to. Empty means no sections: the tools form one list, as they always did.
+	Group string
 }
 
 // ResourceInfo describes a resource for the OAuth metadata and the consent screen.
@@ -126,6 +129,17 @@ type PersonalCatalog interface {
 	// AllowedFor reports whether person p may use resource id, apart from whether the resource is on for p's
 	// account (Available). The token endpoint calls it inside its store transaction, so it only reads.
 	AllowedFor(ctx context.Context, p Person, id ResourceID) (bool, error)
+}
+
+// PersonalResources is implemented by a ResourceCatalog that can describe a resource for one person, when what the
+// resource holds depends on who connects it (a multi-module hub's bundle: the modules the person ticked). The consent
+// screen shows ResourceFor in place of Resource for every resource of such a catalog; whether the resource can be
+// connected, and by whom, is still Resource, Available and a PersonalCatalog's AllowedFor. The gatekeeper finds the
+// interface by a type assertion on the very value of Options.Catalog, so pass that value itself, never a wrapper.
+type PersonalResources interface {
+	// ResourceFor returns resource id as person p would see it on the consent screen, or ErrNotFound. It is asked
+	// only after the resource passed the checks above.
+	ResourceFor(ctx context.Context, p Person, id ResourceID) (ResourceInfo, error)
 }
 
 // PermissionInfo is one permission an application offers when a person is invited or changed (a home hub: a device

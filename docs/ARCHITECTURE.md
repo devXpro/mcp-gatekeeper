@@ -58,7 +58,7 @@ the application's handler wrapped by `mcpguard`.
 
 | Package | Role | Main types |
 |---|---|---|
-| `core` | Shared types, IDs, errors and the interfaces between packages. No logic beyond small helpers. | `Site`, `Brand`, `Person`, `Account`, `Viewer`, `AccessInfo`, `ResourceCatalog`, `PersonalCatalog`, `ResourcePaths` (`SingleResource`, `PerResource`), `PermissionCatalog`, `Sessions`, `TokenValidator`, `RouteRegistrar` |
+| `core` | Shared types, IDs, errors and the interfaces between packages. No logic beyond small helpers. | `Site`, `Brand`, `Person`, `Account`, `Viewer`, `AccessInfo`, `ResourceCatalog`, `PersonalCatalog`, `PersonalResources`, `ResourcePaths` (`SingleResource`, `PerResource`), `PermissionCatalog`, `Sessions`, `TokenValidator`, `RouteRegistrar` |
 | `store` | Persistence interfaces. Transactions travel in the `context.Context`. | `Store`, `Cascade`, `Purger` |
 | `store/mongostore` | `store.Store` on MongoDB (replica set required for transactions). TTL indexes expire rows. | `Open`, `Options`, `EnsureCollection` |
 | `store/sqlitestore` | `store.Store` on SQLite (`modernc.org/sqlite`, no cgo). One file, WAL. Tables are `gk_*`. | `Open`, `Options`, `Migration`, `Conn`, `Purge` |
@@ -87,6 +87,7 @@ application wires:
 | `mcpguard.People` | `store.PersonStore` (`st.People()`) | `mcpguard.Options.People` |
 | `core.ResourceCatalog` | **your application** | `oauth.Options.Catalog`, `mcpguard.Options.Resources` |
 | `core.PersonalCatalog` | **your application** (optional; the same value as the `core.ResourceCatalog`) | found on `oauth.Options.Catalog` and `mcpguard.Options.Resources` |
+| `core.PersonalResources` | **your application** (optional; the same value as the `core.ResourceCatalog`) | found on `oauth.Options.Catalog`; the consent view's resource |
 | `core.ResourcePaths` | `core.SingleResource` or `core.PerResource` | `oauth.Options.Paths`, `mcpguard.Options.Paths` |
 | `core.PermissionCatalog` | **your application** (optional) | `people.Options.Permissions` |
 

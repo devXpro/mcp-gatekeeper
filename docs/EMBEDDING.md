@@ -286,6 +286,34 @@ given, and asks `AllowedFor` with the full person (role and account included):
   and `(*oauth.Server).RevokeGrant`).
 - A catalog without the interface is never asked: every person of an account may use what the account may.
 
+### Describing a resource per person (`core.PersonalResources`, v0.11.0)
+
+When what one resource holds depends on who connects it (a multi-module hub's bundle, one connector for the modules
+each person picked), make the catalog a `core.PersonalResources` too:
+
+```go
+// ResourceFor returns resource id as person p sees it on the consent screen.
+func (c catalog) ResourceFor(ctx context.Context, p core.Person, id core.ResourceID) (core.ResourceInfo, error) {
+	info, err := c.Resource(ctx, id)
+	if err != nil || id != "all" {
+		return info, err
+	}
+	info.Tools, err = c.bundleTools(ctx, p) // your own rule and data; ToolInfo.Group names each tool's section
+	return info, err
+}
+```
+
+- The consent view (`GET /api/oauth/txn/{txn}`) shows `ResourceFor` in place of `Resource`, for every resource of the
+  catalog. It is asked after every check of the table above has passed; `core.ErrNotFound` is the 404 of a resource
+  that cannot be connected, any other error the 500 `internal`.
+- Nothing else reads it: whether a resource can be connected is still `Resource`, and who may use it `Available` and
+  `AllowedFor`. Approving reads no description.
+- `core.ToolInfo.Group` (any catalog may set it) is the section the consent screen lists the tool under, e.g. the
+  service a tool of a bundle belongs to; the view carries it as each tool's `group`. Empty means no sections, and the
+  view has no `group` member, as before.
+- The gatekeeper finds the interface by a type assertion on the very `Catalog` value: pass it itself, never a
+  wrapper. A catalog without it shows `Resource`, as before.
+
 ```go
 paths := core.SingleResource{At: "/mcp", ID: "notes"}
 as, err := oauth.New(oauth.Options{
@@ -452,6 +480,7 @@ If your handler proxies to an MCP server elsewhere, use the helpers:
 | `mcpguard.ResponseHeaders(dst, src)` | Copies back only `Content-Type` and `Mcp-Session-Id`. |
 | `guard.Relay(ctx, w, status, body)` | Sends the answer, flushing SSE chunk by chunk and writing `: ping` after `PingInterval` of silence (default 25 s). |
 | `guard.Admit(w, account, id)` | In-flight place for a door that is not behind the middleware. |
+| `guard.TryAdmit(info, id)` | In-flight place in resource `id` for the holder of `info`, writing nothing when none is free: for a door whose call goes on to another resource (a bundle's tool call to one module), so that it shares that resource's places with the resource's own door. |
 | `guard.Refuse(w, r, refusal)` | Counts a refused credential of another door of yours against the same per-address limit. |
 | `mcpguard.SecureHeaders(h)` | The guard's answer headers, for answers you write in front of it. |
 
