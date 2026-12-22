@@ -4,7 +4,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import type { AppLinks } from '../lib/applinks'
-import type { Account, Me, PermissionInfo } from '../lib/types'
+import type { Account, ConsentResource, Me, PermissionInfo } from '../lib/types'
 
 /** A tab of the shell: the tab bar on phones, the sidebar on desktop. */
 export interface TabDef {
@@ -92,6 +92,19 @@ export interface ConnectSlots {
    * to everyone who sees the page (not filtered like `resources`); its body, as any card's, only while it is `enabled`.
    */
   extra?: (account: Account) => ExtraCard | undefined
+  /**
+   * `extra` as a hook, for a card that needs data of the application's own (react-query, a store): it is called on every
+   * render of the connect page, always (the option never changes), with the account once it has loaded and `undefined`
+   * before; return undefined for no card. It takes the place of `extra`: with both, this one is used. The page
+   * re-renders whenever the hook does.
+   */
+  useExtra?: (account: Account | undefined) => ExtraCard | undefined
+  /**
+   * the name of a resource the account does not list (the `extra` card's, say), for the places that name a connection's
+   * resource: the connections of the recovery notice and of a member's sheet, and the revoke confirmation. Asked after
+   * `resources`, before the name the API sent with the connection; undefined: no name here.
+   */
+  resourceName?: (id: string) => string | undefined
   /** inside the card's body, after the connections (a multi-module hub: the owner's Setup row and its sheet) */
   BodyEnd?: ComponentType<CardSlotProps>
   /** at the card's end, shown also when the resource is off (a multi-module hub: the owner's on/off switch) */
@@ -121,6 +134,13 @@ export interface ConsentSlots {
    * header; without it the header has no icon
    */
   GroupTile?: ComponentType<{ group: string }>
+  /**
+   * the line under the consent title (the server's `resource.description` by default), for an application that has its
+   * own text, e.g. localised, for its own resources. Called as a plain function on every render of the screen, so it
+   * may use hooks (the option never changes); a result (any node but undefined or null) replaces the server's
+   * description, also when the server sent none; undefined keeps the server's.
+   */
+  Description?: (props: { resource: ConsentResource }) => ReactNode | undefined
   /** where an empty resource sends the person: the application's services page; default `/connect` */
   emptyTo?: string
 }

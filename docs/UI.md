@@ -151,6 +151,11 @@ A resource for the connect page is `{id, name, description?, mcp_url, enabled, l
 one with `listed: true`; an off resource always shows its card without the body (no address, assistant buttons or
 connections), so only `Badge`, `Note` and `End` fill it.
 
+A resource the account does not list (a connector of the application's own, drawn as the connect page's `extra` card)
+needs no workaround: `connect.useExtra(account)` draws the card from a hook, `connect.resourceName(id)` names it wherever a
+connection's resource is named, and `consent.Description({ resource })` words its line on the consent screen. All three
+are optional and change nothing when absent (`ui/README.md`).
+
 ## Theming
 
 - **Tokens.** `styles.css` (and `tokens.css` on its own) defines CSS variables for dark and light: `--bg`,

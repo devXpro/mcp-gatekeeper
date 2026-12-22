@@ -244,6 +244,9 @@ function Consent({
   // that returns by its private-use scheme runs on a phone as well, so it is "on your device".
   const scheme = txn.app?.scheme
   const who = txn.app ? t(scheme ? 'consent.native.device' : 'consent.native', { app: txn.app.name }) : assistantName(txn.assistant, txn.client_name)
+  // The application may word the resource's description itself; undefined keeps the server's.
+  const { consent } = useApp()
+  const description = consent.Description?.({ resource: txn.resource }) ?? txn.resource.description
   const tools = txn.resource.tools ?? []
   const reads = tools.filter((x) => x.access !== 'write')
   const writes = tools.filter((x) => x.access === 'write')
@@ -329,9 +332,9 @@ function Consent({
               </div>
             </Rise>
           )}
-          {txn.resource.description && (
+          {description && (
             <Rise delay={0.22}>
-              <p className="mt-6 px-4 text-center type-footnote text-balance text-label-2">{txn.resource.description}</p>
+              <p className="mt-6 px-4 text-center type-footnote text-balance text-label-2">{description}</p>
             </Rise>
           )}
           {grouped && <GroupedTools tools={tools} who={who} rest={txn.resource.name} />}

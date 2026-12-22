@@ -10,6 +10,7 @@ import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { assistantName } from '../../lib/assistant'
+import { connectionResourceName } from '../../lib/connections'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtDateTime } from '../../lib/format'
 import { useSticky } from '../../lib/hooks'
@@ -76,10 +77,7 @@ function NoticeConnections({ personId }: { personId: string }) {
   const mine = (connections.data ?? []).filter((c) => c.person.id === personId)
   if (mine.length === 0) return null
   const resources = account.data ? app.resources(account.data) : []
-  const resourceName = (c: Connection) => {
-    const id = typeof c.resource === 'string' ? c.resource : c.resource.id
-    return resources.find((r) => r.id === id)?.name ?? (typeof c.resource === 'string' ? '' : (c.resource.name ?? ''))
-  }
+  const resourceName = (c: Connection) => connectionResourceName(c, resources, app.connect)
 
   const disconnectAll = async () => {
     setConfirm(false)

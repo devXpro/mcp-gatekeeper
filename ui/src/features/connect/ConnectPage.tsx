@@ -35,6 +35,8 @@ import { CHATGPT_URL, claudeConnectorLink } from './links'
 // Sites, revoked by the owner). The application fills the rest through the connect slots (a multi-module hub: the
 // status pill, the owner's setup form and the switch).
 
+const noExtra = () => undefined
+
 /** resourceOf reads a connection's resource id (the API sends the id; an object with one is accepted too). */
 function resourceOf(c: Connection) {
   return typeof c.resource === 'string' ? c.resource : c.resource.id
@@ -77,7 +79,10 @@ export function ConnectPage() {
   const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
   const empty = app.connect.empty?.(me)
   // One more card after the list, under its own heading (a connector made of the others), when the application has one.
-  const extra = account.data ? app.connect.extra?.(account.data) : undefined
+  // `useExtra` is the same as a hook (the application's own data); it is there or not for the life of the app.
+  const useExtra = app.connect.useExtra ?? noExtra
+  const hooked = useExtra(account.data)
+  const extra = app.connect.useExtra ? hooked : account.data ? app.connect.extra?.(account.data) : undefined
 
   // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
   // it is on the page. Nothing is remembered across page loads.

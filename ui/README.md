@@ -124,7 +124,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `ResourceTile` | A resource's icon (`{id, size: 'sm' \| 'md' \| 'lg', className}`); build it on `ResourceTile` with your own `icon` and `color`. | `ResourceTile` |
 | `useBadges` | A hook `(me) => ({ [tabId]: true })`: red dots on tabs. | no dots |
 | `connect` | Slots of each connect card, see below. | none |
-| `consent` | `{ GroupTile?, emptyTo? }`: the consent screen's slots, see [The consent screen](#the-consent-screen). | none |
+| `consent` | `{ GroupTile?, emptyTo?, Description? }`: the consent screen's slots, see [The consent screen](#the-consent-screen). | none |
 | `setupDoneTo` | Where the first-run setup link lands. | `/connect` |
 | `usePermissions` | The application's permission catalog (`people.Options.Permissions`), see below. | none: no access pickers |
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
@@ -164,6 +164,15 @@ slots, connect block and connections (those of `resource.id`) of every other car
 the i18n key of the page's sub-text while it shows, in place of `connect.intro`. `/connect#<resource.id>` opens it like any
 card. Without `extra` the page is as before.
 
+Two options go with `extra` for a card whose resource the account does not list:
+- `useExtra(account)`: `extra` as a hook, for a card that needs the application's own data (react-query, a store) and
+  must re-render when it changes. It is called on every render of the connect page, with the account (`undefined` before
+  it has loaded), and returns the same `{ resource, heading?, introKey? }` or `undefined`. It takes the place of `extra`
+  when both are given; give the option for the life of the application (a hook is called unconditionally).
+- `resourceName(id)`: the name of a resource that is not in `resources`, for the places that name a connection's resource:
+  the connections in a member's sheet and its revoke confirmation, and in the recovery notice. Asked after `resources` and
+  before the name the API sent with the connection; `undefined` leaves it unnamed. Without it nothing changes.
+
 The copy field (`CopyField`, in every card and in the ChatGPT sheet) stacks by its own width: from 640 px of box the value
 and the button share a line, narrower the value (13 px, never split at a slash) has its own line and the button spans the
 box below it.
@@ -187,8 +196,12 @@ of a resource that holds several services belongs to). Then the screen groups by
   («3 tools · 1 changes things», or «… · read only») with the plural forms of every language
   (`consent.group.tools|writes|readonly`), and a chevron; opened, the group lists its tools like the plain screen, reads
   first, then writes. The group's name is the label as sent; a tool without a group is listed under the resource's name.
-- `consent: { GroupTile?, emptyTo? }` on `GatekeeperApp`/`AppProvider`: `GroupTile` (`({ group }) => node`) is the icon on
+- `consent: { GroupTile?, emptyTo?, Description? }` on `GatekeeperApp`/`AppProvider`: `GroupTile` (`({ group }) => node`) is the icon on
   each group's header (none without it); `emptyTo` is where an empty resource sends the person (default `/connect`).
+- `Description({ resource })` is the line under the consent title: the application's own (e.g. localised) text for a
+  resource of its own. `resource` is the server's `{ id, name, description, tools }`. It is called as a plain function on
+  every render (so it may use hooks, and must always be there or never); a node replaces the server's `resource.description`,
+  also when the server sent none, and `undefined` (or `null`) keeps the server's. Without it nothing changes.
 
 A resource whose tools carry no `group` is the plain screen (reads, then writes), exactly as before. A resource with no tools at all (a
 connector that holds what the person ticked, with nothing ticked) shows «Nothing is ticked yet»: no Allow, a link to `emptyTo`
