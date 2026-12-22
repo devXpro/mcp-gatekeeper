@@ -8,7 +8,7 @@ import { Toaster } from '../components/ui/toaster'
 import { DEFAULT_TABS } from '../features/shell/tabdefs'
 import { makeQueryClient } from '../lib/queries'
 import { gatekeeperRoutes, type RouteOptions } from './routes'
-import { AppContext, type AppSlots, type ConnectSlots, type LiveMode, type Resource, type ResourceTileProps, type TabDef } from './context'
+import { AppContext, type AppSlots, type ConnectSlots, type ConsentSlots, type LiveMode, type Resource, type ResourceTileProps, type TabDef } from './context'
 import { validAppLinks, type AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
@@ -36,6 +36,8 @@ export interface AppOptions {
   /** red dots on tabs, called as a hook inside the signed-in shell */
   useBadges?: (me: Me) => Partial<Record<string, boolean>>
   connect?: ConnectSlots
+  /** the consent screen's slots: the icon of a group of tools, where an empty resource sends the person */
+  consent?: ConsentSlots
   /** where the first-run setup lands; default "/connect" (a multi-module hub: "/admin") */
   setupDoneTo?: string
   /**
@@ -83,6 +85,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     dynamicTabs: !!o.useTabs,
     useBadges: o.useBadges ?? noBadges,
     connect: o.connect ?? {},
+    consent: o.consent ?? {},
     setupDoneTo: o.setupDoneTo ?? '/connect',
     access: !!o.usePermissions,
     usePermissions: o.usePermissions ?? noPermissions,

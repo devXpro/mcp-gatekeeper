@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Check, Clock, Eye, Link2, MonitorSmartphone, PencilLine, ShieldAlert, ShieldOff, X } from 'lucide-react'
+import { Check, ChevronDown, Clock, Eye, Layers, Link2, MonitorSmartphone, PencilLine, ShieldAlert, ShieldOff, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -82,6 +82,8 @@ export function ConsentPage() {
     )
   } else if (!txn.data) {
     body = <Loading />
+  } else if ((txn.data.resource.tools ?? []).length === 0) {
+    body = <EmptyResource txnId={txnId} assistant={txn.data.assistant} clientName={txn.data.client_name} />
   } else {
     body = (
       <Consent
@@ -144,6 +146,56 @@ function Foreign() {
   )
 }
 
+/**
+ * EmptyResource is a resource that holds no tools for this person (a connector made of the services they ticked, with
+ * none ticked): there is nothing to allow, so there is no Allow button, only the way to the application's services page
+ * and a Cancel that answers Deny, as the normal Deny does.
+ */
+function EmptyResource({ txnId, assistant, clientName }: { txnId: string; assistant: string; clientName: string }) {
+  const { t } = useTranslation()
+  const { consent } = useApp()
+  const who = assistantName(assistant, clientName)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string>()
+  const cancel = async () => {
+    setBusy(true)
+    setError(undefined)
+    try {
+      const res = await api.post<Redirect>(`/oauth/txn/${seg(txnId)}/deny`, {})
+      if (res?.redirect_url) window.location.assign(res.redirect_url)
+    } catch (err) {
+      setError(errorText(err, t))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Centered>
+      <EmptyState
+        icon={Layers}
+        iconClassName="text-accent"
+        title={t('consent.empty.title')}
+        text={t('consent.empty.text', { assistant: who })}
+        action={
+          <div className="flex w-full max-w-[320px] flex-col gap-1">
+            {error && (
+              <p role="alert" className="pb-2 text-center type-footnote text-danger-text">
+                {error}
+              </p>
+            )}
+            <ButtonLink to={consent.emptyTo ?? '/connect'} variant="filled" size="lg">
+              {t('consent.disabled.open')}
+            </ButtonLink>
+            <Button variant="plain" size="lg" loading={busy} onClick={() => void cancel()}>
+              {t('consent.empty.cancel')}
+            </Button>
+          </div>
+        }
+      />
+    </Centered>
+  )
+}
+
 function NotEnabled() {
   const { t } = useTranslation()
   const me = useMe().data
@@ -195,6 +247,8 @@ function Consent({
   const tools = txn.resource.tools ?? []
   const reads = tools.filter((x) => x.access !== 'write')
   const writes = tools.filter((x) => x.access === 'write')
+  // A resource whose tools carry a `group` (the services a connector is made of) lists them by group, collapsed.
+  const grouped = tools.some((x) => x.group)
   const elsewhere = txn.started_from === 'elsewhere'
   // A self-registered client (DCR) names itself: its name is shown as unverified.
   const selfNamed = txn.client_kind === 'dcr'
@@ -280,7 +334,8 @@ function Consent({
               <p className="mt-6 px-4 text-center type-footnote text-balance text-label-2">{txn.resource.description}</p>
             </Rise>
           )}
-          {reads.length > 0 && (
+          {grouped && <GroupedTools tools={tools} who={who} rest={txn.resource.name} />}
+          {!grouped && reads.length > 0 && (
             <Rise delay={0.26} className="mt-7">
               <Section header={t('consent.reads', { assistant: who })} className="mt-0" id="consent-reads">
                 {reads.map((tool) => (
@@ -289,7 +344,7 @@ function Consent({
               </Section>
             </Rise>
           )}
-          {writes.length > 0 && (
+          {!grouped && writes.length > 0 && (
             <Rise delay={0.3} className="mt-7">
               <Section header={t('consent.writes', { assistant: who })} footer={t('consent.writes.footer')} className="mt-0" id="consent-writes">
                 {writes.map((tool) => (
@@ -349,6 +404,113 @@ function Consent({
           </Button>
         </div>
       </footer>
+    </>
+  )
+}
+
+/** groupsOf splits the tools by their `group`, in the order the server sent them; a tool without one goes last (named as the resource). */
+function groupsOf(tools: ConsentTool[]) {
+  const out: { name: string; tools: ConsentTool[] }[] = []
+  for (const tool of tools) {
+    const name = tool.group ?? ''
+    let g = out.find((x) => x.name === name)
+    if (!g) out.push((g = { name, tools: [] }))
+    g.tools.push(tool)
+  }
+  return [...out.filter((g) => g.name), ...out.filter((g) => !g.name)]
+}
+
+/** inGroup lists a group's reads first, then its writes. */
+const inGroup = (tools: ConsentTool[]) => [...tools.filter((x) => x.access !== 'write'), ...tools.filter((x) => x.access === 'write')]
+
+/**
+ * GroupedTools is the tools of a resource that holds several services: one collapsible row per service (closed to
+ * start with: dozens of rows open would be unreadable) with how many tools it has and how many change something, under
+ * a note that names the services that can act. Opened, a service lists its tools like the plain screen does.
+ */
+function GroupedTools({ tools, who, rest }: { tools: ConsentTool[]; who: string; rest: string }) {
+  const { t } = useTranslation()
+  const lang = useLang()
+  const { consent } = useApp()
+  const GroupTile = consent.GroupTile
+  const groups = groupsOf(tools)
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set())
+  const acting = groups.filter((g) => g.name && g.tools.some((x) => x.access === 'write')).map((g) => g.name)
+  const list = new Intl.ListFormat(lang, { type: 'conjunction', style: 'long' }).format(acting)
+  const toggle = (name: string) =>
+    setOpen((s) => {
+      const next = new Set(s)
+      if (!next.delete(name)) next.add(name)
+      return next
+    })
+  return (
+    <>
+      {acting.length > 0 && (
+        <Rise delay={0.26}>
+          <div role="note" className="mt-6 flex gap-3 rounded-lg bg-accent-tint px-4 py-3.5 text-start">
+            <span aria-hidden className="mt-0.5 inline-flex size-[30px] shrink-0 items-center justify-center rounded-sm bg-accent text-white">
+              <PencilLine className="size-[18px]" strokeWidth={2.2} />
+            </span>
+            <div className="min-w-0">
+              <p className="type-headline">{t('consent.writes', { assistant: who })}</p>
+              <p className="mt-0.5 type-footnote text-label">
+                {t('consent.group.acts.text', { services: list })} {t('consent.writes.footer')}
+              </p>
+            </div>
+          </div>
+        </Rise>
+      )}
+      <Rise delay={0.3} className="mt-7">
+        <Section className="mt-0" id="consent-groups">
+          {groups.map((g, i) => {
+            const writes = g.tools.filter((x) => x.access === 'write').length
+            const isOpen = open.has(g.name)
+            const panel = `consent-group-${i}`
+            return (
+              <div key={g.name} className={cn(i > 0 && 'hairline-t')}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={panel}
+                  onClick={() => toggle(g.name)}
+                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2.5 text-start transition-colors duration-75 hover:bg-[color-mix(in_srgb,var(--row-pressed)_45%,transparent)] active:bg-[var(--row-pressed)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                >
+                  {GroupTile && g.name && <GroupTile group={g.name} />}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="type-body">{g.name || rest}</span>
+                    <span className="type-subheadline text-label-2">
+                      {t('consent.group.tools', { count: g.tools.length })} · {writes > 0 ? t('consent.group.writes', { count: writes }) : t('consent.group.readonly', { count: g.tools.length })}
+                    </span>
+                  </span>
+                  <motion.span aria-hidden className="flex shrink-0 text-label-3" initial={false} animate={{ rotate: isOpen ? 180 : 0 }} transition={spring.smooth}>
+                    <ChevronDown className="size-4" strokeWidth={2.5} />
+                  </motion.span>
+                </button>
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      key="tools"
+                      id={panel}
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={spring.smooth}
+                      className="overflow-hidden"
+                    >
+                      <div className="ms-4 hairline-t" />
+                      <div className="bg-[color-mix(in_srgb,var(--fill)_35%,transparent)]">
+                        {inGroup(g.tools).map((tool) => (
+                          <ToolRow key={tool.name} tool={tool} />
+                        ))}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )
+          })}
+        </Section>
+      </Rise>
     </>
   )
 }

@@ -14,6 +14,8 @@ export {
   type AppSlots,
   type CardSlotProps,
   type ConnectSlots,
+  type ConsentSlots,
+  type ExtraCard,
   type LiveMode,
   type Resource,
   type ResourceTileProps,

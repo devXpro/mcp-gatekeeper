@@ -145,7 +145,8 @@ Some Go options change what the screens may do. Keep both sides in step:
 | the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
 | an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link |
 
-A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}`. Use
+A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}` (and, for a card drawn differently,
+`title?`, `connectOff?`, `connectNote?`: see `ui/README.md`). Use
 `oauth.ResourceURL(site.PublicURL, paths, id)` for `mcp_url`. A member sees only the enabled resources, and an off
 one with `listed: true`; an off resource always shows its card without the body (no address, assistant buttons or
 connections), so only `Badge`, `Note` and `End` fill it.

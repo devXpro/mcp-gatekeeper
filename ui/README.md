@@ -124,6 +124,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `ResourceTile` | A resource's icon (`{id, size: 'sm' \| 'md' \| 'lg', className}`); build it on `ResourceTile` with your own `icon` and `color`. | `ResourceTile` |
 | `useBadges` | A hook `(me) => ({ [tabId]: true })`: red dots on tabs. | no dots |
 | `connect` | Slots of each connect card, see below. | none |
+| `consent` | `{ GroupTile?, emptyTo? }`: the consent screen's slots, see [The consent screen](#the-consent-screen). | none |
 | `setupDoneTo` | Where the first-run setup link lands. | `/connect` |
 | `usePermissions` | The application's permission catalog (`people.Options.Permissions`), see below. | none: no access pickers |
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
@@ -147,6 +148,26 @@ opens by itself, with its card, when the person returns to the page after pressi
 connection of that card appears (kept in memory only), and `/connect?connected#<resource id>` opens that card and its
 block. `BodyEnd` stays outside the section.
 
+Beyond the slots above, a card can be drawn differently through its `Resource` (`resources` or `extra`):
+- `title`: the card's heading, when it differs from `name`. `name` stays what Claude's add dialog (the link's
+  `connectorName`) and the ChatGPT sheet carry; with a `title` the ChatGPT sheet's step 2 also asks to enter that name, in a
+  copy field of its own above the address's (`connect.chatgpt.sheet.step2.named`, `connect.name`, `connect.chatgpt.sheet.url`).
+- `connectNote`: an i18n key (`{{name}}` is `name`) for a line above the address, e.g. what the assistants call the connector.
+- `connectOff`: an i18n key; set, both assistant buttons are off (no link, no click, no copy, no connect flow; on a phone
+  the ChatGPT button is `disabled`) and the text stands in place of the footnote under them, saying why. The address
+  stays visible and copyable.
+
+`BodyStart` is drawn inside an opened card before the connect block, after a hairline; end it with `<CardDivider />`.
+`extra(account)` returns `{ resource, heading?, introKey? }` (or nothing): one more card after the list, with the header,
+slots, connect block and connections (those of `resource.id`) of every other card, shown to everyone who sees the page
+(it is not filtered like `resources`; its body, like any card's, only while `resource.enabled`). `heading` (already translated) stands above it, a hairline when absent; `introKey` is
+the i18n key of the page's sub-text while it shows, in place of `connect.intro`. `/connect#<resource.id>` opens it like any
+card. Without `extra` the page is as before.
+
+The copy field (`CopyField`, in every card and in the ChatGPT sheet) stacks by its own width: from 640 px of box the value
+and the button share a line, narrower the value (13 px, never split at a slash) has its own line and the button spans the
+box below it.
+
 **ChatGPT on phones and tablets.** The ChatGPT app takes every link to chatgpt.com, and it cannot add connectors (those
 are added on ChatGPT's website only). So on a phone or tablet (iOS, iPadOS, Android; `isPhoneOrTablet()` in
 `ui/src/lib/device.ts`: the user agent, with touch points for an iPad that sends a Mac user agent) the "Connect in
@@ -156,6 +177,22 @@ sign-in) and does not navigate. The footnote under the buttons becomes `connect.
 one). "chatgpt.com" is plain text on purpose. On a computer nothing changes: the link, the copied address and the toast.
 Claude is the same everywhere. The wording, ChatGPT's menu names included, is in the `connect.chatgpt.sheet.*` strings, so
 you can follow ChatGPT's changes by overriding them in `strings`.
+
+### The consent screen
+
+`GET /api/oauth/txn/{txn}` lists the resource's tools; a tool may carry `group` (`core.ToolInfo.Group`: the service a tool
+of a resource that holds several services belongs to). Then the screen groups by it:
+- the callout «assistant will be able to act for you» names the groups that have a write tool (`consent.group.acts.text`);
+- one collapsible row per group, closed to start with, in the order the server sent them: its name, a count line
+  («3 tools · 1 changes things», or «… · read only») with the plural forms of every language
+  (`consent.group.tools|writes|readonly`), and a chevron; opened, the group lists its tools like the plain screen, reads
+  first, then writes. The group's name is the label as sent; a tool without a group is listed under the resource's name.
+- `consent: { GroupTile?, emptyTo? }` on `GatekeeperApp`/`AppProvider`: `GroupTile` (`({ group }) => node`) is the icon on
+  each group's header (none without it); `emptyTo` is where an empty resource sends the person (default `/connect`).
+
+A resource whose tools carry no `group` is the plain screen (reads, then writes), exactly as before. A resource with no tools at all (a
+connector that holds what the person ticked, with nothing ticked) shows «Nothing is ticked yet»: no Allow, a link to `emptyTo`
+(`consent.disabled.open`) and a Cancel that sends `POST …/deny` and follows its redirect, as Deny does.
 
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` (and `?me=1` after
 "delete my account") outside the shell;

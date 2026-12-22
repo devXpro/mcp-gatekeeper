@@ -37,6 +37,18 @@ export interface Resource {
   /** on for the account: a member sees only these; the card's body shows only for these */
   enabled: boolean
   /**
+   * the card's heading when it differs from the connector's name (`name`): the name is what the assistant's add dialog
+   * and the ChatGPT sheet carry, the title is what the card says. Set, the ChatGPT sheet also asks for the name.
+   */
+  title?: string
+  /**
+   * an i18n key: the assistant buttons are off (not links, not clickable) and this text stands in place of the hint under
+   * them, saying why (the connector would hold nothing). The address stays copyable.
+   */
+  connectOff?: string
+  /** an i18n key (`{{name}}` is the connector's name): a line above the address, e.g. what the assistants call it */
+  connectNote?: string
+  /**
    * shown to a member too while off, still without the body: the application has something left for them on the card
    * (a multi-module hub: signing out of a personal service switched off while they were signed in)
    */
@@ -55,6 +67,15 @@ export interface CardSlotProps {
   owner: boolean
 }
 
+/** The card `ConnectSlots.extra` returns. */
+export interface ExtraCard {
+  resource: Resource
+  /** the heading above the card (already translated); none: a hairline stands in its place */
+  heading?: string
+  /** an i18n key for the page's sub-text while this card is shown, in place of `connect.intro` */
+  introKey?: string
+}
+
 export interface ConnectSlots {
   /** the right of a card's title row (a multi-module hub: the status pill) */
   Badge?: ComponentType<CardSlotProps>
@@ -62,6 +83,15 @@ export interface ConnectSlots {
   Note?: ComponentType<CardSlotProps>
   /** the i18n key of the footnote under the assistant buttons; undefined keeps "connect.hint" */
   hintKey?: (resource: Resource, owner: boolean) => string | undefined
+  /** inside the card's body, before the connect block (the address, the assistant buttons), after a hairline; end it with `<CardDivider />` */
+  BodyStart?: ComponentType<CardSlotProps>
+  /**
+   * one more card after the list, under its own heading, for a resource the account does not list (a connector of its
+   * own, made of the others). Called with the account on every render; undefined shows nothing. The card has the
+   * header, slots and connect block of every other card, and its connections are those of `resource.id`. It is shown
+   * to everyone who sees the page (not filtered like `resources`); its body, as any card's, only while it is `enabled`.
+   */
+  extra?: (account: Account) => ExtraCard | undefined
   /** inside the card's body, after the connections (a multi-module hub: the owner's Setup row and its sheet) */
   BodyEnd?: ComponentType<CardSlotProps>
   /** at the card's end, shown also when the resource is off (a multi-module hub: the owner's on/off switch) */
@@ -84,6 +114,17 @@ export interface ConnectSlots {
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }
 
+/** The consent screen's slots. */
+export interface ConsentSlots {
+  /**
+   * the icon of a section of tools (`ConsentTool.group`, the label as the server sent it) on the collapsible section
+   * header; without it the header has no icon
+   */
+  GroupTile?: ComponentType<{ group: string }>
+  /** where an empty resource sends the person: the application's services page; default `/connect` */
+  emptyTo?: string
+}
+
 export interface AppSlots {
   tabs: TabDef[]
   /** the resources of the account, from GET /api/account (a multi-module hub: `account.modules`) */
@@ -97,6 +138,7 @@ export interface AppSlots {
   /** the application gave `useTabs`: "/" waits for the account, then lands on the first visible tab */
   dynamicTabs: boolean
   connect: ConnectSlots
+  consent: ConsentSlots
   /** where "Get started" leads after the first-run setup link (a multi-module hub: "/admin") */
   setupDoneTo: string
   /** the application gave a permission catalog: invites and the member detail offer access and a term */

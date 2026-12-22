@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/button'
 import { CopyField } from '../../components/ui/copy'
 import { Sheet } from '../../components/ui/sheet'
+import { useLang } from '../../i18n'
+import { quote } from '../../lib/format'
 
 // The ChatGPT sheet of phones and tablets: ChatGPT's app takes every link to chatgpt.com and cannot add connectors
 // (they are added only on the website), so "Connect in ChatGPT" shows where to go and the address to paste. The ChatGPT
@@ -24,9 +26,13 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
   )
 }
 
-/** ChatGPTSheet tells a person on a phone or tablet how to add a service to ChatGPT, with its address to copy. */
-export function ChatGPTSheet({ open, address, onClose }: { open: boolean; address: string; onClose: () => void }) {
+/**
+ * ChatGPTSheet tells a person on a phone or tablet how to add a service to ChatGPT, with its address to copy. With a
+ * `name`, step 2 also asks to enter that name, in a copy field of its own above the address's.
+ */
+export function ChatGPTSheet({ open, address, name, onClose }: { open: boolean; address: string; name?: string; onClose: () => void }) {
   const { t } = useTranslation()
+  const lang = useLang()
   return (
     <Sheet
       open={open}
@@ -44,8 +50,15 @@ export function ChatGPTSheet({ open, address, onClose }: { open: boolean; addres
       <ol className="mt-4 flex flex-col gap-4">
         <Step n={1}>{t('connect.chatgpt.sheet.step1')}</Step>
         <Step n={2}>
-          <p>{t('connect.chatgpt.sheet.step2')}</p>
-          <CopyField className="mt-2.5" value={address} label={t('connect.address')} />
+          <p>{name ? t('connect.chatgpt.sheet.step2.named', { name: quote(name, lang) }) : t('connect.chatgpt.sheet.step2')}</p>
+          {name && (
+            <>
+              <p className="mt-3 px-1 pb-1.5 type-footnote text-label-2">{t('connect.name')}</p>
+              <CopyField value={name} label={t('connect.name')} />
+              <p className="mt-3 px-1 pb-1.5 type-footnote text-label-2">{t('connect.chatgpt.sheet.url')}</p>
+            </>
+          )}
+          <CopyField className={name ? undefined : 'mt-2.5'} value={address} label={t('connect.address')} />
         </Step>
         <Step n={3}>{t('connect.chatgpt.sheet.step3')}</Step>
       </ol>

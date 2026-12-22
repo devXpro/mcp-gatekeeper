@@ -76,6 +76,8 @@ export function ConnectPage() {
   // everything the hub offers the family.
   const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
   const empty = app.connect.empty?.(me)
+  // One more card after the list, under its own heading (a connector made of the others), when the application has one.
+  const extra = account.data ? app.connect.extra?.(account.data) : undefined
 
   // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
   // it is on the page. Nothing is remembered across page loads.
@@ -156,7 +158,7 @@ export function ConnectPage() {
     settle.current = ''
     scrollToTop(cardOf(id))
   }
-  const shown = resources.some((m) => m.id === target)
+  const shown = resources.some((m) => m.id === target) || extra?.resource.id === target
   useEffect(() => {
     if (!shown || scrolledTo.current === target) return
     scrolledTo.current = target
@@ -179,7 +181,7 @@ export function ConnectPage() {
         />
       ) : (
         <>
-          <p className="-mt-3 mb-6 px-1 type-subheadline text-label-2">{t('connect.intro')}</p>
+          <p className="-mt-3 mb-6 px-1 type-subheadline text-label-2">{t(extra?.introKey ?? 'connect.intro')}</p>
           {resources.map((m, i) => (
             <motion.div
               key={m.id}
@@ -204,6 +206,31 @@ export function ConnectPage() {
               />
             </motion.div>
           ))}
+          {extra && (
+            <motion.div
+              key={extra.resource.id}
+              data-resource={deepLinks ? extra.resource.id : undefined}
+              className={['mt-8', deepLinks && DEEP_LINK_MARGIN].filter(Boolean).join(' ')}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ ...spring.smooth, delay: 0.04 * resources.length }}
+            >
+              {extra.heading ? <h2 className="px-4 pb-2 type-subheadline text-label-2">{extra.heading}</h2> : <div aria-hidden className="mx-4 mb-8 hairline-t" />}
+              <ServiceCard
+                resource={extra.resource}
+                owner={owner}
+                meId={me?.person.id ?? ''}
+                connections={(connections.data ?? []).filter((c) => resourceOf(c) === extra.resource.id)}
+                connectionsLoading={connections.isPending}
+                open={collapsible ? opened.has(extra.resource.id) : undefined}
+                onToggle={() => toggle(extra.resource.id)}
+                onOpened={() => onOpened(extra.resource.id)}
+                blockOpen={collapsibleConnect ? blocksOpen.has(extra.resource.id) : undefined}
+                onBlockToggle={() => toggleBlock(extra.resource.id)}
+                onFlowStart={(known) => startFlow(extra.resource.id, known)}
+              />
+            </motion.div>
+          )}
         </>
       )}
     </Page>
@@ -241,7 +268,9 @@ function ServiceCard({
 }) {
   const { t } = useTranslation()
   const { ResourceTile, connect: slots } = useApp()
-  const { Badge, Note, BodyEnd, End } = slots
+  const { Badge, Note, BodyStart, BodyEnd, End } = slots
+  const heading = m.title ?? m.name
+  const off = m.connectOff
   const panelId = useId()
   const blockId = useId()
   const collapsible = open !== undefined
@@ -266,6 +295,7 @@ function ServiceCard({
 
   const assistants = (
     <div className="px-4 pt-3 pb-4">
+      {m.connectNote && <p className="px-1 pb-3 type-footnote text-label-2">{t(m.connectNote, { name: m.name })}</p>}
       <p className="px-1 pb-1.5 type-footnote text-label-2">{t('connect.address')}</p>
       <CopyField value={m.mcp_url} label={t('connect.address')} onCopied={() => toast(t('common.copied'))} />
       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -274,6 +304,7 @@ function ServiceCard({
             variant="tinted"
             size="md"
             onClick={showSheet}
+            disabled={!!off}
             aria-haspopup="dialog"
             icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
           >
@@ -281,26 +312,24 @@ function ServiceCard({
           </Button>
         ) : (
           <ButtonAnchor
-            href={CHATGPT_URL}
+            {...(off ? { role: 'link', 'aria-disabled': true } : { href: CHATGPT_URL, onClick: () => copyAndOpen('chatgpt') })}
             variant="tinted"
             size="md"
-            onClick={() => copyAndOpen('chatgpt')}
             icon={<AssistantTile assistant="chatgpt" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
           >
             {t('connect.chatgpt')}
           </ButtonAnchor>
         )}
         <ButtonAnchor
-          href={claudeConnectorLink(m.name, m.mcp_url)}
+          {...(off ? { role: 'link', 'aria-disabled': true } : { href: claudeConnectorLink(m.name, m.mcp_url), onClick: () => copyAndOpen('claude') })}
           variant="tinted"
           size="md"
-          onClick={() => copyAndOpen('claude')}
           icon={<AssistantTile assistant="claude" size="sm" className="size-6 rounded-[7px] [&_svg]:size-4" />}
         >
           {t('connect.claude')}
         </ButtonAnchor>
       </div>
-      <p className="mt-2.5 px-1 type-footnote text-label-2">{t(slots.hintKey?.(m, owner) ?? (phoneDevice ? 'connect.hint.phone' : 'connect.hint'))}</p>
+      <p className="mt-2.5 px-1 type-footnote text-label-2">{t(off ?? slots.hintKey?.(m, owner) ?? (phoneDevice ? 'connect.hint.phone' : 'connect.hint'))}</p>
     </div>
   )
   const list = <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
@@ -313,7 +342,7 @@ function ServiceCard({
   }
 
   return (
-    <Section className="mt-0" label={m.name}>
+    <Section className="mt-0" label={heading}>
       <div
         onClick={collapsible ? onHeaderClick : undefined}
         className={cn(
@@ -332,13 +361,13 @@ function ServiceCard({
                   onClick={onToggle}
                   aria-expanded={open}
                   aria-controls={panelId}
-                  aria-label={t('connect.toggle', { name: m.name })}
+                  aria-label={t('connect.toggle', { name: heading })}
                   className="text-start focus-visible:outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-accent"
                 >
-                  {m.name}
+                  {heading}
                 </button>
               ) : (
-                m.name
+                heading
               )}
             </h2>
             {Badge && <Badge resource={m} owner={owner} />}
@@ -365,6 +394,7 @@ function ServiceCard({
               className="overflow-hidden"
             >
               <CardDivider />
+              {BodyStart && <BodyStart resource={m} owner={owner} />}
               {blockOpen === undefined ? (
                 <>
                   {assistants}
@@ -388,7 +418,7 @@ function ServiceCard({
         </AnimatePresence>
         {End && <End resource={m} owner={owner} />}
       </Collapse>
-      <ChatGPTSheet open={sheet} address={m.mcp_url} onClose={() => setSheet(false)} />
+      <ChatGPTSheet open={sheet} address={m.mcp_url} name={m.title && m.title !== m.name ? m.name : undefined} onClose={() => setSheet(false)} />
     </Section>
   )
 }
@@ -513,6 +543,7 @@ function Connections({ resource: m, connections, loading, owner, meId }: { resou
                 <Row
                   leading={<AssistantTile assistant={c.assistant} size="sm" />}
                   iconInset
+                  subtitleLines={0}
                   title={nameOf(c)}
                   subtitle={[
                     owner && !mine ? c.person.name : undefined,

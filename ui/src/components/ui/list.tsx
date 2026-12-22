@@ -68,8 +68,8 @@ export interface RowProps {
   titleClassName?: string
   'aria-label'?: string
   'aria-current'?: ComponentProps<'a'>['aria-current']
-  /** subtitle lines before an ellipsis; 1 keeps rows a fixed 60 px (no layout shift when a list loads) */
-  subtitleLines?: 1 | 2
+  /** subtitle lines before an ellipsis (0: all of them); 1 keeps rows a fixed 60 px (no layout shift when a list loads) */
+  subtitleLines?: 0 | 1 | 2
   /** let a long title wrap instead of ending in an ellipsis */
   wrap?: boolean
 }
@@ -110,7 +110,7 @@ export function Row({
         >
           {title}
         </span>
-        {subtitle && <span className={cn('type-subheadline text-label-2', subtitleLines === 1 ? 'truncate' : 'line-clamp-2')}>{subtitle}</span>}
+        {subtitle && <span className={cn('type-subheadline text-label-2', subtitleLines === 1 ? 'truncate' : subtitleLines === 2 && 'line-clamp-2')}>{subtitle}</span>}
       </span>
       {trailing && <span className="flex max-w-[62%] min-w-0 shrink-0 items-center justify-end gap-2 type-body text-label-2">{trailing}</span>}
       {chevron && <ChevronRight aria-hidden className="size-4 shrink-0 text-label-3 rtl:-scale-x-100" strokeWidth={2.5} />}
