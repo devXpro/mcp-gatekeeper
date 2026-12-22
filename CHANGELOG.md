@@ -6,11 +6,47 @@ API).
 
 ## [Unreleased]
 
-For applications with an Android app next to the iPhone one: app connect can now prove the Android app genuine, as
-App Attest does for iOS. Additive: without the new option nothing changes, byte for byte.
+## [0.11.0] - 2026-12-22
+
+For applications whose one resource is made of several services (a multi-module hub's «one connector» for the services
+each person ticked), and for applications with an Android app next to the iPhone one (app connect can now prove the
+Android app genuine, as App Attest does for iOS). Additive: an application that uses none of the new options, and a
+catalog or a tool without the new fields, sees no change in the server's answers, byte for byte; the three look
+changes of the UI package are under Changed.
 
 ### Added
 
+- **`core.ToolInfo.Group`**: the section the consent screen lists a tool under, e.g. the service a tool of a resource
+  that holds several services belongs to. The consent view carries it as each tool's `group`; empty means no sections,
+  and the view has no `group` member, as before.
+- **`core.PersonalResources`**, an optional interface of the `core.ResourceCatalog`: `ResourceFor(ctx, person, id)`
+  describes a resource as one person sees it, for a resource whose content depends on who connects it. The consent view
+  (`GET /api/oauth/txn/{txn}`) shows it in place of `Resource`, for every resource of the catalog, after every other
+  check has passed (`core.ErrNotFound` is the 404 of a resource that cannot be connected). Nothing else reads it. The
+  gatekeeper finds the interface by a type assertion on the very `Catalog` value: pass it itself, never a wrapper.
+- **`mcpguard.Guard.TryAdmit(info, id)`**: an in-flight place in resource `id` for the holder of `info`, writing no
+  `429`; `ok` is false when none is free and the caller answers in its own way. For a door whose one call goes on to
+  another resource (a bundle's tool call to one module), so that the call holds a place there as a call of that
+  resource's own door would and the two doors share its places. `release` can be called twice.
+- **UI, consent by service.** Tools that carry a `group` are listed one collapsible row per group, closed to start
+  with: its name, a count line («3 tools · 1 changes things», or «... · read only», with the plural forms of every
+  language) and the tools, reads before writes. A callout names the groups that can change things. A resource without
+  groups looks as before. A resource with no tools shows «Nothing is ticked yet»: no Allow, a link to
+  `consent.emptyTo` (default `/connect`) and a Cancel that answers deny. `consent.GroupTile` draws a group's icon;
+  `consent.Description({ resource })` replaces the line under the title with the application's own (e.g. localised)
+  text. `ConsentTool.group` is in the TypeScript types.
+- **UI, the connect page's extra card.** `connect.extra(account)` draws one more card after the list, under its own
+  heading and with its own page sub-text (`introKey`), for a connector of the application's own that is made of the
+  others; `connect.useExtra(account)` does the same from a hook that can read the application's data and re-renders
+  with it; `connect.BodyStart` draws inside an opened card before the connect block; `connect.resourceName(id)` names a
+  connection's resource that the account does not list (the member sheet, the revoke confirmation, the recovery
+  notice). New optional `Resource` fields: `title` (the card's heading, when it differs from the connector's `name`),
+  `connectNote` (a line above the address) and `connectOff` (the assistant buttons are off, the reason stands in place
+  of the hint under them; the address stays copyable).
+- **UI, the ChatGPT sheet names the connector.** For a card with a `title` the sheet's second step also asks for the
+  name, in a copy field of its own above the address's. Without a title: as before.
+- New strings in all 14 languages (`connect.name`, `connect.chatgpt.sheet.step2.named`, `connect.chatgpt.sheet.url`,
+  `consent.empty.*`, `consent.group.*`).
 - **Android Key Attestation at the app connect exchange** (`auth.Options.AndroidAttest`, `auth.AndroidAttest`,
   `auth.AndroidApp`; needs `AppConnect`): a body with `"attestation_format": "android-key"` carries the
   `certificate_chain` of a Keystore key whose attestation challenge is the same client data hash as App Attest's. The
@@ -21,6 +57,18 @@ App Attest does for iOS. Additive: without the new option nothing changes, byte 
   be set; discovery reports `android_key_attestation` while set; the exchange's audit entry adds `attested_app` (the
   package) and `attestation_format`. `auth.ParseAndroidStatusList` reads Google's revocation list for
   `AndroidAttest.Revoked`; the gatekeeper fetches nothing. Docs: NATIVE.md, SECURITY.md, EMBEDDING.md, OPERATIONS.md.
+
+### Changed
+
+- **UI, the address stacks by its own width.** The copy field (in every connect card and in the ChatGPT sheet) puts the
+  address and its button on one line from 640 px of the box's own width (a container query); narrower, the address
+  (13 px, broken only after a slash) has a line of its own and the button spans the box below it, so a long address is
+  never cut or pushed out of a phone.
+- **UI, connection rows wrap.** A connection's subtitle («last used 12 min ago») is no longer clamped to one line, so
+  it wraps on a phone instead of being cut.
+- **UI, a resource with no tools** shows the «Nothing is ticked yet» screen on the consent page, without Allow. Before,
+  it showed Allow over an empty list. The server gives no other signal, so this holds for any resource whose tool list
+  is empty or null.
 
 ## [0.10.1] - 2026-12-16
 
@@ -595,7 +643,9 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0

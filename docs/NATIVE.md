@@ -1,7 +1,7 @@
 # Native clients, device links, recovery links and sessions
 
 **Status: implemented in v0.5.0; [app connect](#app-connect) in v0.6.0; [Android Key
-Attestation](#android-key-attestation) unreleased.** This is the contract that the backend, the UI package, an embedding application
+Attestation](#android-key-attestation) since v0.11.0.** This is the contract that the backend, the UI package, an embedding application
 and a native app are built against, so every endpoint here is given with its method, path, JSON, status and error
 codes.
 
@@ -45,7 +45,7 @@ comes from the embedding application's options.
 | Discovery fields | The gatekeeper's part of an application's discovery document | `(*auth.Auth).Discovery()` | a helper, serves nothing |
 | App connect (v0.6.0) | A native app connects through the site's web page in a system browser sheet: the person approves with their passkey, the app exchanges a one-time code with its PKCE verifier for a device link | `auth.Options.AppConnect` | off |
 | App Attest (v0.6.0) | The app connect exchange takes a code only from a genuine copy of an allowed iOS app, proven by Apple's App Attest and verified offline | `auth.Options.AppAttest` (needs `AppConnect`) | unset |
-| Android Key Attestation (unreleased) | The app connect exchange also takes a code from a genuine copy of an allowed Android app, proven by the phone's secure hardware and verified offline | `auth.Options.AndroidAttest` (needs `AppConnect`) | unset |
+| Android Key Attestation (v0.11.0) | The app connect exchange also takes a code from a genuine copy of an allowed Android app, proven by the phone's secure hardware and verified offline | `auth.Options.AndroidAttest` (needs `AppConnect`) | unset |
 | Deleting your own account (v0.10.0) | A signed-in person deletes their own account with `DELETE /api/me`; `self_delete` on `GET /api/account` says whether they may | `people.Options.SelfDelete` | off |
 
 With every option off, every existing answer is v0.4.3's, byte for byte, and the browser's cookie path never changes.
@@ -917,7 +917,7 @@ the uncompressed point, and that is what this code checks.
 
 ### Android Key Attestation
 
-**Unreleased, `auth.Options.AndroidAttest`** (it needs `AppConnect`; `auth.New` refuses it without). The same
+**Since v0.11.0, `auth.Options.AndroidAttest`** (it needs `AppConnect`; `auth.New` refuses it without). The same
 protection as [App Attest](#app-attest), for an Android app: the exchange hands a device link only to a genuine copy
 of an allowed Android app, on a phone whose secure hardware vouches for it. The app proves itself with
 [Android Key Attestation](https://developer.android.com/privacy-and-security/security-key-attestation): it generates
@@ -2032,7 +2032,7 @@ client-side navigation, which would skip that check: its `?next=` refuses `/conn
 
 ## Versioning and upgrade notes
 
-### Unreleased
+### v0.11.0
 
 - **Added:** [Android Key Attestation](#android-key-attestation) at the app connect exchange
   (`auth.Options.AndroidAttest`, `auth.AndroidAttest`, `auth.AndroidApp`, needs `AppConnect`):

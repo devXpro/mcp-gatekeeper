@@ -795,7 +795,7 @@ a read returns) and pass `store/storetest`.
 
 **Proving the app is genuine at app connect.** With `AppConnect` on, the exchange that hands the app its device link
 can require an attestation: Apple's App Attest for an iPhone app (`AppAttest`), Android Key Attestation for an Android
-app (`AndroidAttest`, unreleased), or both. Each is verified offline against roots built into the gatekeeper
+app (`AndroidAttest`, v0.11.0), or both. Each is verified offline against roots built into the gatekeeper
 ([NATIVE.md](NATIVE.md#app-attest), [NATIVE.md](NATIVE.md#android-key-attestation)). Revocation of Android
 attestation keys is yours to supply; the gatekeeper never fetches the list:
 

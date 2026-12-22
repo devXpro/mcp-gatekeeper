@@ -199,7 +199,7 @@ iOS app, proven by Apple's App Attest ([NATIVE.md](NATIVE.md#app-attest)):
 
 ### Android Key Attestation
 
-With `auth.Options.AndroidAttest` (it needs `AppConnect`; unreleased) the exchange also takes a code from a genuine
+With `auth.Options.AndroidAttest` (it needs `AppConnect`; since v0.11.0) the exchange also takes a code from a genuine
 copy of an allowed Android app, proven by the phone's secure hardware ([NATIVE.md](NATIVE.md#android-key-attestation)):
 
 - `Apps` lists the allowed apps by package and the SHA-256 of their signing certificates. With Play App Signing, take

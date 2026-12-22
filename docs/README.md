@@ -35,7 +35,7 @@ Start with the [main README](../README.md) for what MCP Gatekeeper is and a shor
   restarts, logs and audit, settings that must stay stable, the tunnel, upgrade notes per version, development and
   CI.
 - **[NATIVE.md](NATIVE.md):** native clients (v0.5.0, app connect and App Attest since v0.6.0, Android Key
-  Attestation unreleased): the session
+  Attestation since v0.11.0): the session
   transport for native apps, the sessions list, device links, recovery links, app connect, the app authenticator's
   exact bytes, discovery, link formats, and their threats.
 
