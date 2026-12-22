@@ -7,7 +7,7 @@ API).
 ## [Unreleased]
 
 UI only; the Go module is unchanged. Additive for the API: an application that passes no new option sees no change but
-the step-up sheet's words and glyph and the four look fixes under Changed and Fixed.
+the step-up sheet's words and glyph and the three look fixes under Changed and Fixed.
 
 ### Added
 
