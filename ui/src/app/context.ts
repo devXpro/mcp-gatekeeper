@@ -175,6 +175,14 @@ export interface AppSlots {
   useInvitesDisabled: () => string | null | undefined
   /** the application's native app: /connect-app, and «Открыть в приложении» and «Скачать в App Store» on an iPhone or iPad */
   appLinks: AppLinks | null
+  /** called as a hook by every Avatar: a person's own colour, or undefined for the tile colour picked from the id */
+  usePersonColor: () => (id: string) => PersonColor | undefined
+}
+
+/** PersonColor is a person's avatar fill: any CSS colour, one for light and one for dark mode. */
+export interface PersonColor {
+  light: string
+  dark: string
 }
 
 /** LiveMode: 'sse' (EventSource) or 'poll' (long-polling, e.g. behind a Cloudflare quick tunnel). */

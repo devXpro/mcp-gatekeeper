@@ -1,4 +1,6 @@
 import { Blocks, type LucideIcon } from 'lucide-react'
+import { useContext, type CSSProperties } from 'react'
+import { AppContext } from '../../app/context'
 import { brand } from '../../config'
 import { cn } from '../../lib/cn'
 import { hasVisibleCharacter } from '../../lib/names'
@@ -78,19 +80,32 @@ export function AppIcon({ size = 72, className }: { size?: number; className?: s
   )
 }
 
-/** Avatar is a person's initials on a tile colour picked from their id. */
+/** No application around the avatar (a test, a custom setup): the tile colour picked from the id. */
+const tileColors = () => () => undefined
+
+/**
+ * Avatar is a person's initials on their colour: the application's (`usePersonColor`, a multi-module hub: its people
+ * palette), else a tile colour picked from their id.
+ */
 export function Avatar({ id, name, size = 40, className }: { id: string; name: string; size?: number; className?: string }) {
+  const usePersonColor = useContext(AppContext)?.usePersonColor ?? tileColors
+  const own = usePersonColor()(id)
   const letters = name
     .split(/\s+/)
     .filter(hasVisibleCharacter)
     .slice(0, 2)
     .map((w) => w[0]?.toUpperCase())
     .join('')
+  const fill = own && ({ '--avatar-light': own.light, '--avatar-dark': own.dark } as CSSProperties)
   return (
     <span
       aria-hidden
-      className={cn('inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white', TILE_BG[tileColor(id)], className)}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}
+      className={cn(
+        'inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white',
+        own ? 'bg-[var(--avatar-light)] dark:bg-[var(--avatar-dark)]' : TILE_BG[tileColor(id)],
+        className,
+      )}
+      style={{ ...fill, width: size, height: size, fontSize: Math.round(size * 0.4) }}
     >
       {letters || '?'}
     </span>

@@ -105,7 +105,7 @@ describe('sessions', () => {
     const confirm = await screen.findByRole('alertdialog', { name: 'Выйти на «AI Family Hub на iPhone»?' })
     await userEvent.click(within(confirm).getByRole('button', { name: 'Выйти' }))
     const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-    expect(stepUp).toHaveTextContent('Чтобы завершить вход на другом устройстве, нужен Face ID или Touch ID.')
+    expect(stepUp).toHaveTextContent('Чтобы завершить вход на другом устройстве, нужен ключ входа.')
     await userEvent.click(within(stepUp).getByRole('button', { name: /Подтвердить/ }))
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Выйти: AI Family Hub на iPhone' })).toBeNull())

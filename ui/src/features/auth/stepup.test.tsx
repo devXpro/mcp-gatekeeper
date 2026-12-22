@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../lib/api'
 import type * as Passkeys from '../../lib/passkeys'
+import { ANDROID, IPAD, IPHONE, MAC, resetAgent, useAgent, WINDOWS } from '../../test/platform'
 import { StepUpProvider, useStepUp } from './stepup'
 
 // The browser's passkey prompt is out of reach in jsdom: the assertion comes back at once.
@@ -48,7 +49,10 @@ describe('withStepUp', () => {
     fetchMock.mockReset()
     vi.stubGlobal('fetch', fetchMock)
   })
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    resetAgent()
+  })
 
   it('passes through when no step-up is needed', async () => {
     const action = vi.fn(async () => 'done')
@@ -71,7 +75,7 @@ describe('withStepUp', () => {
     })
     renderWith(action)
     await userEvent.click(screen.getByRole('button', { name: 'go' }))
-    expect(await screen.findByText('Чтобы удалить всё, нужен Face ID или Touch ID.')).toBeInTheDocument()
+    expect(await screen.findByText('Чтобы удалить всё, нужен ключ входа.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Подтвердить' }))
     expect(await screen.findByText('done')).toBeInTheDocument()
     expect(action).toHaveBeenCalledTimes(2)
@@ -79,6 +83,29 @@ describe('withStepUp', () => {
     expect(urls).toEqual(['/api/auth/stepup/begin', '/api/auth/stepup/finish'])
     // The finish call carries the credential only.
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual({ credential: expect.objectContaining({ id: 'cred' }) })
+  })
+
+  // The platform's word only where the device surely has it: Face ID on an iPhone or iPad; a computer gets the neutral
+  // passkey, with the key glyph rather than a fingerprint.
+  it.each([
+    ['an iPhone', IPHONE, 0, 'Чтобы удалить всё, нужен Face ID.', 'lucide-scan-face'],
+    ['an iPad', IPAD, 5, 'Чтобы удалить всё, нужен Face ID.', 'lucide-scan-face'],
+    ['a Mac', MAC, 0, 'Чтобы удалить всё, нужен ключ входа.', 'lucide-key-round'],
+    ['a Windows computer', WINDOWS, 0, 'Чтобы удалить всё, нужен ключ входа.', 'lucide-key-round'],
+    ['an Android phone', ANDROID, 5, 'Чтобы удалить всё, нужен ключ входа.', 'lucide-key-round'],
+  ])('on %s the sheet says %#', async (_, ua, touch, text, glyph) => {
+    useAgent(ua, touch)
+    const action = vi.fn(async () => {
+      throw new ApiError(403, 'step_up_required', 'fresh passkey needed')
+    })
+    renderWith(action)
+    await userEvent.click(screen.getByRole('button', { name: 'go' }))
+    const line = await screen.findByText(text)
+    // The words after the comma stay on one line: no-break spaces inside them.
+    expect(line.textContent).toMatch(/нужен\u00a0(Face\u00a0ID|ключ\u00a0входа)\.$/)
+    const sheet = screen.getByRole('dialog')
+    expect(sheet.querySelectorAll(`svg.${glyph}`)).toHaveLength(2) // the big glyph and the button's
+    expect(sheet.querySelector('svg.lucide-fingerprint')).toBeNull()
   })
 
   it('drops the action without an error when the person cancels', async () => {

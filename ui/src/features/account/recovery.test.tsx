@@ -32,7 +32,7 @@ function renderAccount(props: Parameters<typeof GatekeeperApp>[0] = {}) {
 
 async function confirmStepUp(action: string) {
   const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-  expect(stepUp).toHaveTextContent(`Чтобы ${action}, нужен Face ID или Touch ID.`)
+  expect(stepUp).toHaveTextContent(`Чтобы ${action}, нужен ключ входа.`)
   await userEvent.click(within(stepUp).getByRole('button', { name: /Подтвердить/ }))
 }
 

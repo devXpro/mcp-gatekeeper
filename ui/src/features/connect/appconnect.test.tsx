@@ -161,7 +161,7 @@ describe('/connect-app', () => {
     open(`#c=${C}&s=${S}`)
     await userEvent.click(await screen.findByRole('button', { name: 'Подключить' }))
     const sheet = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-    expect(sheet).toHaveTextContent('Чтобы подключить приложение, нужен Face ID или Touch ID.')
+    expect(sheet).toHaveTextContent('Чтобы подключить приложение, нужен ключ входа.')
     await userEvent.click(within(sheet).getByRole('button', { name: /Подтвердить/ }))
 
     await waitFor(() => expect(goToApp).toHaveBeenCalledWith(`familyhub://connect?code=${CODE}&state=${S}&iss=${ISS}`))

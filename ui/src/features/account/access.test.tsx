@@ -228,7 +228,7 @@ describe('access screens', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Продлить' }))
 
     // The server wants a fresh passkey: the step-up sheet asks, then the same PATCH goes again.
-    expect(await screen.findByText('Чтобы изменить доступ для Борис, нужен Face ID или Touch ID.')).toBeInTheDocument()
+    expect(await screen.findByText('Чтобы изменить доступ для Борис, нужен ключ входа.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Подтвердить' }))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Борис' })).toBeNull())
 

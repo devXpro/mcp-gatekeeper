@@ -33,7 +33,7 @@ async function openSheet() {
 
 async function confirmStepUp() {
   const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-  expect(stepUp).toHaveTextContent('Чтобы подключить устройство, нужен Face ID или Touch ID.')
+  expect(stepUp).toHaveTextContent('Чтобы подключить устройство, нужен ключ входа.')
   await userEvent.click(within(stepUp).getByRole('button', { name: /Подтвердить/ }))
 }
 

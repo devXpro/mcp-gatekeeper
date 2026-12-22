@@ -6,6 +6,37 @@ API).
 
 ## [Unreleased]
 
+UI only; the Go module is unchanged. Additive for the API: an application that passes no new option sees no change but
+the step-up sheet's words and glyph and the four look fixes under Changed and Fixed.
+
+### Added
+
+- **UI, a person's own colour** (`usePersonColor`): a hook called by every `Avatar` that returns a function from a
+  person's id to `{ light, dark }` (any CSS colour), so the application draws a person in one colour on every screen and
+  in its own apps (a multi-module hub: its people palette). `undefined` for an id, and the default without the option,
+  keep the tile colour picked from the id. `PersonColor` is in the TypeScript types.
+- **UI, `--tab-bar-clear`**: the shell sets the height the tab bar takes at the bottom, the safe area included, below
+  `lg` (`0px` from `lg`), for any layer of the application that has to sit above it.
+- New string `stepup.text.faceid` in all 14 languages.
+
+### Changed
+
+- **UI, the step-up sheet says what the device has.** On an iPhone or iPad «Чтобы {{action}}, нужен Face ID.» with
+  the Face ID glyph; everywhere else (a computer, an Android phone) the neutral `stepup.text` «Чтобы {{action}}, нужен
+  ключ входа.» with the key glyph, in all 14 languages. Before, every device was told «Face ID или Touch ID», and a Mac
+  got a fingerprint, though its passkey may be on a phone or a security key. «Face ID», and in Russian the words after
+  the comma, never break (no-break spaces).
+- **UI, the phone's action sheet sits above the tab bar** (`--tab-bar-clear`) instead of over its labels, and goes to
+  the bottom of the screen when it opens over another sheet.
+- **UI, no hyphenation in sheets and confirmations**: `p.prose-ru` hyphenates only outside a `<dialog>`, and the leave
+  sheet's and the delete page's paragraphs no longer carry it.
+
+### Fixed
+
+- **UI, the text field's focus ring.** Tailwind 4's `outline-none` also sets the outline style to none, so
+  `focus-visible:outline-2` drew nothing: `TextField` showed no focus ring at all, and no red ring when invalid. Both
+  set the style now (`outline-solid`).
+
 ## [0.11.0] - 2026-12-22
 
 For applications whose one resource is made of several services (a multi-module hub's «one connector» for the services

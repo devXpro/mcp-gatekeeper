@@ -17,6 +17,7 @@ export {
   type ConsentSlots,
   type ExtraCard,
   type LiveMode,
+  type PersonColor,
   type Resource,
   type ResourceTileProps,
   type TabDef,

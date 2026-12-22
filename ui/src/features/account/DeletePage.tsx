@@ -87,9 +87,9 @@ export function DeletePage() {
         <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0 text-danger" />
         <div>
           <p className="type-headline">{t('delete.title', { family: quote(a.name, lang) })}</p>
-          <p className="prose-ru mt-1 type-subheadline text-label-2">{t('delete.text')}</p>
+          <p className="mt-1 type-subheadline text-label-2">{t('delete.text')}</p>
           {me?.person.superadmin && (
-            <p className="prose-ru mt-2 type-subheadline text-warning-text">
+            <p className="mt-2 type-subheadline text-warning-text">
               <Rich text={t('delete.superadmin')} />
             </p>
           )}

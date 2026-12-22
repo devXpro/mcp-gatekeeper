@@ -11,19 +11,21 @@ export function PasskeyGlyph({ className, kind = passkeyKind() }: { className?: 
   return <Icon aria-hidden className={className} strokeWidth={1.75} />
 }
 
-/** PasskeyButton is the filled large button with the platform glyph. */
+/** PasskeyButton is the filled large button with the platform glyph (or `kind`'s). */
 export function PasskeyButton({
   children,
   loading,
   disabled,
   onClick,
   autoFocus,
+  kind,
 }: {
   children: ReactNode
   loading?: boolean
   disabled?: boolean
   onClick: () => void
   autoFocus?: boolean
+  kind?: PasskeyKind
 }) {
   return (
     <Button
@@ -33,7 +35,7 @@ export function PasskeyButton({
       disabled={disabled}
       onClick={onClick}
       data-autofocus={autoFocus || undefined}
-      icon={<PasskeyGlyph className="size-[22px]" />}
+      icon={<PasskeyGlyph className="size-[22px]" kind={kind} />}
     >
       {children}
     </Button>

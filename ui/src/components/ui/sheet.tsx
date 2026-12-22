@@ -268,6 +268,8 @@ function ActionSheetDialog({ title, text, action, destructive = true, onConfirm,
   const present = useIsPresent()
   const titleId = useId()
   const textId = useId()
+  // Opened over another sheet, which covers the tab bar already: the action sheet goes to the bottom of the screen.
+  const [overSheet] = useState(() => !!document.querySelector('dialog[open]'))
   useModalDialog(ref, panelRef)
   const cancel = () => present && onCancel()
   const confirm = () => present && onConfirm()
@@ -282,7 +284,7 @@ function ActionSheetDialog({ title, text, action, destructive = true, onConfirm,
         e.preventDefault()
         cancel()
       }}
-      className="fixed inset-0 z-50"
+      className={cn('fixed inset-0 z-50', overSheet && '[--tab-bar-clear:0px]')}
     >
       <motion.div
         aria-hidden
@@ -297,7 +299,9 @@ function ActionSheetDialog({ title, text, action, destructive = true, onConfirm,
         <motion.div
           ref={panelRef}
           tabIndex={-1}
-          className="fixed inset-x-0 bottom-0 px-2 pb-[max(8px,env(safe-area-inset-bottom))] outline-none"
+          // Above the tab bar where the shell has one (--tab-bar-clear: its height with the safe area), else above the
+          // safe area.
+          className="fixed inset-x-0 bottom-[var(--tab-bar-clear,0px)] px-2 pb-[max(8px,calc(env(safe-area-inset-bottom)-var(--tab-bar-clear,0px)))] outline-none"
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
