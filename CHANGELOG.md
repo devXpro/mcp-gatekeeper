@@ -6,8 +6,8 @@ API).
 
 ## [Unreleased]
 
-UI only; the Go module is unchanged. Additive for the API: an application that passes no new option sees no change but
-the step-up sheet's words and glyph and the three look fixes under Changed and Fixed.
+Additive for the API: an application that passes no new option sees no change but the step-up sheet's words and glyph,
+the three look fixes under Changed and Fixed, and the 499 of a request its client cancelled.
 
 ### Added
 
@@ -33,6 +33,12 @@ the step-up sheet's words and glyph and the three look fixes under Changed and F
 
 ### Fixed
 
+- **A request its client cancelled is no server error.** When the client goes away (a closed tab, an aborted fetch, an
+  assistant that cancels a call) and the store or another service fails with the cancelled context, the people and
+  account API (`people`), the auth API (`auth`), the MCP door (`mcpguard`) and the OAuth token and revoke endpoints
+  (`oauth`) log it at debug and answer `499` with no body (`httpsec.StatusClientClosed`), instead of an error log line
+  and a `500 internal`. A deadline that passed still answers 500 with the error logged. `httpsec.ClientGone(ctx)` tells
+  the two apart for an application's own handlers; the request log counts 499 as an ordinary answer.
 - **UI, the text field's focus ring.** Tailwind 4's `outline-none` also sets the outline style to none, so
   `focus-visible:outline-2` drew nothing: `TextField` showed no focus ring at all, and no red ring when invalid. Both
   set the style now (`outline-solid`).

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/devXpro/mcp-gatekeeper/core"
+	"github.com/devXpro/mcp-gatekeeper/httpsec"
 	"github.com/devXpro/mcp-gatekeeper/store"
 )
 
@@ -136,7 +137,7 @@ func (s *Server) exchangeCode(ctx context.Context, w http.ResponseWriter, client
 		oauthError(w, http.StatusBadRequest, "invalid_target", "the resource is not the one the code was issued for")
 		return
 	default:
-		s.serverError(w, "code exchange", err)
+		s.serverError(ctx, w, "code exchange", err)
 		return
 	}
 	s.spent.add(hash, out.family, now.Add(codeTTL), now)
@@ -254,7 +255,7 @@ func (s *Server) refresh(ctx context.Context, w http.ResponseWriter, client core
 		oauthError(w, http.StatusBadRequest, "invalid_target", "the resource is not the one the token was issued for")
 		return
 	default:
-		s.serverError(w, "refresh", err)
+		s.serverError(ctx, w, "refresh", err)
 		return
 	}
 	issued(w, out, grant.Scope)
@@ -420,8 +421,14 @@ func (s *Server) codeReplayed(ctx context.Context, hash []byte, now time.Time) {
 	s.log.Warn("oauth: an authorization code came back; the tokens it got are revoked")
 }
 
-// serverError logs a failure of the server itself and answers server_error.
-func (s *Server) serverError(w http.ResponseWriter, what string, err error) {
+// serverError logs a failure of the server itself and answers server_error. ctx is the request's (or made from it): a
+// request its client cancelled is logged at debug and answered 499 with no body.
+func (s *Server) serverError(ctx context.Context, w http.ResponseWriter, what string, err error) {
+	if httpsec.ClientGone(ctx) {
+		s.log.Debug("oauth: "+what+" cancelled by the client", slog.Any("error", err))
+		httpsec.WriteClientClosed(w)
+		return
+	}
 	s.log.Error("oauth: "+what+" failed", slog.Any("error", err))
 	oauthError(w, http.StatusInternalServerError, "server_error", "")
 }
@@ -453,7 +460,7 @@ func (s *Server) authenticateClient(ctx context.Context, w http.ResponseWriter, 
 		s.refuseClient(w, basic)
 		return core.OAuthClient{}, false
 	case err != nil:
-		s.serverError(w, "client lookup", err)
+		s.serverError(ctx, w, "client lookup", err)
 		return core.OAuthClient{}, false
 	case !secretMatches(client, secret):
 		s.refuseClient(w, basic)

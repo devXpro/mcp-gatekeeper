@@ -106,9 +106,16 @@ type reqState struct{ failed bool }
 
 type reqStateKey struct{}
 
-// fail writes err. Errors that are not an *apiError are logged and answered as 500 internal without their text.
+// fail writes err. Errors that are not an *apiError are logged and answered as 500 internal without their text; on a
+// request its client cancelled they are logged at debug and answered 499 with no body.
 func (a *Auth) fail(w http.ResponseWriter, r *http.Request, err error) {
 	ae, ok := errors.AsType[*apiError](err)
+	if !ok && httpsec.ClientGone(r.Context()) {
+		a.log.Debug("auth: request cancelled by the client", slog.String("method", r.Method), slog.String("route", route(r)),
+			slog.Any("error", err))
+		httpsec.WriteClientClosed(w)
+		return
+	}
 	if !ok {
 		a.log.Error("auth: request failed", slog.String("method", r.Method), slog.String("route", route(r)),
 			slog.Any("error", err))

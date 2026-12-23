@@ -233,7 +233,7 @@ func (g *Guard) check(w http.ResponseWriter, r *http.Request, id core.ResourceID
 		refuse()
 		return
 	default:
-		g.internal(w, id, "validate the access token", err)
+		g.internal(w, r, id, "validate the access token", err)
 		return
 	}
 	if info.ResourceID != id {
@@ -267,7 +267,7 @@ func (g *Guard) livePerson(w http.ResponseWriter, r *http.Request, info core.Acc
 		ended()
 		return core.Person{}, false
 	case err != nil:
-		g.internal(w, info.ResourceID, "look up the person", err)
+		g.internal(w, r, info.ResourceID, "look up the person", err)
 		return core.Person{}, false
 	case p.AccountID != info.AccountID:
 		refuse()
@@ -286,7 +286,7 @@ func (g *Guard) available(w http.ResponseWriter, r *http.Request, info core.Acce
 	on, err := g.resources.Available(r.Context(), info.AccountID, info.ResourceID)
 	switch {
 	case err != nil:
-		g.internal(w, info.ResourceID, "check the resource switch", err)
+		g.internal(w, r, info.ResourceID, "check the resource switch", err)
 		return false
 	case !on:
 		g.forbidden(w)
@@ -298,7 +298,7 @@ func (g *Guard) available(w http.ResponseWriter, r *http.Request, info core.Acce
 	allowed, err := g.personal.AllowedFor(r.Context(), p, info.ResourceID)
 	switch {
 	case err != nil:
-		g.internal(w, info.ResourceID, "check whether the person may use the resource", err)
+		g.internal(w, r, info.ResourceID, "check whether the person may use the resource", err)
 		return false
 	case !allowed:
 		g.forbidden(w)
@@ -369,8 +369,13 @@ func (g *Guard) metadataURL(id core.ResourceID) string {
 }
 
 // internal answers 500 and logs why. The errors come from the application's own services and never hold a
-// credential.
-func (g *Guard) internal(w http.ResponseWriter, id core.ResourceID, what string, err error) {
+// credential. A request its client cancelled is logged at debug and answered 499 with no body.
+func (g *Guard) internal(w http.ResponseWriter, r *http.Request, id core.ResourceID, what string, err error) {
+	if httpsec.ClientGone(r.Context()) {
+		g.log.Debug("mcpguard: "+what+": cancelled by the client", slog.String("resource", string(id)), slog.Any("err", err))
+		httpsec.WriteClientClosed(w)
+		return
+	}
 	g.log.Error("mcpguard: "+what, slog.String("resource", string(id)), slog.Any("err", err))
 	httpsec.WriteError(w, http.StatusInternalServerError, httpsec.CodeInternal, "internal error")
 }
