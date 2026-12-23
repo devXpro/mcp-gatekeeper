@@ -28,6 +28,9 @@ the three look fixes under Changed and Fixed, and the 499 of a request its clien
   the comma, never break (no-break spaces).
 - **UI, the phone's action sheet sits above the tab bar** (`--tab-bar-clear`) instead of over its labels, and goes to
   the bottom of the screen when it opens over another sheet.
+- **UI, Russian relative times without dots**: «5 мин назад», «через 2 ч», and days in full words with their plural
+  forms («1 день назад», «2 дня назад», «5 дней назад»), as the hub's own screens write them; «вчера» and «завтра»
+  give way to «1 день назад» and «через 1 день». Under a minute and beyond a week, and every other language, as before.
 - **UI, no hyphenation in sheets and confirmations**: `p.prose-ru` hyphenates only outside a `<dialog>`, and the leave
   sheet's and the delete page's paragraphs no longer carry it.
 

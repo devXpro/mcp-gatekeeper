@@ -92,7 +92,7 @@ describe('sessions', () => {
       'Выйти: Браузер на iPad',
     ])
     expect(screen.getByText('Это устройство')).toBeInTheDocument()
-    expect(screen.getByText(/^активность 5 мин\. назад · с 5 декабря$/)).toBeInTheDocument()
+    expect(screen.getByText(/^активность 5\sмин назад · с 5 декабря$/)).toBeInTheDocument()
     // The server's English label is never shown.
     expect(screen.queryByText('AI Family Hub on iPhone')).toBeNull()
     expect(screen.queryByText(/Chrome on Mac/)).toBeNull()

@@ -73,8 +73,8 @@ describe('device links', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Готово' }))
     const pending = await screen.findByRole('region', { name: 'Ждут подключения' })
     expect(within(pending).getByText('Ссылка для устройства')).toBeInTheDocument()
-    // fmtRelative: 24 hours from a clock read a moment before the link was made reads as tomorrow.
-    expect(within(pending).getByText(/^Истекает (через 24\sч|завтра)$/)).toBeInTheDocument()
+    // fmtRelative: 24 hours from a clock read a moment before the link was made reads as one day.
+    expect(within(pending).getByText(/^Истекает через (24\sч|1\sдень)$/)).toBeInTheDocument()
   })
 
   it('withdraws a pending link with «Отозвать»', async () => {

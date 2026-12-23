@@ -31,16 +31,32 @@ export function fmtDateTime(iso: string, lang: Lang) {
   }).format(new Date(iso))
 }
 
-/** fmtRelative is "сейчас", "2 мин. назад", "вчера", "через 20 ч" within 7 days, then the date. */
+/**
+ * fmtRelative is "сейчас", "2 мин назад", "3 дня назад", "через 20 ч" within 7 days, then the date. Russian minutes,
+ * hours and days are written here (no abbreviation dots, days in full words); every other language says them as Intl's
+ * short style does.
+ */
 export function fmtRelative(iso: string, lang: Lang, now = Date.now()) {
   const diff = (new Date(iso).getTime() - now) / 1000
   const abs = Math.abs(diff)
   const rtf = new Intl.RelativeTimeFormat(locale(lang), { numeric: 'auto', style: 'short' })
+  const say = (n: number, unit: 'minute' | 'hour' | 'day') => (lang === 'ru' ? ruRelative(n, unit) : rtf.format(n, unit))
   if (abs < 45) return rtf.format(0, 'second')
-  if (abs < 3600) return rtf.format(Math.round(diff / 60), 'minute')
-  if (abs < 86400) return rtf.format(Math.round(diff / 3600), 'hour')
-  if (abs < 7 * 86400) return rtf.format(dayDiff(new Date(iso), new Date(now)), 'day')
+  if (abs < 3600) return say(Math.round(diff / 60), 'minute')
+  if (abs < 86400) return say(Math.round(diff / 3600), 'hour')
+  if (abs < 7 * 86400) return say(dayDiff(new Date(iso), new Date(now)), 'day')
   return fmtDate(iso, lang, new Date(now))
+}
+
+const ruPlural = new Intl.PluralRules('ru')
+const RU_DAYS: Record<string, string> = { one: 'день', few: 'дня', many: 'дней', other: 'дня' }
+
+/** ruRelative is "5 мин назад", "через 2 ч", "21 день назад": n units from now, negative in the past. */
+function ruRelative(n: number, unit: 'minute' | 'hour' | 'day') {
+  const abs = Math.abs(n)
+  const word = unit === 'minute' ? 'мин' : unit === 'hour' ? 'ч' : RU_DAYS[ruPlural.select(abs)]
+  const amount = `${abs}\u00a0${word}`
+  return n < 0 ? `${amount} назад` : `через ${amount}`
 }
 
 /** dayDiff counts calendar days from now to d (negative in the past). */
