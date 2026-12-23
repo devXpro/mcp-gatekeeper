@@ -53,7 +53,7 @@ describe('fmtRelative in Russian', () => {
 
   // Days stop at 6: from a week on the date stands in their place, so 11, 21, 22 and 25 days never show.
   it.each([
-    [1, '1 день назад'],
+    [1, 'вчера'],
     [2, '2 дня назад'],
     [5, '5 дней назад'],
     [6, '6 дней назад'],
@@ -64,6 +64,7 @@ describe('fmtRelative in Russian', () => {
   it('says the future with «через»', () => {
     expect(fmtRelative(new Date(t + 5 * 3600000).toISOString(), 'ru', t).replace(/\u00a0/g, ' ')).toBe('через 5 ч')
     expect(fmtRelative(new Date(t + 2 * 86400000).toISOString(), 'ru', t).replace(/\u00a0/g, ' ')).toBe('через 2 дня')
+    expect(fmtRelative(new Date(t + 86400000).toISOString(), 'ru', t)).toBe('завтра')
   })
 
   it('keeps today’s wording under a minute and beyond a week', () => {

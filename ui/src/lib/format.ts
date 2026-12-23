@@ -51,8 +51,9 @@ export function fmtRelative(iso: string, lang: Lang, now = Date.now()) {
 const ruPlural = new Intl.PluralRules('ru')
 const RU_DAYS: Record<string, string> = { one: 'день', few: 'дня', many: 'дней', other: 'дня' }
 
-/** ruRelative is "5 мин назад", "через 2 ч", "21 день назад": n units from now, negative in the past. */
+/** ruRelative is "5 мин назад", "через 2 ч", "вчера", "2 дня назад": n units from now, negative in the past. */
 function ruRelative(n: number, unit: 'minute' | 'hour' | 'day') {
+  if (unit === 'day' && Math.abs(n) === 1) return n < 0 ? 'вчера' : 'завтра'
   const abs = Math.abs(n)
   const word = unit === 'minute' ? 'мин' : unit === 'hour' ? 'ч' : RU_DAYS[ruPlural.select(abs)]
   const amount = `${abs}\u00a0${word}`
