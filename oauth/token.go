@@ -424,7 +424,7 @@ func (s *Server) codeReplayed(ctx context.Context, hash []byte, now time.Time) {
 // serverError logs a failure of the server itself and answers server_error. ctx is the request's (or made from it): a
 // request its client cancelled is logged at debug and answered 499 with no body.
 func (s *Server) serverError(ctx context.Context, w http.ResponseWriter, what string, err error) {
-	if httpsec.ClientGone(ctx) {
+	if httpsec.ClientGone(ctx, err) {
 		s.log.Debug("oauth: "+what+" cancelled by the client", slog.Any("error", err))
 		httpsec.WriteClientClosed(w)
 		return

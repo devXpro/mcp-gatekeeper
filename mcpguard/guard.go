@@ -371,7 +371,7 @@ func (g *Guard) metadataURL(id core.ResourceID) string {
 // internal answers 500 and logs why. The errors come from the application's own services and never hold a
 // credential. A request its client cancelled is logged at debug and answered 499 with no body.
 func (g *Guard) internal(w http.ResponseWriter, r *http.Request, id core.ResourceID, what string, err error) {
-	if httpsec.ClientGone(r.Context()) {
+	if httpsec.ClientGone(r.Context(), err) {
 		g.log.Debug("mcpguard: "+what+": cancelled by the client", slog.String("resource", string(id)), slog.Any("err", err))
 		httpsec.WriteClientClosed(w)
 		return

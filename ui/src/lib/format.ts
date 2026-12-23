@@ -53,6 +53,8 @@ const RU_DAYS: Record<string, string> = { one: 'день', few: 'дня', many: 
 
 /** ruRelative is "5 мин назад", "через 2 ч", "вчера", "2 дня назад": n units from now, negative in the past. */
 function ruRelative(n: number, unit: 'minute' | 'hour' | 'day') {
+  // 0 days: more than 24 hours apart within one 25-hour day (the autumn clock change).
+  if (unit === 'day' && n === 0) return 'сегодня'
   if (unit === 'day' && Math.abs(n) === 1) return n < 0 ? 'вчера' : 'завтра'
   const abs = Math.abs(n)
   const word = unit === 'minute' ? 'мин' : unit === 'hour' ? 'ч' : RU_DAYS[ruPlural.select(abs)]

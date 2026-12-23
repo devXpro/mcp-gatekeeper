@@ -67,6 +67,22 @@ describe('fmtRelative in Russian', () => {
     expect(fmtRelative(new Date(t + 86400000).toISOString(), 'ru', t)).toBe('завтра')
   })
 
+  // The autumn clock change makes a 25-hour day: more than 24 hours apart, yet the same calendar day.
+  it('says «сегодня» for more than 24 hours within one 25-hour day', () => {
+    const zone = process.env.TZ
+    process.env.TZ = 'Europe/Warsaw'
+    try {
+      const early = new Date(2026, 9, 25, 0, 15)
+      const late = new Date(2026, 9, 25, 23, 30)
+      expect(late.getTime() - early.getTime()).toBeGreaterThan(24 * 3600000)
+      expect(fmtRelative(late.toISOString(), 'ru', early.getTime())).toBe('сегодня')
+      expect(fmtRelative(early.toISOString(), 'ru', late.getTime())).toBe('сегодня')
+    } finally {
+      if (zone === undefined) delete process.env.TZ
+      else process.env.TZ = zone
+    }
+  })
+
   it('keeps today’s wording under a minute and beyond a week', () => {
     expect(say(10)).toBe('сейчас')
     expect(say(8 * 86400)).toBe(fmtDate(ago(8 * 86400), 'ru', now))

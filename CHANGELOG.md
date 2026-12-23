@@ -32,7 +32,8 @@ the look fixes under Changed and Fixed, and the 499 of a request its client canc
   the bottom of the screen when it opens over another sheet.
 - **UI, Russian relative times without dots**: «5 мин назад», «через 2 ч», and days in full words with their plural
   forms («2 дня назад», «5 дней назад», «через 2 дня»; «вчера» and «завтра» stay, «позавчера» goes), as the hub's own
-  screens write them. Under a minute and beyond a week, and every other language, as before.
+  screens write them. Two dates more than 24 hours apart on one 25-hour day (the autumn clock change) read «сегодня». Under a
+  minute and beyond a week, and every other language, as before.
 - **UI, no hyphenation in sheets and confirmations**: `p.prose-ru` hyphenates only outside a `<dialog>`, and the leave
   sheet's and the delete page's paragraphs no longer carry it.
 
@@ -42,8 +43,8 @@ the look fixes under Changed and Fixed, and the 499 of a request its client canc
   assistant that cancels a call) and the store or another service fails with the cancelled context, the people and
   account API (`people`), the auth API (`auth`), the MCP door (`mcpguard`) and the OAuth token and revoke endpoints
   (`oauth`) log it at debug and answer `499` with no body (`httpsec.StatusClientClosed`), instead of an error log line
-  and a `500 internal`. A deadline that passed still answers 500 with the error logged. `httpsec.ClientGone(ctx)` tells
-  the two apart for an application's own handlers; the request log counts 499 as an ordinary answer.
+  and a `500 internal`. Only the cancellation itself does: a deadline that passed, or another failure after the client left,
+  still answers 500 with the error logged. `httpsec.ClientGone(ctx, err)` tells them apart for an application's own handlers; the request log counts 499 as an ordinary answer.
 - **UI, the text field's focus ring.** Tailwind 4's `outline-none` also sets the outline style to none, so
   `focus-visible:outline-2` drew nothing: `TextField` showed no focus ring at all, and no red ring when invalid. Both
   set the style now (`outline-solid`).

@@ -33,6 +33,8 @@ func TestServerErrorClientCancelled(t *testing.T) {
 	}{
 		{"cancelled", cancelled, context.Canceled, httpsec.StatusClientClosed, slog.LevelDebug},
 		{"deadline", late, context.DeadlineExceeded, http.StatusInternalServerError, slog.LevelError},
+		// The client went away, but the failure is another one (a store that broke at that moment): still a 500.
+		{"cancelled, other failure", cancelled, errors.New("store down"), http.StatusInternalServerError, slog.LevelError},
 		{"store failure", t.Context(), errors.New("store down"), http.StatusInternalServerError, slog.LevelError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

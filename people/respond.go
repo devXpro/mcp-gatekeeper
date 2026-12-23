@@ -89,7 +89,7 @@ func writeError(w http.ResponseWriter, ae *APIError) {
 // their text; on a request its client cancelled they are logged at debug and answered 499 with no body.
 func (s *Service) fail(w http.ResponseWriter, r *http.Request, err error) {
 	ae := classify(err)
-	if ae == nil && httpsec.ClientGone(r.Context()) {
+	if ae == nil && httpsec.ClientGone(r.Context(), err) {
 		s.log.Debug("people: request cancelled by the client", "method", r.Method, "route", r.Pattern, "err", err)
 		httpsec.WriteClientClosed(w)
 		return

@@ -110,7 +110,7 @@ type reqStateKey struct{}
 // request its client cancelled they are logged at debug and answered 499 with no body.
 func (a *Auth) fail(w http.ResponseWriter, r *http.Request, err error) {
 	ae, ok := errors.AsType[*apiError](err)
-	if !ok && httpsec.ClientGone(r.Context()) {
+	if !ok && httpsec.ClientGone(r.Context(), err) {
 		a.log.Debug("auth: request cancelled by the client", slog.String("method", r.Method), slog.String("route", route(r)),
 			slog.Any("error", err))
 		httpsec.WriteClientClosed(w)
