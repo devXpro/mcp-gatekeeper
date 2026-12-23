@@ -7,7 +7,7 @@ API).
 ## [Unreleased]
 
 Additive for the API: an application that passes no new option sees no change but the step-up sheet's words and glyph,
-the three look fixes under Changed and Fixed, and the 499 of a request its client cancelled.
+the look fixes under Changed and Fixed, and the 499 of a request its client cancelled.
 
 ### Added
 
@@ -21,6 +21,8 @@ the three look fixes under Changed and Fixed, and the 499 of a request its clien
 
 ### Changed
 
+- **UI, a phone's toast sits under the navigation row** (52 px under the safe area) instead of 12 px from the top,
+  where it covered the page's back link.
 - **UI, the step-up sheet says what the device has.** On an iPhone or iPad «Чтобы {{action}}, нужен Face ID.» with
   the Face ID glyph; everywhere else (a computer, an Android phone) the neutral `stepup.text` «Чтобы {{action}}, нужен
   ключ входа.» with the key glyph, in all 14 languages. Before, every device was told «Face ID или Touch ID», and a Mac
