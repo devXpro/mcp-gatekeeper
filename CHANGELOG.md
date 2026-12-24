@@ -6,6 +6,8 @@ API).
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-24
+
 Additive for the API: an application that passes no new option sees no change but the step-up sheet's words and glyph,
 the look fixes under Changed and Fixed, and the 499 of a request its client cancelled.
 
@@ -686,7 +688,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.9.0...v0.10.0
