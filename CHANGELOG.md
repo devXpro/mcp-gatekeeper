@@ -6,6 +6,18 @@ API).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-26
+
+Additive for the API: an application whose resources carry no `title` sees no change.
+
+### Changed
+
+- **UI, a resource's `title`** now names it wherever a page shows the resource to a person, not only on its card: the
+  connect page's order, the revoke confirmation, the connection rows of a member's sheet and of the recovery notice,
+  and the delete page. `name` stays what Claude's add dialog and the ChatGPT sheet carry. Keep it ASCII: Claude warns
+  on each tool approval of a connector whose name is not. An application can now title a resource in the person's
+  language and keep an ASCII name for the connector.
+
 ## [0.12.0] - 2026-12-24
 
 Additive for the API: an application that passes no new option sees no change but the step-up sheet's words and glyph,
@@ -688,7 +700,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.1...v0.11.0
 [0.10.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...v0.10.1
