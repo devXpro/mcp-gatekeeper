@@ -37,8 +37,10 @@ export interface Resource {
   /** on for the account: a member sees only these; the card's body shows only for these */
   enabled: boolean
   /**
-   * the card's heading when it differs from the connector's name (`name`): the name is what the assistant's add dialog
-   * and the ChatGPT sheet carry, the title is what the card says. Set, the ChatGPT sheet also asks for the name.
+   * the resource's name as the pages show it (the card's heading, the connection rows, the confirmations, the delete
+   * page) when it differs from the connector's name (`name`): the name is what the assistant's add dialog and the
+   * ChatGPT sheet carry. Keep the name ASCII: Claude warns on each tool approval of a connector whose name is not.
+   * Set, the ChatGPT sheet also asks for the name.
    */
   title?: string
   /**

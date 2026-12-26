@@ -76,7 +76,7 @@ export function ConnectPage() {
   const all = account.data ? app.resources(account.data) : []
   // A member sees only what the owner switched on, and what the application lists for them while off; the owner sees
   // everything the hub offers the family.
-  const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || a.name.localeCompare(b.name))
+  const resources = [...all].filter((m) => owner || m.enabled || m.listed).sort((a, b) => Number(b.enabled) - Number(a.enabled) || (a.title ?? a.name).localeCompare(b.title ?? b.name))
   const empty = app.connect.empty?.(me)
   // One more card after the list, under its own heading (a connector made of the others), when the application has one.
   // `useExtra` is the same as a hook (the application's own data); it is there or not for the life of the app.
@@ -585,7 +585,7 @@ function Connections({ resource: m, connections, loading, owner, meId }: { resou
         title={
           site
             ? t('connect.site.revoke.confirm', { label: quote(nameOf(revoking), lang) })
-            : t('connect.revoke.confirm', { assistant: revoking ? nameOf(revoking) : '', module: quote(m.name, lang) })
+            : t('connect.revoke.confirm', { assistant: revoking ? nameOf(revoking) : '', module: quote(m.title ?? m.name, lang) })
         }
         text={
           site
