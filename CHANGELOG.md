@@ -6,6 +6,16 @@ API).
 
 ## [Unreleased]
 
+### Changed
+
+- **UI package:** where Apple and Google name a passkey differently (Ukrainian, Dutch, Polish, Brazilian Portuguese,
+  Traditional Chinese), the texts use Google's word, the step-up sheet's `stepup.text` included, and in Ukrainian,
+  Dutch and Traditional Chinese the sign-in hint and the page's explanation give Apple's word in brackets. The
+  passkeys page's title, and every text that names the page (`onboarding.invalid.device`, `sessions.revoke.footer`,
+  `appconnect.text`), keep its current name, because the iPhone app points people to the page by that name; the other
+  texts use Google's word. Texts only: no key changes. An application that overrides `passkeys.*` or points people to
+  the page by name should check its own texts.
+
 ## [0.12.1] - 2026-12-26
 
 Additive for the API: an application whose resources carry no `title` sees no change.
