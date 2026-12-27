@@ -63,7 +63,7 @@ export function Badge({ children, className }: { children: ReactNode; className?
 }
 
 const inputClass =
-  'w-full rounded-md bg-fill px-3.5 text-label placeholder:text-label-3 outline-none focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-accent aria-invalid:outline-2 aria-invalid:outline-offset-0 aria-invalid:outline-danger disabled:opacity-50'
+  'w-full rounded-md bg-fill px-3.5 text-label placeholder:text-label-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-offset-0 focus-visible:outline-accent aria-invalid:outline-2 aria-invalid:outline-solid aria-invalid:outline-offset-0 aria-invalid:outline-danger disabled:opacity-50'
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'size'>, FieldChrome {
   mono?: boolean

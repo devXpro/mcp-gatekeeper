@@ -35,7 +35,7 @@ func (s *Server) revoke(w http.ResponseWriter, r *http.Request) {
 	}
 	if opaquePattern.MatchString(token) {
 		if err := s.revokeToken(ctx, client, hashOf(token), now); err != nil {
-			s.serverError(w, "revoke", err)
+			s.serverError(ctx, w, "revoke", err)
 			return
 		}
 	}

@@ -73,7 +73,8 @@ export function DeletePage() {
       navigate('/account/deleted', { replace: true })
     } catch (err) {
       if (isApiError(err, 'upstream')) {
-        const name = all.find((m) => m.id === err.module)?.name ?? err.module ?? ''
+        const r = all.find((m) => m.id === err.module)
+        const name = r?.title ?? r?.name ?? err.module ?? ''
         setFailed({ module: name, text: t(err.reason === 'not_deployed' ? 'delete.not_deployed' : 'delete.upstream', { module: quote(name, lang) }) })
       } else setFailed({ text: errorText(err, t) })
     } finally {
@@ -87,9 +88,9 @@ export function DeletePage() {
         <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0 text-danger" />
         <div>
           <p className="type-headline">{t('delete.title', { family: quote(a.name, lang) })}</p>
-          <p className="prose-ru mt-1 type-subheadline text-label-2">{t('delete.text')}</p>
+          <p className="mt-1 type-subheadline text-label-2">{t('delete.text')}</p>
           {me?.person.superadmin && (
-            <p className="prose-ru mt-2 type-subheadline text-warning-text">
+            <p className="mt-2 type-subheadline text-warning-text">
               <Rich text={t('delete.superadmin')} />
             </p>
           )}
@@ -98,7 +99,7 @@ export function DeletePage() {
       {modules.length > 0 && (
         <Section header={t('delete.modules')} className="mt-6">
           {modules.map((m) => (
-            <Row key={m.id} iconInset leading={<ResourceTile id={m.id} size="sm" />} title={m.name} subtitle={t('delete.module_data')} />
+            <Row key={m.id} iconInset leading={<ResourceTile id={m.id} size="sm" />} title={m.title ?? m.name} subtitle={t('delete.module_data')} />
           ))}
         </Section>
       )}

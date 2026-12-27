@@ -177,6 +177,10 @@ this; a custom frontend has to do the same.
 
 A native app's transaction also has `"app": {"id", "name"}` and, for a scheme callback, `"scheme"`.
 
+A tool whose `core.ToolInfo.Group` is set has `"group"`: the section the screen lists it under (a bundle's service).
+When the catalog is a `core.PersonalResources`, `resource` is its `ResourceFor` the viewer, asked after the checks
+below; an error there is 404 (`core.ErrNotFound`) or 500.
+
 Checks, in order (a refusal consumes nothing):
 
 | Check | Refusal |

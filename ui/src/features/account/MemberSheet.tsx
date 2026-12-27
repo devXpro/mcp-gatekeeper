@@ -27,6 +27,7 @@ import {
 } from '../../lib/access'
 import { assistantName } from '../../lib/assistant'
 import { api, seg } from '../../lib/api'
+import { connectionResourceName } from '../../lib/connections'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
 import { useNow, useSticky } from '../../lib/hooks'
@@ -334,10 +335,7 @@ function MemberConnections({ member: m }: { member: Member }) {
   const [revoking, setRevoking] = useState<Connection>()
   const resources = account.data ? app.resources(account.data) : []
   const mine = (connections.data ?? []).filter((c) => c.person.id === m.id)
-  const resourceName = (c: Connection) => {
-    const id = typeof c.resource === 'string' ? c.resource : c.resource.id
-    return resources.find((r) => r.id === id)?.name ?? (typeof c.resource === 'string' ? '' : (c.resource.name ?? ''))
-  }
+  const resourceName = (c: Connection) => connectionResourceName(c, resources, app.connect)
 
   const revoke = async (c: Connection) => {
     try {

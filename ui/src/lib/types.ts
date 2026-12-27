@@ -236,6 +236,11 @@ export interface ConsentTool {
   name: string
   title: string
   access: 'read' | 'write'
+  /**
+   * the section the tool is listed under (a resource that holds several services: the service's name), as the server
+   * sent it; absent: the resource has no sections
+   */
+  group?: string
 }
 
 /** The resource (a multi-module hub: a module) an assistant asks for. */

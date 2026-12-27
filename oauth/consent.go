@@ -49,6 +49,7 @@ type toolView struct {
 	Name   string `json:"name"`
 	Title  string `json:"title"`
 	Access string `json:"access"`
+	Group  string `json:"group,omitempty"` // core.ToolInfo.Group; absent without sections
 }
 
 type accountView struct {
@@ -84,9 +85,13 @@ func (s *Server) txnInfo(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusInternalServerError, httpsec.CodeInternal, "the "+s.app+"'s store failed")
 		return
 	}
-	tools := make([]toolView, 0, len(call.info.Tools))
-	for _, tool := range call.info.Tools {
-		tools = append(tools, toolView{Name: tool.Name, Title: tool.Title, Access: tool.Access})
+	info, ok := s.shownResource(w, r, call)
+	if !ok {
+		return
+	}
+	tools := make([]toolView, 0, len(info.Tools))
+	for _, tool := range info.Tools {
+		tools = append(tools, toolView{Name: tool.Name, Title: tool.Title, Access: tool.Access, Group: tool.Group})
 	}
 	var app *appView
 	if a, ok := s.nativeApp(t.assistant); ok {
@@ -101,12 +106,32 @@ func (s *Server) txnInfo(w http.ResponseWriter, r *http.Request) {
 		RedirectHost: redirectHost(t.redirectURI),
 		StartedFrom:  t.startedFrom,
 		Resource: resourceView{
-			ID: t.resource, Name: call.info.Name, Description: call.info.Description, Tools: tools,
+			ID: t.resource, Name: info.Name, Description: info.Description, Tools: tools,
 		},
 		Account:        accountView{ID: v.Account.ID, Name: v.Account.Name},
 		AlreadyGranted: err == nil && !grantExpired(g, s.now()),
 		App:            app,
 	})
+}
+
+// shownResource is what the consent screen shows of call's resource: the catalog's ResourceFor the viewer when it is
+// a core.PersonalResources, otherwise the info the checks of consentCall read. A resource ResourceFor no longer finds
+// is 404, as in consentCall. ok is false once an answer is written.
+func (s *Server) shownResource(w http.ResponseWriter, r *http.Request, call consentCall) (core.ResourceInfo, bool) {
+	if s.resources == nil {
+		return call.info, true
+	}
+	info, err := s.resources.ResourceFor(r.Context(), call.viewer.Person, call.txn.resource)
+	switch {
+	case errors.Is(err, core.ErrNotFound):
+		apiError(w, http.StatusNotFound, httpsec.CodeNotFound, "the "+s.noun+" is not available")
+		return core.ResourceInfo{}, false
+	case err != nil:
+		s.log.Error("oauth: reading a resource for a person failed", slog.Any("error", err))
+		apiError(w, http.StatusInternalServerError, httpsec.CodeInternal, "the "+s.noun+" registry failed")
+		return core.ResourceInfo{}, false
+	}
+	return info, true
 }
 
 // approve is POST /api/oauth/txn/{txn}/approve: the viewer lets the client use the resource. It reuses the active

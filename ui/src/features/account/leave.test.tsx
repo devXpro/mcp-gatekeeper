@@ -81,7 +81,7 @@ describe('delete my account', () => {
 
     await userEvent.click(button)
     const stepUp = await screen.findByRole('dialog', { name: 'Confirm it\'s you' })
-    expect(stepUp).toHaveTextContent('To delete your account, confirm with Face ID or Touch ID.')
+    expect(stepUp).toHaveTextContent('To delete your account, confirm with your passkey.')
     await userEvent.click(within(stepUp).getByRole('button', { name: /Confirm/ }))
 
     expect(await screen.findByText('Your account is deleted')).toBeInTheDocument()

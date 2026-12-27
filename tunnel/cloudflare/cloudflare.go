@@ -1,15 +1,20 @@
 // Package cloudflare creates an application's Cloudflare Tunnel with the cloudflared CLI, with no Cloudflare API
-// token. An application's admin command (e.g. `hub admin cloudflare connect`) is a thin command over
-// Connector.Connect:
+// token of the operator's. An application's admin command (e.g. `hub admin cloudflare connect`) is a thin command
+// over Connector.Connect:
 //
 //  1. `cloudflared tunnel login` prints an authorization link; the operator opens it and picks the zone. cloudflared
-//     then saves the account certificate (cert.pem) in a temporary HOME.
+//     then saves the account certificate (cert.pem) in a temporary HOME. It waits for the authorization only for
+//     several minutes; a link not used by then is ErrNotAuthorized, and a new connect prints a fresh link.
+//     Connector.StopLogin stops a call that waits here, so a newer one can take over.
 //  2. `cloudflared tunnel create` makes the tunnel and writes its credentials into the tunnel directory, unless the
 //     directory already holds a tunnel of an earlier run, which is reused.
 //  3. `cloudflared tunnel route dns` points the hostname at the tunnel (a CNAME), replacing a record only with
 //     ConnectOptions.OverwriteDNS (--overwrite-dns).
 //  4. config.yml and tunnel.json are written into the tunnel directory (0600).
 //  5. The account certificate is deleted, whatever happened: only the tunnel's own credentials stay.
+//
+// Connector.Disconnect undoes it after a fresh authorization: the hostname's CNAME to the tunnel, the tunnel and the
+// directory's files go (disconnect.go). If the operator picks a zone that does not hold the hostname, nothing goes.
 //
 // The cloudflared service of the application's stack runs the tunnel from that directory, mounted at the same path.
 // The cloudflared binary is reached through Runner, so tests (and applications that run it elsewhere) inject their
@@ -27,6 +32,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -45,9 +51,17 @@ const (
 
 // Timeouts of the cloudflared steps.
 const (
-	LoginTimeout   = 15 * time.Minute // a hard cap: cloudflared itself stops waiting for the operator after a few minutes
+	// LoginTimeout is a hard cap. cloudflared stops waiting for the operator by itself before it: it asks Cloudflare
+	// for the certificate ten times, and Cloudflare holds each request open for up to a minute, so about ten minutes
+	// (cloudflared 2026.11; nine were measured). The texts the operator reads name no number, so they stay true when
+	// cloudflared changes that.
+	LoginTimeout   = 15 * time.Minute
 	CommandTimeout = 2 * time.Minute
 )
+
+// waitLine is printed under the authorization link.
+const waitLine = "Waiting for the authorization. cloudflared waits for it for several minutes, then gives up; if " +
+	"the link has expired by then, run this command again for a fresh one."
 
 var (
 	hostnameRe   = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$`)
@@ -59,6 +73,34 @@ var (
 
 // ErrHostname marks a hostname the command refuses.
 var ErrHostname = errors.New("bad hostname")
+
+// ErrNotAuthorized marks a connect or disconnect that stopped because the operator did not authorize Cloudflare
+// while cloudflared waited: the link was shown, then expired or was not used. Running it again prints a fresh link.
+// A login that fails before it shows the link, or is stopped, is another error. Test it with errors.Is; the message
+// is for people.
+var ErrNotAuthorized = errors.New("the Cloudflare authorization did not complete")
+
+// notAuthorized is the error of a login that ended without the account certificate: the operator's message, and
+// ErrNotAuthorized for errors.Is.
+type notAuthorized struct{ detail string }
+
+func (e notAuthorized) Error() string {
+	return "the Cloudflare authorization did not complete (" + e.detail + "): the link works only while cloudflared " +
+		"waits for it, several minutes; run the command again for a fresh one"
+}
+
+func (notAuthorized) Unwrap() error { return ErrNotAuthorized }
+
+// errLoginStopped is the cause StopLogin cancels a login with.
+var errLoginStopped = errors.New("login stopped")
+
+// loginStopped is the error of a login stopped while it waited, by the caller's context or StopLogin: a plain
+// message, and the context's error (context.Canceled) for errors.Is.
+type loginStopped struct{ cause error }
+
+func (loginStopped) Error() string { return "stopped while waiting for the Cloudflare authorization" }
+
+func (e loginStopped) Unwrap() error { return e.cause }
 
 // ErrDNSRecordExists marks a connect that stopped because the hostname already has a DNS record that cloudflared will
 // replace only with ConnectOptions.OverwriteDNS. Test it with errors.Is; the message is for people.
@@ -162,6 +204,15 @@ type Options struct {
 	// StartHint is printed last, how to start the tunnel (e.g. "docker compose restart cloudflared"); "" prints
 	// nothing.
 	StartHint string
+	// StopHint is printed last by Disconnect, how to stop the tunnel's connector (e.g. "docker compose stop
+	// cloudflared"); "" prints nothing.
+	StopHint string
+	// APIBase is Cloudflare's API, which Disconnect asks for the hostname's DNS record; "" is
+	// https://api.cloudflare.com/client/v4 (https://api.fed.cloudflare.com/client/v4 for a FedRAMP account). Tests point
+	// it elsewhere.
+	APIBase string
+	// HTTPClient makes those requests; nil is a client with a 30-second timeout.
+	HTTPClient *http.Client
 }
 
 // Connector runs the connect flow.
@@ -172,8 +223,15 @@ type Connector struct {
 	tempDir    string
 	namePrefix string
 	startHint  string
+	stopHint   string
+	apiBase    string
+	hc         *http.Client
 
 	mu sync.Mutex
+
+	// loginMu guards stopLogin, which stops the login that waits for its authorization now; nil when none does.
+	loginMu   sync.Mutex
+	stopLogin func() bool
 }
 
 // New validates o and returns a Connector.
@@ -193,9 +251,12 @@ func New(o Options) (*Connector, error) {
 	if !namePrefixRe.MatchString(o.NamePrefix) {
 		return nil, fmt.Errorf("cloudflare: NamePrefix %q must be lower-case letters, digits and dashes", o.NamePrefix)
 	}
+	if o.HTTPClient == nil {
+		o.HTTPClient = &http.Client{Timeout: apiTimeout}
+	}
 	return &Connector{
 		runner: o.Runner, dir: o.Dir, service: o.Service, tempDir: o.TempDir, namePrefix: o.NamePrefix,
-		startHint: o.StartHint,
+		startHint: o.StartHint, stopHint: o.StopHint, apiBase: strings.TrimSuffix(o.APIBase, "/"), hc: o.HTTPClient,
 	}, nil
 }
 
@@ -215,6 +276,17 @@ func (c *Connector) Connect(ctx context.Context, o ConnectOptions, out io.Writer
 	}
 	defer c.mu.Unlock()
 	return c.connect(ctx, o, out, nil)
+}
+
+// StopLogin stops the Connect, Start or Disconnect that runs, if it waits for its authorization (step 1) now: that
+// call ends with an error that wraps context.Canceled (not ErrNotAuthorized), having created or deleted nothing. It
+// reports whether it stopped one; a call past its login is left alone, and so is nothing when none runs. A consumer
+// uses it to let a newer connect or disconnect take over from one whose operator has gone (e.g. a Ctrl-C under
+// `docker compose exec` leaves the command running), without cutting one that is past its authorization.
+func (c *Connector) StopLogin() bool {
+	c.loginMu.Lock()
+	defer c.loginMu.Unlock()
+	return c.stopLogin != nil && c.stopLogin()
 }
 
 // normalizeHost checks a hostname the operator typed and returns it in lower case.
@@ -249,27 +321,14 @@ func (c *Connector) connect(ctx context.Context, o ConnectOptions, out io.Writer
 	}
 	defer func() { _ = os.RemoveAll(home) }()
 	cert := filepath.Join(home, ".cloudflared", "cert.pem")
-	env := []string{"HOME=" + home, "TUNNEL_ORIGIN_CERT=" + cert, "PATH=" + home}
+	env := cloudflaredEnv(home, cert)
 
 	// 1. Login.
 	r.begin(StepLogin)
-	_, _ = fmt.Fprintf(out, "Step 1/4: authorize Cloudflare. Open the link below, sign in and pick the zone of %s.\n", host)
-	lctx, cancel := context.WithTimeout(ctx, LoginTimeout)
-	shown := false
-	lout, err := c.runner.Run(lctx, env, []string{"tunnel", "login"}, func(l string) {
-		if m := loginURLRe.FindString(l); m != "" && !shown {
-			shown = true
-			r.loginURL(m)
-			_, _ = fmt.Fprintf(out, "\n  %s\n\nWaiting for the authorization. cloudflared gives up after a few minutes "+
-				"(about four); then run this command again for a fresh link.\n", m)
-		}
-	})
-	cancel()
-	if err != nil || !exists(cert) {
-		return Record{}, fmt.Errorf("the Cloudflare authorization did not complete (the link lives a few minutes): %s",
-			lastLine(lout, err))
+	intro := fmt.Sprintf("Step 1/4: authorize Cloudflare. Open the link below, sign in and pick the zone of %s.", host)
+	if err := c.login(ctx, env, cert, intro, out, r); err != nil {
+		return Record{}, err
 	}
-	_, _ = fmt.Fprintln(out, "Authorized.")
 	r.done()
 
 	// 2. The tunnel.
@@ -316,6 +375,62 @@ func (c *Connector) connect(ctx context.Context, o ConnectOptions, out io.Writer
 	}
 	r.done()
 	return rec, nil
+}
+
+// cloudflaredEnv is the whole environment of every cloudflared step: a private HOME holding the account certificate,
+// and no PATH to open a browser with.
+func cloudflaredEnv(home, cert string) []string {
+	return []string{"HOME=" + home, "TUNNEL_ORIGIN_CERT=" + cert, "PATH=" + home}
+}
+
+// login runs `cloudflared tunnel login` and returns once the account certificate is at cert. It prints intro, then
+// the link once as cloudflared prints it (reported to r too). While it waits, StopLogin can stop it.
+//
+// A login stopped by ctx or StopLogin is a loginStopped error (context.Canceled). One that showed the link and then
+// ended without the certificate (cloudflared gave up, or LoginTimeout) is a notAuthorized error (ErrNotAuthorized).
+// One that failed before it showed the link returns the runner's error or cloudflared's last line.
+func (c *Connector) login(ctx context.Context, env []string, cert, intro string, out io.Writer, r *reporter) error {
+	_, _ = fmt.Fprintln(out, intro)
+	tctx, cancel := context.WithTimeout(ctx, LoginTimeout)
+	defer cancel()
+	lctx, stop := context.WithCancelCause(tctx)
+	defer stop(nil)
+	c.loginMu.Lock()
+	c.stopLogin = func() bool {
+		stop(errLoginStopped)
+		return errors.Is(context.Cause(lctx), errLoginStopped) // false if the login had ended already
+	}
+	c.loginMu.Unlock()
+	shown := false
+	lout, err := c.runner.Run(lctx, env, []string{"tunnel", "login"}, func(l string) {
+		if m := loginURLRe.FindString(l); m != "" && !shown {
+			shown = true
+			r.loginURL(m)
+			_, _ = fmt.Fprintf(out, "\n  %s\n\n%s\n", m, waitLine)
+		}
+	})
+	// From here on StopLogin no longer reaches this login, so the checks below see every stop it made.
+	c.loginMu.Lock()
+	c.stopLogin = nil
+	c.loginMu.Unlock()
+	if errors.Is(context.Cause(lctx), errLoginStopped) {
+		return loginStopped{cause: context.Canceled}
+	}
+	if ctx.Err() != nil {
+		return loginStopped{cause: ctx.Err()}
+	}
+	if err != nil || !exists(cert) {
+		switch {
+		case shown:
+			return notAuthorized{detail: lastLine(lout, err)}
+		case err != nil && strings.TrimSpace(lout) == "":
+			return fmt.Errorf("cloudflared tunnel login failed before it printed the link: %w", err)
+		default:
+			return fmt.Errorf("cloudflared tunnel login failed before it printed the link: %s", lastLine(lout, err))
+		}
+	}
+	_, _ = fmt.Fprintln(out, "Authorized.")
+	return nil
 }
 
 // tunnel reuses the tunnel the directory holds, or creates one.
