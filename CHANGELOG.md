@@ -6,6 +6,15 @@ API).
 
 ## [Unreleased]
 
+### Added
+
+- **UI, the app on Android phones** (`appLinks.android`): an application whose app also runs on Android sets
+  `android: true` next to `scheme`. An Android phone then gets the same app link as an iPhone: «Открыть в приложении»
+  on the `/join` done screen (without «Скачать в App Store», which stays iPhone and iPad only) and «Подключить
+  приложение» on the passkeys page. The desktop QR code's text says "phone" instead of "iPhone". The flag is dropped
+  without a usable `scheme`. Without it nothing changes: Android sees no app buttons, and the QR text names the iPhone.
+- New string `connectapp.qr.text.phone` in all 14 languages.
+
 ### Changed
 
 - **UI package:** where Apple and Google name a passkey differently (Ukrainian, Dutch, Polish, Brazilian Portuguese,

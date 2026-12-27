@@ -143,7 +143,7 @@ Some Go options change what the screens may do. Keep both sides in step:
 | `people.Options.Recovery` | nothing: «Восстановить доступ» shows when member rows carry `recovery` and admin rows `owners` |
 | `people.Options.SelfDelete` | nothing: "Delete my account" shows on `/account` when `GET /api/account` carries `self_delete` |
 | the sessions routes (always on in v0.5.0) | nothing: «Где выполнен вход» hides itself on a `404` |
-| an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link |
+| an application with a native app | `<GatekeeperApp appLinks={{ scheme, appStoreUrl, name, android }} />`, every part optional; «Открыть в приложении» never copies and is never offered for a recovery link; `android: true` offers it on Android phones too |
 
 A resource for the connect page is `{id, name, description?, mcp_url, enabled, listed?}` (and, for a card drawn differently,
 `title?`, `connectOff?`, `connectNote?`: see `ui/README.md`). Use

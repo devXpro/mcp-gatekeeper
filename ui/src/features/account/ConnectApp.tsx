@@ -11,7 +11,8 @@ import { deviceClass } from '../../lib/platform'
 // «Подключить приложение» on the passkeys page, only when the application has an app (`appLinks.scheme`). The app
 // connects through the hub's own page, so what is offered here is only the way into the app: on an iPhone or iPad
 // the app link itself; on a desktop a QR code of that link, which the iPhone camera opens in the app. The link holds
-// the hub's address and nothing secret. Android has no such app: nothing shows.
+// the hub's address and nothing secret. An Android phone gets the app link like an iPhone only when the application's
+// app runs there (`appLinks.android`), and then the QR code's text says "phone"; without it nothing shows on Android.
 
 const QRCodeView = lazy(() => import('../../components/qrcode').then((m) => ({ default: m.QRCodeView })))
 
@@ -21,7 +22,8 @@ export function ConnectAppButton() {
   const [open, setOpen] = useState(false)
   const device = deviceClass()
   const scheme = appLinks?.scheme
-  if (!scheme || device === 'android') return null
+  const android = !!appLinks?.android
+  if (!scheme || (device === 'android' && !android)) return null
   const url = appLinkUrl(scheme, window.location.origin)
   return (
     <>
@@ -30,7 +32,7 @@ export function ConnectAppButton() {
         variant="tinted"
         size="md"
         icon={<Smartphone aria-hidden className="size-5" />}
-        onClick={() => (device === 'ios' ? openAppLink(url) : setOpen(true))}
+        onClick={() => (device === 'desktop' ? setOpen(true) : openAppLink(url))}
       >
         {t('connectapp.title')}
       </Button>
@@ -38,7 +40,7 @@ export function ConnectAppButton() {
       {device === 'desktop' && (
         <Sheet open={open} onClose={() => setOpen(false)} title={t('connectapp.title')}>
           <div className="flex flex-col items-center">
-            <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t('connectapp.qr.text')}</p>
+            <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t(android ? 'connectapp.qr.text.phone' : 'connectapp.qr.text')}</p>
             <Suspense fallback={<Skeleton className="size-[216px] rounded-lg" />}>
               <QRCodeView value={url} size={200} label={t('connectapp.qr')} />
             </Suspense>

@@ -33,4 +33,28 @@ describe('app links', () => {
     // A name alone is not an app.
     expect(validAppLinks({ name: 'AI Family Hub' })).toBeNull()
   })
+
+  it('keep `android` only with a usable scheme, and add nothing without it', () => {
+    expect(validAppLinks({ scheme: 'familyhub', android: true })).toStrictEqual({ scheme: 'familyhub', appStoreUrl: undefined, android: true })
+    expect(validAppLinks({ scheme: 'familyhub', appStoreUrl: 'https://apps.apple.com/app/id0000000000', name: 'AI Family Hub', android: true })).toStrictEqual({
+      scheme: 'familyhub',
+      appStoreUrl: 'https://apps.apple.com/app/id0000000000',
+      name: 'AI Family Hub',
+      android: true,
+    })
+    // Android phones get only the scheme link: a store page alone, or an unusable scheme, drops the flag.
+    expect(validAppLinks({ appStoreUrl: 'https://apps.apple.com/app/id0000000000', android: true })).toStrictEqual({
+      scheme: undefined,
+      appStoreUrl: 'https://apps.apple.com/app/id0000000000',
+    })
+    expect(validAppLinks({ scheme: 'javascript', appStoreUrl: 'https://apps.apple.com/app/id0000000000', android: true })).toStrictEqual({
+      scheme: undefined,
+      appStoreUrl: 'https://apps.apple.com/app/id0000000000',
+    })
+    expect(validAppLinks({ scheme: 'javascript', android: true })).toBeNull()
+    expect(validAppLinks({ android: true })).toBeNull()
+    // false, or no field at all, is today's shape: no `android` key.
+    expect(validAppLinks({ scheme: 'familyhub', android: false })).toStrictEqual({ scheme: 'familyhub', appStoreUrl: undefined })
+    expect(validAppLinks({ scheme: 'familyhub' })).toStrictEqual({ scheme: 'familyhub', appStoreUrl: undefined })
+  })
 })

@@ -206,6 +206,7 @@
   "connectapp.footer": "App 会通过此网站，使用你的通行密钥登录。",
   "connectapp.qr": "用于打开 App 的二维码",
   "connectapp.qr.text": "用 iPhone 相机扫描此码。它会打开 App，App 随后通过此网站登录。",
+  "connectapp.qr.text.phone": "用手机相机扫描此码。它会打开 App，App 随后通过此网站登录。",
   "connectapp.title": "连接 App",
   "consent.access.read": "读取",
   "consent.access.write": "更改",

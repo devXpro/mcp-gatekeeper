@@ -208,6 +208,7 @@
   "connectapp.footer": "O app entra por este site com a sua chave de acesso.",
   "connectapp.qr": "Código QR que abre o app",
   "connectapp.qr.text": "Escaneie o código com a câmera do iPhone. Ele abre o app, que entra por este site.",
+  "connectapp.qr.text.phone": "Escaneie o código com a câmera do celular. Ele abre o app, que entra por este site.",
   "connectapp.title": "Conectar o app",
   "consent.access.read": "Lê",
   "consent.access.write": "Altera",

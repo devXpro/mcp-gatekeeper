@@ -208,6 +208,7 @@
   "connectapp.footer": "The app signs in through this website, with your passkey.",
   "connectapp.qr": "QR code that opens the app",
   "connectapp.qr.text": "Scan the code with your iPhone's camera. It opens the app, which signs in through this website.",
+  "connectapp.qr.text.phone": "Scan the code with your phone's camera. It opens the app, which signs in through this website.",
   "connectapp.title": "Connect the app",
   "consent.access.read": "Reads",
   "consent.access.write": "Changes",

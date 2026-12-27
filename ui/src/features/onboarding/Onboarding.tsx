@@ -336,7 +336,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
               {t(`onboarding.done.${copy}`, { family: quote(family.trim() || (info?.account_name ?? ''), lang) })}
             </p>
           </Rise>
-          {/* An iPhone or iPad can pick up the app here; a recovery and a first-run setup are web only. */}
+          {/* An iPhone or iPad (an Android phone with `appLinks.android`) can pick up the app here; a recovery and a first-run setup are web only. */}
           {kind !== 'setup' && kind !== 'recovery' && (
             <Rise delay={0.36} className="mt-8 w-full">
               <AppLinkButtons />

@@ -208,6 +208,7 @@
   "connectapp.footer": "L’app se connecte via ce site web avec votre clé d’accès.",
   "connectapp.qr": "Code QR qui ouvre l’app",
   "connectapp.qr.text": "Scannez le code avec l’appareil photo de votre iPhone. Il ouvre l’app, qui se connecte via ce site web.",
+  "connectapp.qr.text.phone": "Scannez le code avec l’appareil photo de votre téléphone. Il ouvre l’app, qui se connecte via ce site web.",
   "connectapp.title": "Connecter l’app",
   "consent.access.read": "Lit",
   "consent.access.write": "Modifie",

@@ -208,6 +208,7 @@
   "connectapp.footer": "Uygulama, geçiş anahtarınızla bu web sitesi üzerinden oturum açar.",
   "connectapp.qr": "Uygulamayı açan QR kodu",
   "connectapp.qr.text": "Kodu iPhone kameranızla tarayın. Kod uygulamayı açar, uygulama da bu web sitesi üzerinden oturum açar.",
+  "connectapp.qr.text.phone": "Kodu telefon kameranızla tarayın. Kod uygulamayı açar, uygulama da bu web sitesi üzerinden oturum açar.",
   "connectapp.title": "Uygulamayı Bağla",
   "consent.access.read": "Okur",
   "consent.access.write": "Değiştirir",

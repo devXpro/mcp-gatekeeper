@@ -22,7 +22,10 @@ function platformInfo() {
   return { iphone, ipad, mac, android }
 }
 
-/** The device class the app buttons care about: only an iPhone or iPad has the app; a desktop can show a QR code of it. */
+/**
+ * The device class the app buttons care about: an iPhone or iPad has the app, an Android phone only when the
+ * application says so (`appLinks.android`); a desktop can show a QR code of it.
+ */
 export type DeviceClass = 'ios' | 'android' | 'desktop'
 
 export function deviceClass(): DeviceClass {

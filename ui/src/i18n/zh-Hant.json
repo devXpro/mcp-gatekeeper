@@ -206,6 +206,7 @@
   "connectapp.footer": "App 會透過此網站，使用你的密碼金鑰登入。",
   "connectapp.qr": "用於打開 App 的 QR 碼",
   "connectapp.qr.text": "用 iPhone 相機掃描此碼。它會打開 App，App 隨後透過此網站登入。",
+  "connectapp.qr.text.phone": "用手機相機掃描此碼。它會打開 App，App 隨後透過此網站登入。",
   "connectapp.title": "連接 App",
   "consent.access.read": "讀取",
   "consent.access.write": "更改",

@@ -783,6 +783,9 @@ For the record, what the UI package and the app build against this:
   app shows the hub's address, the person confirms, and the sheet opens at `/connect-app`. The `/join` first screen,
   the device-link page and recovery have no app buttons any more: an invite without the app's sheet is joined on the
   web.
+- An Android phone gets the same two offers only when the application says its app runs there (the UI package's
+  `appLinks.android`). The App Store link stays on iPhone and iPad. With it, the desktop QR code's text says "phone"
+  instead of "iPhone". Without it, Android sees no app buttons, as before.
 - The app uses the sheet for a hub whose discovery says `app_connect: true`, for every entry: a scheme link, a scanned
   or pasted one-time link (opened at `/join#t=…&c=…&s=…` instead of the app's own invite screens), and "sign in
   through the hub's website" on a phone without the hub's key. A hub without it keeps the paths above.
@@ -1569,7 +1572,8 @@ familyhub://connect?code=…&state=…&iss=https%3A%2F%2Fhub.example.org
 
 **Superseded in v0.6.0** by [app connect](#app-connect): the UI package's pages offer only
 `<scheme>://open?hub=<public URL>&kind=connect` (the `/join` done screen and the Passkeys page), and no copy control
-or paste path ([the page and the app](#the-page-and-the-app)). What follows is v0.5.0's.
+or paste path ([the page and the app](#the-page-and-the-app)). On iPhone and iPad; on an Android phone too when the
+application sets `appLinks.android`, without the App Store link. What follows is v0.5.0's.
 
 With `appLinks` set, the UI package's `/join` page (invites and device links) and the device-link page offer "Open in
 the app" and "Get the app" (`appLinks.appStoreUrl`). "Open in the app" only navigates to

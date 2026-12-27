@@ -208,6 +208,7 @@
   "connectapp.footer": "De app logt in via deze website met jouw toegangssleutel.",
   "connectapp.qr": "QR-code die de app opent",
   "connectapp.qr.text": "Scan de code met de camera van je iPhone. Die opent de app, die daarna via deze website inlogt.",
+  "connectapp.qr.text.phone": "Scan de code met de camera van je telefoon. Die opent de app, die daarna via deze website inlogt.",
   "connectapp.title": "Verbind de app",
   "consent.access.read": "Leest",
   "consent.access.write": "Wijzigt",

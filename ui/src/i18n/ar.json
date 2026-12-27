@@ -215,6 +215,7 @@
   "connectapp.footer": "يسجّل التطبيق الدخول عبر هذا الموقع باستخدام مفتاح المرور الخاص بك.",
   "connectapp.qr": "رمز QR يفتح التطبيق",
   "connectapp.qr.text": "امسح الرمز بكاميرا iPhone. سيفتح التطبيق، ثم يسجّل الدخول عبر هذا الموقع.",
+  "connectapp.qr.text.phone": "امسح الرمز بكاميرا هاتفك. سيفتح التطبيق، ثم يسجّل الدخول عبر هذا الموقع.",
   "connectapp.title": "ربط التطبيق",
   "consent.access.read": "يقرأ",
   "consent.access.write": "يغيّر",

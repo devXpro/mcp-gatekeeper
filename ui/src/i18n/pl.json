@@ -212,6 +212,7 @@
   "connectapp.footer": "Aplikacja loguje się przez tę stronę za pomocą Twojego klucza dostępu.",
   "connectapp.qr": "Kod QR otwierający aplikację",
   "connectapp.qr.text": "Zeskanuj kod aparatem w iPhonie. Otworzy aplikację, która zaloguje się przez tę stronę.",
+  "connectapp.qr.text.phone": "Zeskanuj kod aparatem w telefonie. Otworzy aplikację, która zaloguje się przez tę stronę.",
   "connectapp.title": "Połącz aplikację",
   "consent.access.read": "Odczytuje",
   "consent.access.write": "Zmienia",

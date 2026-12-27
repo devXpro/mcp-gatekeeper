@@ -8,7 +8,8 @@ import { mockHub } from '../../test/hub'
 import { ANDROID, IPAD, IPHONE, resetAgent, useAgent, WINDOWS } from '../../test/platform'
 
 // «Подключить приложение» on the passkeys page, only with `appLinks.scheme`: on an iPhone or iPad the app link itself, on
-// a desktop a QR code of that link, on Android nothing. The link is `<scheme>://open?hub=<origin>&kind=connect`.
+// a desktop a QR code of that link, on Android nothing, unless `appLinks.android` says the app runs there: then the app
+// link like an iPhone, and the QR code's text says "phone". The link is `<scheme>://open?hub=<origin>&kind=connect`.
 
 vi.mock('../../lib/applinks', async (importOriginal) => ({ ...(await importOriginal<typeof AppLinks>()), openAppLink: vi.fn() }))
 // The QR code is drawn from `value`; the stand-in shows the value so a test can read what the code holds.
@@ -67,6 +68,44 @@ describe('«Подключить приложение» on the passkeys page', (
     renderPasskeys()
     expect(await screen.findByRole('button', { name: 'Добавить ключ входа' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Подключить приложение' })).toBeNull()
+  })
+
+  describe('with `appLinks.android`: the app runs on Android phones too', () => {
+    const android = { appLinks: { ...appLinks, android: true } }
+
+    it.each([
+      ['an Android phone', ANDROID, 0],
+      ['an iPhone', IPHONE, 0],
+      ['an iPad', IPAD, 5],
+    ] as const)('on %s it is the app link, with no token and no QR code', async (_, ua, touch) => {
+      useAgent(ua, touch)
+      mockHub()
+      renderPasskeys(android)
+      await userEvent.click(await screen.findByRole('button', { name: 'Подключить приложение' }))
+      expect(openAppLink).toHaveBeenCalledExactlyOnceWith(LINK())
+      expect(screen.queryByRole('img', { name: 'QR-код, который открывает приложение' })).toBeNull()
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('on a desktop the QR code says "phone", not "iPhone", and holds the same link', async () => {
+      useAgent(WINDOWS)
+      mockHub()
+      renderPasskeys(android)
+      await userEvent.click(await screen.findByRole('button', { name: 'Подключить приложение' }))
+      const sheet = await screen.findByRole('dialog', { name: 'Подключить приложение' })
+      expect(within(sheet).getByText('Наведите камеру телефона на код. Он откроет приложение, и оно войдёт через этот сайт.')).toBeInTheDocument()
+      expect(within(sheet).queryByText(/iPhone/)).toBeNull()
+      expect(await within(sheet).findByRole('img', { name: 'QR-код, который открывает приложение' })).toHaveAttribute('data-value', LINK())
+      expect(openAppLink).not.toHaveBeenCalled()
+    })
+
+    it('without a usable scheme the flag is dropped: nothing on Android', async () => {
+      useAgent(ANDROID)
+      mockHub()
+      renderPasskeys({ appLinks: { scheme: 'javascript', appStoreUrl: appLinks.appStoreUrl, android: true } })
+      expect(await screen.findByRole('button', { name: 'Добавить ключ входа' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Подключить приложение' })).toBeNull()
+    })
   })
 
   it.each([

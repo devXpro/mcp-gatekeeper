@@ -131,7 +131,7 @@ the language is there), so without the `await` the page stays blank for that mom
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). The shell sets that height as `--tab-bar-clear` (`0px` from `lg`), which the phone's action sheet sits on too: `bottom: var(--tab-bar-clear, 0px)`. | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
 | `usePersonColor` | A hook called by every `Avatar` (the sidebar, the account page's people, a member's sheet, the families list): `() => (id) => ({ light, dark }) \| undefined`, any CSS colour for light and for dark mode, so a person has the application's one colour on every screen (a multi-module hub: its people palette). `undefined` for an id keeps its tile colour. | the tile colour picked from the id |
-| `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. | none: nothing about an app shows |
+| `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name?, android? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. `android: true` (with `scheme`): the app also runs on Android phones, which get the same app link buttons, without the App Store link. | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
@@ -317,13 +317,17 @@ without the Go options sees the screens it saw before.
   - **`/join` with `c` and `s`:** after the passkey of an invite, owner, device or recovery link, the page shows the
     same consent for the person now signed in, in place of its done screen, with no second step-up. A broken `c` or
     `s`, or a hub without `appLinks.scheme`, is said before the one-time link is used.
-- **App buttons on the ordinary pages**, only with `appLinks` and only on an iPhone or iPad (`lib/platform.ts`;
-  Android and desktop browsers see none, except the QR code below):
+- **App buttons on the ordinary pages**, only with `appLinks`, on an iPhone or iPad (`lib/platform.ts`;
+  desktop browsers see none, except the QR code below; Android only with `appLinks.android`, below):
   - the `/join` done screen of an invite, an owner's, a co-owner's or a device link: «Открыть в приложении» (with
     `appLinks.scheme`) and «Скачать в App Store» (with `appLinks.appStoreUrl`). The first screen of `/join`, a recovery
     link, a first-run setup link, the device-link sheet and the recovery sheet have no app buttons;
   - the passkeys page: «Подключить приложение», the same app link on an iPhone or iPad, and on a desktop a sheet with a
     QR code of it, which the iPhone camera opens in the app (needs `appLinks.scheme`).
+  - **Android**, only with `appLinks.android` (the app also runs on Android phones; it needs `appLinks.scheme`): an
+    Android phone gets «Открыть в приложении» on the `/join` done screen (no «Скачать в App Store») and «Подключить
+    приложение» on the passkeys page, both the same app link as on an iPhone. The desktop QR code's text then says
+    "phone" instead of "iPhone" (`connectapp.qr.text.phone`). Without it, Android sees no app buttons.
   - The app link is `<scheme>://open?hub=<origin>&kind=connect`. It carries the hub's address and nothing else, never a
     token (any app may claim a scheme) and never touches the clipboard. A scheme that is not a custom one (`http`,
     `https`, `javascript`, …) is ignored.

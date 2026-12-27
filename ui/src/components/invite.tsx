@@ -102,15 +102,20 @@ export function TimedLink({
 
 /**
  * AppLinkButtons are «Открыть в приложении» (with `appLinks.scheme`) and «Скачать в App Store» (with
- * `appLinks.appStoreUrl`), on an iPhone or iPad only; nothing on Android, a desktop, or without `appLinks`.
+ * `appLinks.appStoreUrl`), on an iPhone or iPad; on an Android phone only «Открыть в приложении», and only when the
+ * application's app runs there (`appLinks.android`); nothing on a desktop, or without `appLinks`.
  * Opening only navigates to `<scheme>://open?hub=<origin>&kind=connect`: no token, nothing copied (any app may claim
  * the scheme). The app then opens the hub's own page in a system sheet, where the person connects it.
  */
 export function AppLinkButtons({ className }: { className?: string }) {
   const { t } = useTranslation()
   const { appLinks } = useApp()
-  const scheme = appLinks?.scheme
-  if (deviceClass() !== 'ios' || !appLinks || (!scheme && !appLinks.appStoreUrl)) return null
+  const device = deviceClass()
+  if (!appLinks || !(device === 'ios' || (device === 'android' && appLinks.android))) return null
+  const scheme = appLinks.scheme
+  // The store link is the App Store's: an iPhone or iPad only.
+  const store = device === 'ios' ? appLinks.appStoreUrl : undefined
+  if (!scheme && !store) return null
   return (
     <div className={cn('flex w-full flex-col gap-2', className)}>
       {scheme && (
@@ -124,8 +129,8 @@ export function AppLinkButtons({ className }: { className?: string }) {
           {t('applinks.open')}
         </Button>
       )}
-      {appLinks.appStoreUrl && (
-        <ButtonAnchor href={appLinks.appStoreUrl} variant="plain" size="md" className="w-full">
+      {store && (
+        <ButtonAnchor href={store} variant="plain" size="md" className="w-full">
           {t('applinks.store')}
         </ButtonAnchor>
       )}

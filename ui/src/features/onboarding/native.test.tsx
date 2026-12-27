@@ -12,7 +12,8 @@ import { ANDROID, IPAD, IPHONE, resetAgent, useAgent, WINDOWS } from '../../test
 // made it, and the consequences before the passkey prompt). Neither asks for a name or sends one. With `appLinks`,
 // the first screen offers no app at all; the done screen of an invite, an owner's or a device link offers
 // «Открыть в приложении» (`<scheme>://open?hub=…&kind=connect`, no token) and the App Store page, on an iPhone or iPad
-// only. A recovery link and a first-run setup link never do.
+// only; with `appLinks.android`, an Android phone gets «Открыть в приложении» alone. A recovery link and a first-run
+// setup link never do.
 
 vi.mock('../../lib/passkeys', async (importOriginal) => ({
   ...(await importOriginal<typeof Passkeys>()),
@@ -152,6 +153,67 @@ describe('join: device and recovery links', () => {
     expect(await screen.findByText('Вы в семье «Home». Осталось подключить сервисы к ChatGPT или Claude.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
+  })
+
+  describe('with `appLinks.android`: the app runs on Android phones too', () => {
+    const android = { ...appLinks, android: true }
+
+    it.each(['member', 'owner', 'device'] as const)(
+      'the done screen of a %s link on Android opens the app with kind=connect, and has no App Store link',
+      async (kind) => {
+        useAgent(ANDROID)
+        mockHub({ tokens: { [T]: { kind, name: 'Bella', account_name: 'Home' } } })
+        openJoin({ appLinks: android })
+        await finishJoin(kind)
+        await userEvent.click(await screen.findByRole('button', { name: 'Открыть в приложении' }))
+        const url = String(vi.mocked(openAppLink).mock.calls[0][0])
+        expect(url).toBe(`familyhub://open?hub=${encodeURIComponent(window.location.origin)}&kind=connect`)
+        expect(url).not.toContain(T)
+        expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
+        expect(screen.queryByRole('button', { name: 'Копировать ссылку' })).toBeNull()
+      },
+    )
+
+    it('an iPhone keeps both buttons', async () => {
+      useAgent(IPHONE)
+      mockHub({ tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
+      openJoin({ appLinks: android })
+      await finishJoin()
+      expect(await screen.findByRole('button', { name: 'Открыть в приложении' })).toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Скачать в App Store' })).toHaveAttribute('href', 'https://apps.apple.com/app/id0000000000')
+    })
+
+    it.each([
+      ['Windows', WINDOWS, 0],
+      ['a Mac without a touch screen', IPAD, 0],
+    ] as const)('%s still sees no app button on the done screen', async (_, ua, touch) => {
+      useAgent(ua, touch)
+      mockHub({ tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
+      openJoin({ appLinks: android })
+      await finishJoin()
+      expect(await screen.findByText('Вы в семье «Home». Осталось подключить сервисы к ChatGPT или Claude.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
+    })
+
+    it('a recovery link on Android never offers the app', async () => {
+      useAgent(ANDROID)
+      mockHub({ tokens: { [T]: { kind: 'recovery', name: 'Bella', account_name: 'Home', issued_by: 'Alice' } } })
+      openJoin({ appLinks: android })
+      await finishJoin('recovery')
+      expect(await screen.findByText('Доступ к «Home» восстановлен. Старые ключи входа больше не работают.')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+    })
+
+    it('with only an App Store page the flag is dropped: Android sees nothing', async () => {
+      useAgent(ANDROID)
+      mockHub({ tokens: { [T]: { kind: 'device', name: 'Alice', account_name: 'Home' } } })
+      openJoin({ appLinks: { appStoreUrl: 'https://apps.apple.com/app/id0000000000', android: true } })
+      await finishJoin('device')
+      expect(await screen.findByText('Это устройство подключено к «Home».')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
+      expect(screen.queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
+    })
   })
 
   it('a recovery link never offers the app, not even on its done screen on an iPhone', async () => {

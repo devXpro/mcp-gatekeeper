@@ -71,7 +71,9 @@ export interface AppOptions {
    * app can connect through `/connect-app` and `/join`, and an iPhone or iPad is offered «Открыть в приложении»
    * (`<scheme>://open?hub=…&kind=connect`, never a token) on the join page's done screen and «Подключить приложение» on
    * the passkeys page (a QR code of the link on a desktop); with `appStoreUrl`, «Скачать в App Store». `name` is how the
-   * consent page calls the app. Without either part (the default) nothing about an app shows.
+   * consent page calls the app. `android: true` (with `scheme`) says the app also runs on Android phones: they get the
+   * same two scheme offers as an iPhone, the store link stays iPhone and iPad only, and the desktop QR code's text says
+   * "phone" instead of "iPhone". Without either part (the default) nothing about an app shows.
    */
   appLinks?: AppLinks
   /**

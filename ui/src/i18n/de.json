@@ -208,6 +208,7 @@
   "connectapp.footer": "Die App meldet sich über diese Website mit deinem Passkey an.",
   "connectapp.qr": "QR-Code, der die App öffnet",
   "connectapp.qr.text": "Scanne den Code mit der Kamera deines iPhone. Er öffnet die App, die sich dann über diese Website anmeldet.",
+  "connectapp.qr.text.phone": "Scanne den Code mit der Kamera deines Telefons. Er öffnet die App, die sich dann über diese Website anmeldet.",
   "connectapp.title": "App verbinden",
   "consent.access.read": "Liest",
   "consent.access.write": "Ändert",

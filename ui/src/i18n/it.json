@@ -208,6 +208,7 @@
   "connectapp.footer": "L’app accede tramite questo sito web con la tua passkey.",
   "connectapp.qr": "Codice QR che apre l’app",
   "connectapp.qr.text": "Inquadra il codice con la fotocamera dell’iPhone. Apre l’app, che accede tramite questo sito web.",
+  "connectapp.qr.text.phone": "Inquadra il codice con la fotocamera del telefono. Apre l’app, che accede tramite questo sito web.",
   "connectapp.title": "Connetti l’app",
   "consent.access.read": "Legge",
   "consent.access.write": "Modifica",
