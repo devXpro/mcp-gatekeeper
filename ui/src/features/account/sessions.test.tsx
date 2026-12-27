@@ -92,7 +92,7 @@ describe('sessions', () => {
       'Выйти: Браузер на iPad',
     ])
     expect(screen.getByText('Это устройство')).toBeInTheDocument()
-    expect(screen.getByText(/^активность 5 мин\. назад · с 5 декабря$/)).toBeInTheDocument()
+    expect(screen.getByText(/^активность 5\sмин назад · с 5 декабря$/)).toBeInTheDocument()
     // The server's English label is never shown.
     expect(screen.queryByText('AI Family Hub on iPhone')).toBeNull()
     expect(screen.queryByText(/Chrome on Mac/)).toBeNull()
@@ -105,7 +105,7 @@ describe('sessions', () => {
     const confirm = await screen.findByRole('alertdialog', { name: 'Выйти на «AI Family Hub на iPhone»?' })
     await userEvent.click(within(confirm).getByRole('button', { name: 'Выйти' }))
     const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-    expect(stepUp).toHaveTextContent('Чтобы завершить вход на другом устройстве, нужен Face ID или Touch ID.')
+    expect(stepUp).toHaveTextContent('Чтобы завершить вход на другом устройстве, нужен ключ входа.')
     await userEvent.click(within(stepUp).getByRole('button', { name: /Подтвердить/ }))
 
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Выйти: AI Family Hub на iPhone' })).toBeNull())

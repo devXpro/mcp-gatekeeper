@@ -58,6 +58,22 @@ func (g *Guard) AdmitAccess(w http.ResponseWriter, info core.AccessInfo) (releas
 	return g.admit(w, k)
 }
 
+// TryAdmit takes a place in resource id for the holder of info (its account, or its person under PerPerson) and
+// writes nothing: ok is false when every place is taken, and the caller answers in its own way. It is for a door
+// whose one call reaches other resources too (a multi-module hub's bundle: a tool call of the bundle's token goes on
+// to one module), so that the call holds a place in that resource as a call of the resource's own door would, and the
+// two doors share its places. The caller gives the place back with release (a second release does nothing).
+func (g *Guard) TryAdmit(info core.AccessInfo, id core.ResourceID) (release func(), ok bool) {
+	k := placeKey{account: info.AccountID, resource: id}
+	if g.perPerson {
+		k.person = info.PersonID
+	}
+	if !g.inFlight.acquire(k) {
+		return nil, false
+	}
+	return sync.OnceFunc(func() { g.inFlight.release(k) }), true
+}
+
 func (g *Guard) admit(w http.ResponseWriter, k placeKey) (release func(), ok bool) {
 	if !g.inFlight.acquire(k) {
 		tooMany(w, time.Second, "too many calls to this "+g.noun+" at once; try again shortly")

@@ -8,7 +8,7 @@ import { Toaster } from '../components/ui/toaster'
 import { DEFAULT_TABS } from '../features/shell/tabdefs'
 import { makeQueryClient } from '../lib/queries'
 import { gatekeeperRoutes, type RouteOptions } from './routes'
-import { AppContext, type AppSlots, type ConnectSlots, type LiveMode, type Resource, type ResourceTileProps, type TabDef } from './context'
+import { AppContext, type AppSlots, type ConnectSlots, type ConsentSlots, type LiveMode, type PersonColor, type Resource, type ResourceTileProps, type TabDef } from './context'
 import { validAppLinks, type AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
 
@@ -17,6 +17,8 @@ const noTabs = (): TabDef[] => []
 const noBadges = (): Partial<Record<string, boolean>> => ({})
 const noPermissions = (): PermissionInfo[] | undefined => undefined
 const invitesOn = (): string | null | undefined => undefined
+const noPersonColor = (): undefined => undefined
+const tileColors = () => noPersonColor
 
 export interface AppOptions {
   /** the shell's tabs; default the gatekeeper's two (DEFAULT_TABS); a multi-module hub adds Admin */
@@ -36,6 +38,8 @@ export interface AppOptions {
   /** red dots on tabs, called as a hook inside the signed-in shell */
   useBadges?: (me: Me) => Partial<Record<string, boolean>>
   connect?: ConnectSlots
+  /** the consent screen's slots: the icon of a group of tools, where an empty resource sends the person */
+  consent?: ConsentSlots
   /** where the first-run setup lands; default "/connect" (a multi-module hub: "/admin") */
   setupDoneTo?: string
   /**
@@ -70,6 +74,13 @@ export interface AppOptions {
    * consent page calls the app. Without either part (the default) nothing about an app shows.
    */
   appLinks?: AppLinks
+  /**
+   * Called as a hook by every Avatar (the sidebar, the account page's people, a member's sheet, the families list):
+   * return a function from a person's id to their colour, so a person has the application's one colour on every screen
+   * (a multi-module hub: its people palette, from `people_colors`). The function's undefined, and the default without
+   * the option, keep the tile colour picked from the id.
+   */
+  usePersonColor?: () => (id: string) => PersonColor | undefined
 }
 
 type StaticSlots = Omit<AppSlots, 'live'>
@@ -83,6 +94,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     dynamicTabs: !!o.useTabs,
     useBadges: o.useBadges ?? noBadges,
     connect: o.connect ?? {},
+    consent: o.consent ?? {},
     setupDoneTo: o.setupDoneTo ?? '/connect',
     access: !!o.usePermissions,
     usePermissions: o.usePermissions ?? noPermissions,
@@ -90,6 +102,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     AccountSection: o.AccountSection ?? null,
     useInvitesDisabled: o.useInvitesDisabled ?? invitesOn,
     appLinks: validAppLinks(o.appLinks),
+    usePersonColor: o.usePersonColor ?? tileColors,
   }
 }
 

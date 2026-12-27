@@ -4,7 +4,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import type { AppLinks } from '../lib/applinks'
-import type { Account, Me, PermissionInfo } from '../lib/types'
+import type { Account, ConsentResource, Me, PermissionInfo } from '../lib/types'
 
 /** A tab of the shell: the tab bar on phones, the sidebar on desktop. */
 export interface TabDef {
@@ -37,6 +37,20 @@ export interface Resource {
   /** on for the account: a member sees only these; the card's body shows only for these */
   enabled: boolean
   /**
+   * the resource's name as the pages show it (the card's heading, the connection rows, the confirmations, the delete
+   * page) when it differs from the connector's name (`name`): the name is what the assistant's add dialog and the
+   * ChatGPT sheet carry. Keep the name ASCII: Claude warns on each tool approval of a connector whose name is not.
+   * Set, the ChatGPT sheet also asks for the name.
+   */
+  title?: string
+  /**
+   * an i18n key: the assistant buttons are off (not links, not clickable) and this text stands in place of the hint under
+   * them, saying why (the connector would hold nothing). The address stays copyable.
+   */
+  connectOff?: string
+  /** an i18n key (`{{name}}` is the connector's name): a line above the address, e.g. what the assistants call it */
+  connectNote?: string
+  /**
    * shown to a member too while off, still without the body: the application has something left for them on the card
    * (a multi-module hub: signing out of a personal service switched off while they were signed in)
    */
@@ -55,6 +69,15 @@ export interface CardSlotProps {
   owner: boolean
 }
 
+/** The card `ConnectSlots.extra` returns. */
+export interface ExtraCard {
+  resource: Resource
+  /** the heading above the card (already translated); none: a hairline stands in its place */
+  heading?: string
+  /** an i18n key for the page's sub-text while this card is shown, in place of `connect.intro` */
+  introKey?: string
+}
+
 export interface ConnectSlots {
   /** the right of a card's title row (a multi-module hub: the status pill) */
   Badge?: ComponentType<CardSlotProps>
@@ -62,6 +85,28 @@ export interface ConnectSlots {
   Note?: ComponentType<CardSlotProps>
   /** the i18n key of the footnote under the assistant buttons; undefined keeps "connect.hint" */
   hintKey?: (resource: Resource, owner: boolean) => string | undefined
+  /** inside the card's body, before the connect block (the address, the assistant buttons), after a hairline; end it with `<CardDivider />` */
+  BodyStart?: ComponentType<CardSlotProps>
+  /**
+   * one more card after the list, under its own heading, for a resource the account does not list (a connector of its
+   * own, made of the others). Called with the account on every render; undefined shows nothing. The card has the
+   * header, slots and connect block of every other card, and its connections are those of `resource.id`. It is shown
+   * to everyone who sees the page (not filtered like `resources`); its body, as any card's, only while it is `enabled`.
+   */
+  extra?: (account: Account) => ExtraCard | undefined
+  /**
+   * `extra` as a hook, for a card that needs data of the application's own (react-query, a store): it is called on every
+   * render of the connect page, always (the option never changes), with the account once it has loaded and `undefined`
+   * before; return undefined for no card. It takes the place of `extra`: with both, this one is used. The page
+   * re-renders whenever the hook does.
+   */
+  useExtra?: (account: Account | undefined) => ExtraCard | undefined
+  /**
+   * the name of a resource the account does not list (the `extra` card's, say), for the places that name a connection's
+   * resource: the connections of the recovery notice and of a member's sheet, and the revoke confirmation. Asked after
+   * `resources`, before the name the API sent with the connection; undefined: no name here.
+   */
+  resourceName?: (id: string) => string | undefined
   /** inside the card's body, after the connections (a multi-module hub: the owner's Setup row and its sheet) */
   BodyEnd?: ComponentType<CardSlotProps>
   /** at the card's end, shown also when the resource is off (a multi-module hub: the owner's on/off switch) */
@@ -84,6 +129,24 @@ export interface ConnectSlots {
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }
 
+/** The consent screen's slots. */
+export interface ConsentSlots {
+  /**
+   * the icon of a section of tools (`ConsentTool.group`, the label as the server sent it) on the collapsible section
+   * header; without it the header has no icon
+   */
+  GroupTile?: ComponentType<{ group: string }>
+  /**
+   * the line under the consent title (the server's `resource.description` by default), for an application that has its
+   * own text, e.g. localised, for its own resources. Called as a plain function on every render of the screen, so it
+   * may use hooks (the option never changes); a result (any node but undefined or null) replaces the server's
+   * description, also when the server sent none; undefined keeps the server's.
+   */
+  Description?: (props: { resource: ConsentResource }) => ReactNode | undefined
+  /** where an empty resource sends the person: the application's services page; default `/connect` */
+  emptyTo?: string
+}
+
 export interface AppSlots {
   tabs: TabDef[]
   /** the resources of the account, from GET /api/account (a multi-module hub: `account.modules`) */
@@ -97,6 +160,7 @@ export interface AppSlots {
   /** the application gave `useTabs`: "/" waits for the account, then lands on the first visible tab */
   dynamicTabs: boolean
   connect: ConnectSlots
+  consent: ConsentSlots
   /** where "Get started" leads after the first-run setup link (a multi-module hub: "/admin") */
   setupDoneTo: string
   /** the application gave a permission catalog: invites and the member detail offer access and a term */
@@ -113,6 +177,14 @@ export interface AppSlots {
   useInvitesDisabled: () => string | null | undefined
   /** the application's native app: /connect-app, and «Открыть в приложении» and «Скачать в App Store» on an iPhone or iPad */
   appLinks: AppLinks | null
+  /** called as a hook by every Avatar: a person's own colour, or undefined for the tile colour picked from the id */
+  usePersonColor: () => (id: string) => PersonColor | undefined
+}
+
+/** PersonColor is a person's avatar fill: any CSS colour, one for light and one for dark mode. */
+export interface PersonColor {
+  light: string
+  dark: string
 }
 
 /** LiveMode: 'sse' (EventSource) or 'poll' (long-polling, e.g. behind a Cloudflare quick tunnel). */

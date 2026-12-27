@@ -286,6 +286,34 @@ given, and asks `AllowedFor` with the full person (role and account included):
   and `(*oauth.Server).RevokeGrant`).
 - A catalog without the interface is never asked: every person of an account may use what the account may.
 
+### Describing a resource per person (`core.PersonalResources`, v0.11.0)
+
+When what one resource holds depends on who connects it (a multi-module hub's bundle, one connector for the modules
+each person picked), make the catalog a `core.PersonalResources` too:
+
+```go
+// ResourceFor returns resource id as person p sees it on the consent screen.
+func (c catalog) ResourceFor(ctx context.Context, p core.Person, id core.ResourceID) (core.ResourceInfo, error) {
+	info, err := c.Resource(ctx, id)
+	if err != nil || id != "all" {
+		return info, err
+	}
+	info.Tools, err = c.bundleTools(ctx, p) // your own rule and data; ToolInfo.Group names each tool's section
+	return info, err
+}
+```
+
+- The consent view (`GET /api/oauth/txn/{txn}`) shows `ResourceFor` in place of `Resource`, for every resource of the
+  catalog. It is asked after every check of the table above has passed; `core.ErrNotFound` is the 404 of a resource
+  that cannot be connected, any other error the 500 `internal`.
+- Nothing else reads it: whether a resource can be connected is still `Resource`, and who may use it `Available` and
+  `AllowedFor`. Approving reads no description.
+- `core.ToolInfo.Group` (any catalog may set it) is the section the consent screen lists the tool under, e.g. the
+  service a tool of a bundle belongs to; the view carries it as each tool's `group`. Empty means no sections, and the
+  view has no `group` member, as before.
+- The gatekeeper finds the interface by a type assertion on the very `Catalog` value: pass it itself, never a
+  wrapper. A catalog without it shows `Resource`, as before.
+
 ```go
 paths := core.SingleResource{At: "/mcp", ID: "notes"}
 as, err := oauth.New(oauth.Options{
@@ -452,6 +480,7 @@ If your handler proxies to an MCP server elsewhere, use the helpers:
 | `mcpguard.ResponseHeaders(dst, src)` | Copies back only `Content-Type` and `Mcp-Session-Id`. |
 | `guard.Relay(ctx, w, status, body)` | Sends the answer, flushing SSE chunk by chunk and writing `: ping` after `PingInterval` of silence (default 25 s). |
 | `guard.Admit(w, account, id)` | In-flight place for a door that is not behind the middleware. |
+| `guard.TryAdmit(info, id)` | In-flight place in resource `id` for the holder of `info`, writing nothing when none is free: for a door whose call goes on to another resource (a bundle's tool call to one module), so that it shares that resource's places with the resource's own door. |
 | `guard.Refuse(w, r, refusal)` | Counts a refused credential of another door of yours against the same per-address limit. |
 | `mcpguard.SecureHeaders(h)` | The guard's answer headers, for answers you write in front of it. |
 
@@ -766,7 +795,7 @@ a read returns) and pass `store/storetest`.
 
 **Proving the app is genuine at app connect.** With `AppConnect` on, the exchange that hands the app its device link
 can require an attestation: Apple's App Attest for an iPhone app (`AppAttest`), Android Key Attestation for an Android
-app (`AndroidAttest`, unreleased), or both. Each is verified offline against roots built into the gatekeeper
+app (`AndroidAttest`, v0.11.0), or both. Each is verified offline against roots built into the gatekeeper
 ([NATIVE.md](NATIVE.md#app-attest), [NATIVE.md](NATIVE.md#android-key-attestation)). Revocation of Android
 attestation keys is yours to supply; the gatekeeper never fetches the list:
 
@@ -832,12 +861,13 @@ Off (the default), the route is absent and every answer is as before.
 To get a public https URL for a machine at home:
 
 ```go
-// A one-time connect command: login link, tunnel, DNS, config. No API token.
+// A one-time connect command: login link, tunnel, DNS, config. No API token of yours.
 conn, err := cloudflare.New(cloudflare.Options{
 	Dir:        filepath.Join(dataDir, "tunnel"),
 	Service:    "http://notes:8080", // where cloudflared sends the traffic
 	NamePrefix: "notes-",
 	StartHint:  "docker compose restart cloudflared",
+	StopHint:   "docker compose stop cloudflared", // printed by Disconnect
 })
 err = reg.Add(adminsock.Command{
 	Name: "cloudflare connect", Usage: "<hostname>", Summary: "create the Cloudflare Tunnel for this server",
@@ -848,8 +878,28 @@ err = reg.Add(adminsock.Command{
 		_, err := conn.Connect(ctx, cloudflare.ConnectOptions{Hostname: inv.Args[0]}, inv.Out)
 		return err
 	},
+}, adminsock.Command{
+	Name: "cloudflare disconnect", Summary: "delete the Cloudflare Tunnel and its DNS record",
+	Run: func(ctx context.Context, inv adminsock.Invocation) error {
+		_, err := conn.Disconnect(ctx, inv.Out) // a fresh login link, then the CNAME, the tunnel and its files
+		return err
+	},
 })
 ```
+
+The operator has only as long as `cloudflared` waits to open the link (several minutes). A connect or disconnect that
+showed the link and ended without the authorization is `cloudflare.ErrNotAuthorized`: run it again for a fresh link,
+as an installer may do in a loop. A login that fails before it shows the link returns the real error (e.g.
+`cloudflared` is not installed), and one stopped by its context or by `conn.StopLogin()` wraps `context.Canceled`.
+`StopLogin` stops only a call that waits for its authorization (it reports whether it did): a newer command uses it
+to take over from one whose operator has gone, without cutting one that is already creating or deleting.
+
+`Disconnect` deletes the hostname's CNAME with the token of the account certificate the login gives (`cloudflared`
+has no command for it). If the operator authorized a zone that does not hold the hostname, it deletes nothing and
+fails with `cloudflare.ErrWrongZone`, which names that zone. When Cloudflare refuses the DNS record, the tunnel still
+goes and the error wraps `cloudflare.ErrDNSRecordKept`, which says what to delete in the dashboard. A directory
+without a tunnel is `cloudflare.ErrNotConnected`. Its `cloudflare.Disconnected` result says what went
+(`DNSRecordDeleted`, `TunnelDeleted`, `FilesDeleted`), also when it fails half-way.
 
 Run the tunnel either with a `cloudflared` service of your stack on the same directory, or inside the process with a
 `Supervisor`:

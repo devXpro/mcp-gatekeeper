@@ -446,3 +446,65 @@ func TestEndedPeopleAreNoFailures(t *testing.T) {
 	assert.Equal(t, http.StatusUnauthorized, a.status, "an ended person's token is never 429")
 	assert.Equal(t, body, string(a.body))
 }
+
+// TestTryAdmitSharesThePlacesOfTheResourceItNames: a door whose call goes on to another resource (a bundle's tool call
+// to one module) takes a place in that resource for the holder of its own access, among the places the resource's
+// own door uses, and writes nothing when they are taken.
+func TestTryAdmitSharesThePlacesOfTheResourceItNames(t *testing.T) {
+	bundle := func(p core.PersonID, a core.AccountID) core.AccessInfo {
+		return core.AccessInfo{PersonID: p, AccountID: a, ResourceID: "all"}
+	}
+	t.Run("per account", func(t *testing.T) {
+		g := newHarness(t, harnessOptions{}).guard
+		var rels []func()
+		for i := range inFlightPerResource - 1 {
+			rel, ok := g.Admit(httptest.NewRecorder(), "acc_a", "hello")
+			require.True(t, ok, "call %d", i+1)
+			rels = append(rels, rel)
+		}
+		rel, ok := g.TryAdmit(bundle("per_alice", "acc_a"), "hello")
+		require.True(t, ok, "the last place of hello")
+		rels = append(rels, rel)
+		rel, ok = g.TryAdmit(bundle("per_bella", "acc_a"), "hello")
+		assert.False(t, ok, "every place of the account in hello is taken")
+		assert.Nil(t, rel)
+		rec := httptest.NewRecorder()
+		_, ok = g.Admit(rec, "acc_a", "hello")
+		assert.False(t, ok, "the module's own door counts the bundle's call")
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+
+		rel, ok = g.TryAdmit(bundle("per_alice", "acc_a"), "other")
+		require.True(t, ok, "another resource has its own places")
+		rel()
+		rel, ok = g.TryAdmit(bundle("per_bob", "acc_b"), "hello")
+		require.True(t, ok, "another account has its own places")
+		rel()
+		_, ok = g.Admit(httptest.NewRecorder(), "acc_a", "all")
+		require.True(t, ok, "and the bundle's own resource is untouched")
+
+		rels[len(rels)-1]()
+		rels[len(rels)-1]() // a second release gives nothing back
+		rel, ok = g.TryAdmit(bundle("per_bella", "acc_a"), "hello")
+		require.True(t, ok, "the place comes back")
+		_, ok = g.TryAdmit(bundle("per_bella", "acc_a"), "hello")
+		require.False(t, ok, "only one place came back")
+		rel()
+		for _, r := range rels[:len(rels)-1] {
+			r()
+		}
+	})
+	t.Run("per person", func(t *testing.T) {
+		g := newHarness(t, harnessOptions{inFlight: 2, key: PerPerson}).guard
+		for range 2 {
+			_, ok := g.TryAdmit(bundle("per_alice", "acc_a"), "hello")
+			require.True(t, ok)
+		}
+		_, ok := g.TryAdmit(bundle("per_alice", "acc_a"), "hello")
+		assert.False(t, ok)
+		_, ok = g.AdmitAccess(httptest.NewRecorder(), core.AccessInfo{PersonID: "per_alice", AccountID: "acc_a",
+			ResourceID: "hello"})
+		assert.False(t, ok, "AdmitAccess of the person shares them")
+		_, ok = g.TryAdmit(bundle("per_bella", "acc_a"), "hello")
+		assert.True(t, ok, "another person of the account has their own")
+	})
+}

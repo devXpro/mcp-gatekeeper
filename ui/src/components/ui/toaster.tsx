@@ -13,7 +13,8 @@ const ICON: Record<ToastTone, { Icon: typeof Info; className: string }> = {
 }
 
 /**
- * Toaster shows toasts top-centre on phones and bottom-right on desktop. It lives in a manual popover, so it sits in
+ * Toaster shows toasts top-centre on phones, under the page's 44 px navigation row so it never covers the back link,
+ * and bottom-right on desktop. It lives in a manual popover, so it sits in
  * the top layer above open sheets; it is re-shown on every new toast to stay on top.
  */
 export function Toaster() {
@@ -44,7 +45,7 @@ export function Toaster() {
         aria-hidden
         className={cn(
           'pointer-events-none fixed m-0 flex w-max max-w-[calc(100vw-32px)] flex-col gap-2 overflow-visible border-0 bg-transparent p-0',
-          desktop ? 'top-auto end-6 bottom-6 start-auto items-end' : 'inset-x-0 top-[max(12px,env(safe-area-inset-top))] mx-auto items-center',
+          desktop ? 'top-auto end-6 bottom-6 start-auto items-end' : 'inset-x-0 top-[calc(env(safe-area-inset-top)+52px)] mx-auto items-center',
         )}
       >
         <AnimatePresence initial={false}>

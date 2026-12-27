@@ -144,7 +144,8 @@ func TestStartCancel(t *testing.T) {
 	<-steps // the link
 	flow.Cancel()
 	_, err := flow.Wait()
-	require.Error(t, err)
+	require.ErrorIs(t, err, context.Canceled, "a stop, not an expired link")
+	assert.NotErrorIs(t, err, ErrNotAuthorized)
 	noLeftoverHome(t, c)
 
 	// A cancelled parent context stops it as well.
@@ -153,7 +154,8 @@ func TestStartCancel(t *testing.T) {
 	require.NoError(t, err)
 	cancel()
 	_, err = second.Wait()
-	require.Error(t, err)
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotErrorIs(t, err, ErrNotAuthorized)
 }
 
 // An existing DNS record is a sentinel for Connect and Start, with the message the command printed before.

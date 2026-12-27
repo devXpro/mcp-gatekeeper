@@ -6,11 +6,113 @@ API).
 
 ## [Unreleased]
 
-For applications with an Android app next to the iPhone one: app connect can now prove the Android app genuine, as
-App Attest does for iOS. Additive: without the new option nothing changes, byte for byte.
+### Changed
+
+- **UI package:** where Apple and Google name a passkey differently (Ukrainian, Dutch, Polish, Brazilian Portuguese,
+  Traditional Chinese), the texts use Google's word, the step-up sheet's `stepup.text` included, and in Ukrainian,
+  Dutch and Traditional Chinese the mentions of the passkeys page's name, the sign-in hint and the page's explanation
+  give Apple's word in brackets. The page's own title (`passkeys.title`) names Google's word only, so that the large
+  title still fits a phone. Texts only: no key changes. An application that overrides `passkeys.*` or points people
+  to the page by name should check its own texts.
+
+## [0.12.1] - 2026-12-26
+
+Additive for the API: an application whose resources carry no `title` sees no change.
+
+### Changed
+
+- **UI, a resource's `title`** now names it wherever a page shows the resource to a person, not only on its card: the
+  connect page's order, the revoke confirmation, the connection rows of a member's sheet and of the recovery notice,
+  and the delete page. `name` stays what Claude's add dialog and the ChatGPT sheet carry. Keep it ASCII: Claude warns
+  on each tool approval of a connector whose name is not. An application can now title a resource in the person's
+  language and keep an ASCII name for the connector.
+
+## [0.12.0] - 2026-12-24
+
+Additive for the API: an application that passes no new option sees no change but the step-up sheet's words and glyph,
+the look fixes under Changed and Fixed, and the 499 of a request its client cancelled.
 
 ### Added
 
+- **UI, a person's own colour** (`usePersonColor`): a hook called by every `Avatar` that returns a function from a
+  person's id to `{ light, dark }` (any CSS colour), so the application draws a person in one colour on every screen and
+  in its own apps (a multi-module hub: its people palette). `undefined` for an id, and the default without the option,
+  keep the tile colour picked from the id. `PersonColor` is in the TypeScript types.
+- **UI, `--tab-bar-clear`**: the shell sets the height the tab bar takes at the bottom, the safe area included, below
+  `lg` (`0px` from `lg`), for any layer of the application that has to sit above it.
+- New string `stepup.text.faceid` in all 14 languages.
+
+### Changed
+
+- **UI, a phone's toast sits under the navigation row** (52 px under the safe area) instead of 12 px from the top,
+  where it covered the page's back link.
+- **UI, the step-up sheet says what the device has.** On an iPhone or iPad «Чтобы {{action}}, нужен Face ID.» with
+  the Face ID glyph; everywhere else (a computer, an Android phone) the neutral `stepup.text` «Чтобы {{action}}, нужен
+  ключ входа.» with the key glyph, in all 14 languages. Before, every device was told «Face ID или Touch ID», and a Mac
+  got a fingerprint, though its passkey may be on a phone or a security key. «Face ID», and in Russian the words after
+  the comma, never break (no-break spaces).
+- **UI, the phone's action sheet sits above the tab bar** (`--tab-bar-clear`) instead of over its labels, and goes to
+  the bottom of the screen when it opens over another sheet.
+- **UI, Russian relative times without dots**: «5 мин назад», «через 2 ч», and days in full words with their plural
+  forms («2 дня назад», «5 дней назад», «через 2 дня»; «вчера» and «завтра» stay, «позавчера» goes), as the hub's own
+  screens write them. Two dates more than 24 hours apart on one 25-hour day (the autumn clock change) read «сегодня». Under a
+  minute and beyond a week, and every other language, as before.
+- **UI, no hyphenation in sheets and confirmations**: `p.prose-ru` hyphenates only outside a `<dialog>`, and the leave
+  sheet's and the delete page's paragraphs no longer carry it.
+
+### Fixed
+
+- **A request its client cancelled is no server error.** When the client goes away (a closed tab, an aborted fetch, an
+  assistant that cancels a call) and the store or another service fails with the cancelled context, the people and
+  account API (`people`), the auth API (`auth`), the MCP door (`mcpguard`) and the OAuth token and revoke endpoints
+  (`oauth`) log it at debug and answer `499` with no body (`httpsec.StatusClientClosed`), instead of an error log line
+  and a `500 internal`. Only the cancellation itself does: a deadline that passed, or another failure after the client left,
+  still answers 500 with the error logged. `httpsec.ClientGone(ctx, err)` tells them apart for an application's own handlers; the request log counts 499 as an ordinary answer.
+- **UI, the text field's focus ring.** Tailwind 4's `outline-none` also sets the outline style to none, so
+  `focus-visible:outline-2` drew nothing: `TextField` showed no focus ring at all, and no red ring when invalid. Both
+  set the style now (`outline-solid`).
+
+## [0.11.0] - 2026-12-22
+
+For applications whose one resource is made of several services (a multi-module hub's «one connector» for the services
+each person ticked), and for applications with an Android app next to the iPhone one (app connect can now prove the
+Android app genuine, as App Attest does for iOS). Additive: an application that uses none of the new options, and a
+catalog or a tool without the new fields, sees no change in the server's answers, byte for byte; the three look
+changes of the UI package are under Changed.
+
+### Added
+
+- **`core.ToolInfo.Group`**: the section the consent screen lists a tool under, e.g. the service a tool of a resource
+  that holds several services belongs to. The consent view carries it as each tool's `group`; empty means no sections,
+  and the view has no `group` member, as before.
+- **`core.PersonalResources`**, an optional interface of the `core.ResourceCatalog`: `ResourceFor(ctx, person, id)`
+  describes a resource as one person sees it, for a resource whose content depends on who connects it. The consent view
+  (`GET /api/oauth/txn/{txn}`) shows it in place of `Resource`, for every resource of the catalog, after every other
+  check has passed (`core.ErrNotFound` is the 404 of a resource that cannot be connected). Nothing else reads it. The
+  gatekeeper finds the interface by a type assertion on the very `Catalog` value: pass it itself, never a wrapper.
+- **`mcpguard.Guard.TryAdmit(info, id)`**: an in-flight place in resource `id` for the holder of `info`, writing no
+  `429`; `ok` is false when none is free and the caller answers in its own way. For a door whose one call goes on to
+  another resource (a bundle's tool call to one module), so that the call holds a place there as a call of that
+  resource's own door would and the two doors share its places. `release` can be called twice.
+- **UI, consent by service.** Tools that carry a `group` are listed one collapsible row per group, closed to start
+  with: its name, a count line («3 tools · 1 changes things», or «... · read only», with the plural forms of every
+  language) and the tools, reads before writes. A callout names the groups that can change things. A resource without
+  groups looks as before. A resource with no tools shows «Nothing is ticked yet»: no Allow, a link to
+  `consent.emptyTo` (default `/connect`) and a Cancel that answers deny. `consent.GroupTile` draws a group's icon;
+  `consent.Description({ resource })` replaces the line under the title with the application's own (e.g. localised)
+  text. `ConsentTool.group` is in the TypeScript types.
+- **UI, the connect page's extra card.** `connect.extra(account)` draws one more card after the list, under its own
+  heading and with its own page sub-text (`introKey`), for a connector of the application's own that is made of the
+  others; `connect.useExtra(account)` does the same from a hook that can read the application's data and re-renders
+  with it; `connect.BodyStart` draws inside an opened card before the connect block; `connect.resourceName(id)` names a
+  connection's resource that the account does not list (the member sheet, the revoke confirmation, the recovery
+  notice). New optional `Resource` fields: `title` (the card's heading, when it differs from the connector's `name`),
+  `connectNote` (a line above the address) and `connectOff` (the assistant buttons are off, the reason stands in place
+  of the hint under them; the address stays copyable).
+- **UI, the ChatGPT sheet names the connector.** For a card with a `title` the sheet's second step also asks for the
+  name, in a copy field of its own above the address's. Without a title: as before.
+- New strings in all 14 languages (`connect.name`, `connect.chatgpt.sheet.step2.named`, `connect.chatgpt.sheet.url`,
+  `consent.empty.*`, `consent.group.*`).
 - **Android Key Attestation at the app connect exchange** (`auth.Options.AndroidAttest`, `auth.AndroidAttest`,
   `auth.AndroidApp`; needs `AppConnect`): a body with `"attestation_format": "android-key"` carries the
   `certificate_chain` of a Keystore key whose attestation challenge is the same client data hash as App Attest's. The
@@ -24,11 +126,50 @@ App Attest does for iOS. Additive: without the new option nothing changes, byte 
 
 ### Changed
 
-- **UI package:** where Apple and Google name a passkey differently (Ukrainian, Dutch, Polish, Brazilian Portuguese,
-  Traditional Chinese), the texts use Google's word, and in Ukrainian, Dutch and Traditional Chinese the passkeys page,
-  the mentions of its name, the sign-in hint and the page's explanation give Apple's word in brackets. Texts only: no
-  key changes. An application that overrides `passkeys.*` or points people to the page by name should check its own
-  texts.
+- **UI, the address stacks by its own width.** The copy field (in every connect card and in the ChatGPT sheet) puts the
+  address and its button on one line from 640 px of the box's own width (a container query); narrower, the address
+  (13 px, broken only after a slash) has a line of its own and the button spans the box below it, so a long address is
+  never cut or pushed out of a phone.
+- **UI, connection rows wrap.** A connection's subtitle («last used 12 min ago») is no longer clamped to one line, so
+  it wraps on a phone instead of being cut.
+- **UI, a resource with no tools** shows the «Nothing is ticked yet» screen on the consent page, without Allow. Before,
+  it showed Allow over an empty list. The server gives no other signal, so this holds for any resource whose tool list
+  is empty or null.
+
+## [0.10.1] - 2026-12-16
+
+For Family Hub's one-command installer: a tunnel can be removed, and an expired authorization is told apart from
+other failures.
+
+### Added
+
+- **`tunnel/cloudflare`: `Connector.Disconnect`** removes the tunnel a directory holds, after a fresh authorization
+  link: it deletes the hostname's CNAME to the tunnel through Cloudflare's API with the token of the new account
+  certificate (`cloudflared` has no command for it; a record that points elsewhere is left alone), then the tunnel
+  (`cloudflared tunnel delete -f`; one deleted in the dashboard counts as deleted), then `config.yml`,
+  `credentials.json` and `tunnel.json`, and the certificate. A DNS record Cloudflare refuses to delete does not stop
+  the rest: the error wraps `ErrDNSRecordKept` and says what to delete in the dashboard. A directory without a tunnel
+  is `ErrNotConnected`. New `Options.StopHint` (printed last), `Options.APIBase` and `Options.HTTPClient` (tests).
+  - Before it deletes anything it asks Cloudflare for the name of the zone the operator authorized: a zone that does
+    not hold the hostname stops it with `ErrWrongZone` (the message names that zone; nothing is deleted), so the real
+    CNAME is not left behind a deleted tunnel. A zone Cloudflare does not name is not checked.
+  - It returns a `Disconnected`: the directory's `Record`, and `DNSRecordDeleted`, `TunnelDeleted` and
+    `FilesDeleted`, filled in on every way out, so a caller can audit a partial outcome.
+- **`ErrNotAuthorized`**: a connect (or disconnect) whose authorization link was shown and then expired or was not
+  used while `cloudflared` waited. Run it again for a fresh link: an installer can offer a new one in a loop. A login
+  that fails before it shows the link returns the real error (e.g. `cloudflared is not installed here`), and a stopped
+  one wraps `context.Canceled`; neither is `ErrNotAuthorized`.
+- **`Connector.StopLogin`** stops the `Connect`, `Start` or `Disconnect` that waits for its authorization, which then
+  ends with an error that wraps `context.Canceled`, having created or deleted nothing; it reports whether it stopped
+  one. A call past its authorization is left alone. A newer connect or disconnect uses it to take over from one whose
+  operator has gone.
+
+### Fixed
+
+- The text under the authorization link said that `cloudflared` gives up "after a few minutes (about four)"; it waits
+  about ten (nine were measured with cloudflared 2026.11: ten requests to Cloudflare, each held open for up to a
+  minute). It now says "several minutes", which stays true when `cloudflared` changes, and the error of an expired
+  link says to run the command again for a fresh one.
 
 ## [0.10.0] - 2026-12-13
 
@@ -568,7 +709,11 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.1...HEAD
+[0.12.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...v0.12.1
+[0.12.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...v0.12.0
+[0.11.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.1...v0.11.0
+[0.10.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.6.0...v0.7.0

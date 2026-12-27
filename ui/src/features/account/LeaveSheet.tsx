@@ -72,7 +72,7 @@ function LeaveFlow({ onClose }: { onClose: () => void }) {
     const deleteAll = state === 'last_owner' && me?.person.role === 'owner' && features().accountDelete
     return (
       <>
-        <p className="prose-ru px-1 type-callout">{state === 'last_owner' ? t('leave.last_owner', { family }) : t('leave.superadmin')}</p>
+        <p className="px-1 type-callout">{state === 'last_owner' ? t('leave.last_owner', { family }) : t('leave.superadmin')}</p>
         <SheetFooter>
           <div className="flex flex-col gap-2">
             {deleteAll && (
@@ -96,7 +96,7 @@ function LeaveFlow({ onClose }: { onClose: () => void }) {
         <TriangleAlert aria-hidden className="mt-0.5 size-6 shrink-0 text-danger" />
         <div>
           <p className="type-headline">{t('leave.headline', { family })}</p>
-          <p className="prose-ru mt-1 type-subheadline text-label-2">{t('leave.text')}</p>
+          <p className="mt-1 type-subheadline text-label-2">{t('leave.text')}</p>
         </div>
       </div>
       <div className="mt-6">

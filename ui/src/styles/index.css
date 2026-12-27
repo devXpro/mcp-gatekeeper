@@ -253,7 +253,8 @@
   dialog::backdrop {
     background: transparent;
   }
-  p.prose-ru:lang(ru) {
+  /* Hyphenated Russian prose on pages; never inside a sheet or a confirmation, whose short lines read better whole. */
+  p.prose-ru:lang(ru):not(dialog *) {
     hyphens: auto;
   }
 }

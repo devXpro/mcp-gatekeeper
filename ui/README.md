@@ -124,11 +124,13 @@ the language is there), so without the `await` the page stays blank for that mom
 | `ResourceTile` | A resource's icon (`{id, size: 'sm' \| 'md' \| 'lg', className}`); build it on `ResourceTile` with your own `icon` and `color`. | `ResourceTile` |
 | `useBadges` | A hook `(me) => ({ [tabId]: true })`: red dots on tabs. | no dots |
 | `connect` | Slots of each connect card, see below. | none |
+| `consent` | `{ GroupTile?, emptyTo?, Description? }`: the consent screen's slots, see [The consent screen](#the-consent-screen). | none |
 | `setupDoneTo` | Where the first-run setup link lands. | `/connect` |
 | `usePermissions` | The application's permission catalog (`people.Options.Permissions`), see below. | none: no access pickers |
 | `useInvitesDisabled` | A hook called on the people list. A returned text turns invites off and stands in place of the invite button, greyed (a home hub: invites are off in quick mode). | invites on |
-| `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). | none |
+| `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). The shell sets that height as `--tab-bar-clear` (`0px` from `lg`), which the phone's action sheet sits on too: `bottom: var(--tab-bar-clear, 0px)`. | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
+| `usePersonColor` | A hook called by every `Avatar` (the sidebar, the account page's people, a member's sheet, the families list): `() => (id) => ({ light, dark }) \| undefined`, any CSS colour for light and for dark mode, so a person has the application's one colour on every screen (a multi-module hub: its people palette). `undefined` for an id keeps its tile colour. | the tile colour picked from the id |
 | `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
@@ -147,6 +149,35 @@ opens by itself, with its card, when the person returns to the page after pressi
 connection of that card appears (kept in memory only), and `/connect?connected#<resource id>` opens that card and its
 block. `BodyEnd` stays outside the section.
 
+Beyond the slots above, a card can be drawn differently through its `Resource` (`resources` or `extra`):
+- `title`: the card's heading, when it differs from `name`. `name` stays what Claude's add dialog (the link's
+  `connectorName`) and the ChatGPT sheet carry; with a `title` the ChatGPT sheet's step 2 also asks to enter that name, in a
+  copy field of its own above the address's (`connect.chatgpt.sheet.step2.named`, `connect.name`, `connect.chatgpt.sheet.url`).
+- `connectNote`: an i18n key (`{{name}}` is `name`) for a line above the address, e.g. what the assistants call the connector.
+- `connectOff`: an i18n key; set, both assistant buttons are off (no link, no click, no copy, no connect flow; on a phone
+  the ChatGPT button is `disabled`) and the text stands in place of the footnote under them, saying why. The address
+  stays visible and copyable.
+
+`BodyStart` is drawn inside an opened card before the connect block, after a hairline; end it with `<CardDivider />`.
+`extra(account)` returns `{ resource, heading?, introKey? }` (or nothing): one more card after the list, with the header,
+slots, connect block and connections (those of `resource.id`) of every other card, shown to everyone who sees the page
+(it is not filtered like `resources`; its body, like any card's, only while `resource.enabled`). `heading` (already translated) stands above it, a hairline when absent; `introKey` is
+the i18n key of the page's sub-text while it shows, in place of `connect.intro`. `/connect#<resource.id>` opens it like any
+card. Without `extra` the page is as before.
+
+Two options go with `extra` for a card whose resource the account does not list:
+- `useExtra(account)`: `extra` as a hook, for a card that needs the application's own data (react-query, a store) and
+  must re-render when it changes. It is called on every render of the connect page, with the account (`undefined` before
+  it has loaded), and returns the same `{ resource, heading?, introKey? }` or `undefined`. It takes the place of `extra`
+  when both are given; give the option for the life of the application (a hook is called unconditionally).
+- `resourceName(id)`: the name of a resource that is not in `resources`, for the places that name a connection's resource:
+  the connections in a member's sheet and its revoke confirmation, and in the recovery notice. Asked after `resources` and
+  before the name the API sent with the connection; `undefined` leaves it unnamed. Without it nothing changes.
+
+The copy field (`CopyField`, in every card and in the ChatGPT sheet) stacks by its own width: from 640 px of box the value
+and the button share a line, narrower the value (13 px, never split at a slash) has its own line and the button spans the
+box below it.
+
 **ChatGPT on phones and tablets.** The ChatGPT app takes every link to chatgpt.com, and it cannot add connectors (those
 are added on ChatGPT's website only). So on a phone or tablet (iOS, iPadOS, Android; `isPhoneOrTablet()` in
 `ui/src/lib/device.ts`: the user agent, with touch points for an iPad that sends a Mac user agent) the "Connect in
@@ -156,6 +187,26 @@ sign-in) and does not navigate. The footnote under the buttons becomes `connect.
 one). "chatgpt.com" is plain text on purpose. On a computer nothing changes: the link, the copied address and the toast.
 Claude is the same everywhere. The wording, ChatGPT's menu names included, is in the `connect.chatgpt.sheet.*` strings, so
 you can follow ChatGPT's changes by overriding them in `strings`.
+
+### The consent screen
+
+`GET /api/oauth/txn/{txn}` lists the resource's tools; a tool may carry `group` (`core.ToolInfo.Group`: the service a tool
+of a resource that holds several services belongs to). Then the screen groups by it:
+- the callout «assistant will be able to act for you» names the groups that have a write tool (`consent.group.acts.text`);
+- one collapsible row per group, closed to start with, in the order the server sent them: its name, a count line
+  («3 tools · 1 changes things», or «… · read only») with the plural forms of every language
+  (`consent.group.tools|writes|readonly`), and a chevron; opened, the group lists its tools like the plain screen, reads
+  first, then writes. The group's name is the label as sent; a tool without a group is listed under the resource's name.
+- `consent: { GroupTile?, emptyTo?, Description? }` on `GatekeeperApp`/`AppProvider`: `GroupTile` (`({ group }) => node`) is the icon on
+  each group's header (none without it); `emptyTo` is where an empty resource sends the person (default `/connect`).
+- `Description({ resource })` is the line under the consent title: the application's own (e.g. localised) text for a
+  resource of its own. `resource` is the server's `{ id, name, description, tools }`. It is called as a plain function on
+  every render (so it may use hooks, and must always be there or never); a node replaces the server's `resource.description`,
+  also when the server sent none, and `undefined` (or `null`) keeps the server's. Without it nothing changes.
+
+A resource whose tools carry no `group` is the plain screen (reads, then writes), exactly as before. A resource with no tools at all (a
+connector that holds what the person ticked, with nothing ticked) shows «Nothing is ticked yet»: no Allow, a link to `emptyTo`
+(`consent.disabled.open`) and a Cancel that sends `POST …/deny` and follows its redirect, as Deny does.
 
 The routes the package owns: `/login`, `/setup`, `/join`, `/consent`, `/connect-app`, `/account/deleted` (and `?me=1` after
 "delete my account") outside the shell;

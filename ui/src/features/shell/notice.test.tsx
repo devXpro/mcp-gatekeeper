@@ -110,7 +110,7 @@ describe('recovery notice', () => {
       await userEvent.click(await within(dialog).findByRole('button', { name: 'Отключить все' }))
       await userEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Отключить все' }))
       const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
-      expect(stepUp).toHaveTextContent('Чтобы отключить всех ваших ассистентов, нужен Face ID или Touch ID.')
+      expect(stepUp).toHaveTextContent('Чтобы отключить всех ваших ассистентов, нужен ключ входа.')
       await userEvent.click(within(stepUp).getByRole('button', { name: /Подтвердить/ }))
       await waitFor(() => expect(hub.state.connections.map((c) => c.grant_id)).toEqual(['g_other']))
     })
