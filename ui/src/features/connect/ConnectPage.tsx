@@ -165,7 +165,8 @@ export function ConnectPage() {
     settle.current = ''
     scrollToTop(cardOf(id))
   }
-  const shown = resources.some((m) => m.id === target) || extra?.resource.id === target
+  // A card is on the page once the list is drawn (not while the page waits for its data or shows its skeleton).
+  const shown = !loading && !showSkeleton && (resources.some((m) => m.id === target) || extra?.resource.id === target)
   useEffect(() => {
     if (!shown || scrolledTo.current === target) return
     scrolledTo.current = target
