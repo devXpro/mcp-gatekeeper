@@ -1,6 +1,7 @@
 import { Navigate } from 'react-router'
 import { useApp } from '../../app/context'
 import { useAccount, useMe } from '../../lib/queries'
+import { Splash } from './AppShell'
 import { useShellTabs } from './usetabs'
 
 /**
@@ -16,7 +17,8 @@ export function IndexRedirect() {
 function FirstTab() {
   const me = useMe().data
   const account = useAccount()
-  if (!me || account.isPending) return null
+  // The canvas while the account loads (never an empty frame): the same Splash as the shell's.
+  if (!me || account.isPending) return <Splash />
   return <FirstTabOf me={me} />
 }
 

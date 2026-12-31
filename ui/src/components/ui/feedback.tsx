@@ -9,7 +9,8 @@ import { Spinner } from './spinner'
 
 /** Skeleton is a --fill block the exact size of the content it stands for (no layout shift). */
 export function Skeleton({ className }: { className?: string }) {
-  return <span aria-hidden className={cn('fh-skeleton block rounded-xs', className)} />
+  // A bar is a pill unless the caller gives the shape (a tile, a capsule).
+  return <span aria-hidden className={cn('fh-skeleton block rounded-full', className)} />
 }
 
 /**

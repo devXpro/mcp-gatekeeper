@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { MotionConfig } from 'motion/react'
 import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router'
@@ -83,6 +83,17 @@ export interface AppOptions {
    * the option, keep the tile colour picked from the id.
    */
   usePersonColor?: () => (id: string) => PersonColor | undefined
+  /**
+   * Called when the person shows the intent to open a tab (the pointer over it, a press starting, the keyboard on it),
+   * with the path a tap would open: the application loads that page's code and data ahead (a hub: the module tab's
+   * document), so the tap opens it whole. Default none.
+   */
+  prefetch?: (to: string) => void
+  /**
+   * The query client of the app (made with makeQueryClient), for an application whose route loaders read through it
+   * (a loader that holds the old page until the new one's data is in the cache). Default: the app makes its own.
+   */
+  queryClient?: QueryClient
 }
 
 type StaticSlots = Omit<AppSlots, 'live'>
@@ -105,6 +116,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     useInvitesDisabled: o.useInvitesDisabled ?? invitesOn,
     appLinks: validAppLinks(o.appLinks),
     usePersonColor: o.usePersonColor ?? tileColors,
+    prefetch: o.prefetch ?? null,
   }
 }
 
@@ -127,7 +139,7 @@ export type GatekeeperAppProps = AppOptions & RouteOptions
  * gatekeeper's pages and the application's, and the toasts. Call configure() before rendering it.
  */
 export function GatekeeperApp({ routes, publicRoutes, indexRoute, ...options }: GatekeeperAppProps) {
-  const [qc] = useState(makeQueryClient)
+  const [qc] = useState(() => options.queryClient ?? makeQueryClient())
   const [router] = useState(() => createBrowserRouter(gatekeeperRoutes({ routes, publicRoutes, indexRoute })))
   const slots = useSlots(options)
   return (

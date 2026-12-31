@@ -297,8 +297,12 @@
     background-position: -50% 0;
   }
 }
+/* A placeholder bar: still (no shimmer), in the screen's exact shape; it shows only after 150 ms and stays 300 ms at
+   least (useSkeleton). `.fh-skeleton-shimmer` adds the sweep where a screen wants it. */
 .fh-skeleton {
-  background-color: var(--fill);
+  background-color: var(--skeleton, var(--fill));
+}
+.fh-skeleton-shimmer {
   background-image: linear-gradient(90deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
   background-size: 50% 100%;
   background-repeat: no-repeat;
@@ -345,7 +349,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fh-skeleton {
+  .fh-skeleton-shimmer {
     animation: none;
   }
 }

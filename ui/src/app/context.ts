@@ -98,9 +98,10 @@ export interface ConnectSlots {
    * `extra` as a hook, for a card that needs data of the application's own (react-query, a store): it is called on every
    * render of the connect page, always (the option never changes), with the account once it has loaded and `undefined`
    * before; return undefined for no card. It takes the place of `extra`: with both, this one is used. The page
-   * re-renders whenever the hook does.
+   * re-renders whenever the hook does. Return `'pending'` while the card's own data is still on its way: the page then
+   * keeps its placeholder, so the list, its sub-text and the card arrive together (cap that wait in the hook).
    */
-  useExtra?: (account: Account | undefined) => ExtraCard | undefined
+  useExtra?: (account: Account | undefined) => ExtraCard | 'pending' | undefined
   /**
    * the name of a resource the account does not list (the `extra` card's, say), for the places that name a connection's
    * resource: the connections of the recovery notice and of a member's sheet, and the revoke confirmation. Asked after
@@ -179,6 +180,8 @@ export interface AppSlots {
   appLinks: AppLinks | null
   /** called as a hook by every Avatar: a person's own colour, or undefined for the tile colour picked from the id */
   usePersonColor: () => (id: string) => PersonColor | undefined
+  /** warms the page at a path on intent (a tab hovered, pressed or focused); null without the option */
+  prefetch: ((to: string) => void) | null
 }
 
 /** PersonColor is a person's avatar fill: any CSS colour, one for light and one for dark mode. */

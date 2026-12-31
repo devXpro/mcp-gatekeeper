@@ -154,6 +154,44 @@ export interface RequestOptions {
 const UNREACHABLE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530])
 
 export async function request<T>(method: Method, path: string, body?: unknown, opts: RequestOptions = {}): Promise<T> {
+  const res = await send(method, path, body, opts)
+  return answer<T>(res)
+}
+
+/**
+ * Revised is a GET answer that may be "nothing changed" (304): `same` with the rev the server named, or the new `data`
+ * with its rev (none from a server without revisions).
+ */
+export type Revised<T> = { same: true; rev: string } | { same: false; data: T; rev?: string }
+
+/**
+ * revOf reads the rev of an ETag header: without the weak prefix `W/` (a proxy that compresses adds it) and the quotes.
+ * Not a rev (empty, a list, `*`): undefined.
+ */
+export function revOf(etag: string | null): string | undefined {
+  const v = (etag ?? '').trim().replace(/^W\//, '')
+  const m = /^"([A-Za-z0-9_-]{1,64})"$/.exec(v)
+  return m?.[1]
+}
+
+/**
+ * getRevised is a GET that names the rev of the copy the caller holds (`If-None-Match`): a 304 answers `same` and no
+ * body is sent. The rev lives in the caller's memory with its copy; the answers stay `no-store`, so nothing lands in a
+ * disk cache. Errors are thrown as `request` throws them.
+ */
+export async function getRevised<T>(path: string, rev: string | undefined, opts: RequestOptions = {}): Promise<Revised<T>> {
+  const res = await send('GET', path, undefined, opts, rev ? { 'If-None-Match': `"${rev}"` } : undefined)
+  const got = revOf(res.headers.get('ETag'))
+  if (res.status === 304) {
+    connectivity.reportOnline()
+    // A 304 without a usable ETag still means the copy named in the request.
+    return { same: true, rev: got ?? rev ?? '' }
+  }
+  return { same: false, data: await answer<T>(res), rev: got }
+}
+
+/** send makes the request: the query, JSON, the CSRF header on a write; a network failure is OfflineError. */
+async function send(method: Method, path: string, body: unknown, opts: RequestOptions, extra?: Record<string, string>): Promise<Response> {
   let url = '/api' + path
   if (opts.query) {
     const q = new URLSearchParams()
@@ -163,7 +201,7 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
     const s = q.toString()
     if (s) url += (url.includes('?') ? '&' : '?') + s
   }
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  const headers: Record<string, string> = { Accept: 'application/json', ...extra }
   let payload: string | undefined
   if (method !== 'GET') {
     // The CSRF header (core.Brand.CSRFHeader); the browser adds Origin and Sec-Fetch-Site by itself.
@@ -174,9 +212,8 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
     }
   }
 
-  let res: Response
   try {
-    res = await fetch(url, {
+    return await fetch(url, {
       method,
       headers,
       body: payload,
@@ -189,7 +226,10 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
     connectivity.reportOffline()
     throw new OfflineError()
   }
+}
 
+/** answer reads a response: its JSON on success, else ApiError (or OfflineError for a proxy's own page). */
+async function answer<T>(res: Response): Promise<T> {
   const json = (res.headers.get('content-type') ?? '').includes('application/json')
   if (res.ok) {
     connectivity.reportOnline()
@@ -225,6 +265,8 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
 
 export const api = {
   get: <T>(path: string, opts?: RequestOptions) => request<T>('GET', path, undefined, opts),
+  /** a GET with the rev the caller holds: `same` on 304 (see getRevised) */
+  getRevised: <T>(path: string, rev: string | undefined, opts?: RequestOptions) => getRevised<T>(path, rev, opts),
   post: <T>(path: string, body: unknown = {}, opts?: RequestOptions) => request<T>('POST', path, body, opts),
   patch: <T>(path: string, body: unknown, opts?: RequestOptions) => request<T>('PATCH', path, body, opts),
   put: <T>(path: string, body: unknown, opts?: RequestOptions) => request<T>('PUT', path, body, opts),

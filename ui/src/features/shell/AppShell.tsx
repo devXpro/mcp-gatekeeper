@@ -11,7 +11,7 @@ import { EmptyState, ErrorState } from '../../components/ui/feedback'
 import { StepUpProvider } from '../auth/stepup'
 import { api, connectivity, isApiError, isOffline, onNoSession } from '../../lib/api'
 import { errorText } from '../../lib/errors'
-import { fade, spring, type Direction } from '../../lib/motion'
+import { fade, type Direction } from '../../lib/motion'
 import { useAccount, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Me } from '../../lib/types'
@@ -95,9 +95,20 @@ export function AppShell() {
   }
   return (
     <StepUpProvider>
-      <Frame me={me.data} />
+      <FrameWhenTabs me={me.data} />
     </StepUpProvider>
   )
+}
+
+/**
+ * FrameWhenTabs draws the frame once its tabs are final: an application whose tabs come from the account (`useTabs`)
+ * keeps the Splash until the account has answered (or failed), so the tab bar is drawn once, in its final order.
+ */
+function FrameWhenTabs({ me }: { me: Me }) {
+  const app = useApp()
+  const account = useAccount()
+  if (app.dynamicTabs && account.isPending) return <Splash />
+  return <Frame me={me} />
 }
 
 export function Splash() {
@@ -179,9 +190,11 @@ function Frame({ me }: { me: Me }) {
 }
 
 /**
- * AnimatedOutlet animates page changes: push and pop slide 24 px and fade, tab switches only
- * cross-fade. The wrapper animates opacity only, so a page's fixed nav bar keeps the viewport as its containing
- * block; the page's <main> carries the slide. Pages share one grid cell while they cross, so nothing shifts.
+ * AnimatedOutlet swaps pages in one frame: the old page leaves in the commit the new one arrives in, so the person sees
+ * one whole page or the other, never both or neither (no cross-fade, no fade through the canvas). On push and pop the
+ * new page's <main> slides 24 px from the reading direction's end at full opacity (pageVariants); a tab switch is
+ * instant, as on iOS. The routes hold the old page until the new one has its data (the application's loaders), so the
+ * page that arrives is whole.
  */
 function AnimatedOutlet() {
   const outlet = useOutlet()
@@ -195,25 +208,10 @@ function AnimatedOutlet() {
   }
   return (
     <DirectionContext.Provider value={dir}>
-      <div className="grid">
-        <AnimatePresence initial={false} custom={dir}>
-          <motion.div
-            key={key}
-            custom={dir}
-            className="col-start-1 row-start-1 min-w-0"
-            variants={{
-              enter: { opacity: 0 },
-              center: { opacity: 1, transition: spring.smooth },
-              exit: { opacity: 0, transition: fade.fast },
-            }}
-            initial="enter"
-            animate="center"
-            exit="exit"
-          >
-            {outlet}
-          </motion.div>
-        </AnimatePresence>
-      </div>
+      {/* The wrapper only starts the page's variants (its <main> slides); it animates nothing itself, so a page's fixed nav bar keeps the viewport as its containing block. */}
+      <motion.div key={key} custom={dir} className="min-w-0" initial="enter" animate="center">
+        {outlet}
+      </motion.div>
     </DirectionContext.Provider>
   )
 }

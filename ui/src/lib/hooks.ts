@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /** useMediaQuery follows a CSS media query. */
 export function useMediaQuery(query: string) {
@@ -45,6 +45,37 @@ export function useDelayed(on: boolean, ms = 150) {
     }
   }, [on, ms])
   return on && shown
+}
+
+/** SKELETON_DELAY_MS: no placeholder for an answer faster than this. SKELETON_MIN_MS: once shown, a placeholder stays this long. */
+export const SKELETON_DELAY_MS = 150
+export const SKELETON_MIN_MS = 300
+
+/**
+ * useSkeleton is the one placeholder policy of every screen: true once `pending` has lasted `delay` ms (at once with
+ * `delay` 0, e.g. after the old screen was already held that long), and then true for at least `min` ms, also when the
+ * answer comes sooner, so a placeholder never flashes. While it is true the screen draws its skeleton, not its content:
+ * `showSkeleton ? <Skeleton /> : data ? <Content /> : null`.
+ */
+export function useSkeleton(pending: boolean, delay = SKELETON_DELAY_MS, min = SKELETON_MIN_MS) {
+  // With no delay the first frame already has the skeleton.
+  const [shown, setShown] = useState(() => pending && delay <= 0)
+  const since = useRef(0)
+  useEffect(() => {
+    // A skeleton shown from the first frame counts from its first commit.
+    if (shown && since.current === 0) since.current = performance.now()
+    if (pending && !shown) {
+      const id = setTimeout(() => {
+        since.current = performance.now()
+        setShown(true)
+      }, delay)
+      return () => clearTimeout(id)
+    }
+    if (pending || !shown) return
+    const id = setTimeout(() => setShown(false), Math.max(0, min - (performance.now() - since.current)))
+    return () => clearTimeout(id)
+  }, [pending, shown, delay, min])
+  return shown
 }
 
 /** useSticky keeps the last defined value, so a closing sheet still shows its content while it animates out. */

@@ -131,6 +131,8 @@ the language is there), so without the `await` the page stays blank for that mom
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). The shell sets that height as `--tab-bar-clear` (`0px` from `lg`), which the phone's action sheet sits on too: `bottom: var(--tab-bar-clear, 0px)`. | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
 | `usePersonColor` | A hook called by every `Avatar` (the sidebar, the account page's people, a member's sheet, the families list): `() => (id) => ({ light, dark }) \| undefined`, any CSS colour for light and for dark mode, so a person has the application's one colour on every screen (a multi-module hub: its people palette). `undefined` for an id keeps its tile colour. | the tile colour picked from the id |
+| `prefetch` | `(to) => void`, called when the person shows the intent to open a tab (the pointer over it, a press starting, the keyboard on it) with the path a tap opens: the application loads that page's code and data ahead, so the tap opens it whole. | none |
+| `queryClient` | The app's `QueryClient` (from `makeQueryClient()`), for an application whose route loaders read through it: a loader that holds the old page until the new one's data is in the cache (`Promise.race([qc.ensureQueryData(q), sleep(300)])`). | the app makes its own |
 | `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name?, android? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. `android: true` (with `scheme`): the app also runs on Android phones, which get the same app link buttons, without the App Store link. | none: nothing about an app shows |
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
@@ -168,8 +170,10 @@ card. Without `extra` the page is as before.
 Two options go with `extra` for a card whose resource the account does not list:
 - `useExtra(account)`: `extra` as a hook, for a card that needs the application's own data (react-query, a store) and
   must re-render when it changes. It is called on every render of the connect page, with the account (`undefined` before
-  it has loaded), and returns the same `{ resource, heading?, introKey? }` or `undefined`. It takes the place of `extra`
-  when both are given; give the option for the life of the application (a hook is called unconditionally).
+  it has loaded), and returns the same `{ resource, heading?, introKey? }` or `undefined`, or `'pending'` while the card's
+  own data is on its way: the page then keeps its placeholder, so the list, its sub-text and the card arrive together
+  (cap that wait in the hook). It takes the place of `extra` when both are given; give the option for the life of the
+  application (a hook is called unconditionally).
 - `resourceName(id)`: the name of a resource that is not in `resources`, for the places that name a connection's resource:
   the connections in a member's sheet and its revoke confirmation, and in the recovery notice. Asked after `resources` and
   before the name the API sent with the connection; `undefined` leaves it unnamed. Without it nothing changes.

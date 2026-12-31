@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TEST_BRAND } from '../test/brand'
-import { api, ApiError, connectivity, isApiError, isOffline, OfflineError, onNoSession } from './api'
+import { api, ApiError, connectivity, isApiError, isOffline, OfflineError, onNoSession, revOf } from './api'
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } })
@@ -34,6 +34,35 @@ describe('api', () => {
     const [getUrl, getInit] = fetchMock.mock.calls[1]
     expect(getUrl).toBe('/api/account/audit?before=abc&limit=50')
     expect((getInit?.headers as Record<string, string>)[TEST_BRAND.csrfHeader]).toBeUndefined()
+  })
+
+  it('getRevised names the held rev and answers same on 304, the data and its rev on 200', async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 304, headers: { ETag: '"k3J9w2xQe1Lr0bTz8Yp4Aa"' } }))
+    expect(await api.getRevised('/account/modules/vault/tab', 'k3J9w2xQe1Lr0bTz8Yp4Aa', { query: { lang: 'en' } })).toEqual({ same: true, rev: 'k3J9w2xQe1Lr0bTz8Yp4Aa' })
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('/api/account/modules/vault/tab?lang=en')
+    expect((init?.headers as Record<string, string>)['If-None-Match']).toBe('"k3J9w2xQe1Lr0bTz8Yp4Aa"')
+    expect(init?.cache).toBe('no-store')
+
+    // A proxy that compresses makes the ETag weak: the rev is the same.
+    fetchMock.mockResolvedValue(json(200, { title: 'Vault' }, { ETag: 'W/"Pq7aaaaaaaaaaaaaaaaaaa"' }))
+    expect(await api.getRevised('/account/modules/vault/tab', undefined)).toEqual({ same: false, data: { title: 'Vault' }, rev: 'Pq7aaaaaaaaaaaaaaaaaaa' })
+    expect((fetchMock.mock.calls[1][1]?.headers as Record<string, string>)['If-None-Match']).toBeUndefined()
+
+    // An older server: no ETag, no rev.
+    fetchMock.mockResolvedValue(json(200, { title: 'Vault' }))
+    expect(await api.getRevised('/account/modules/vault/tab', 'old')).toEqual({ same: false, data: { title: 'Vault' }, rev: undefined })
+
+    fetchMock.mockResolvedValue(json(404, { error: 'gone', message: 'gone' }))
+    await expect(api.getRevised('/account/modules/vault/tab/page', 'x')).rejects.toMatchObject({ status: 404, code: 'gone' })
+  })
+
+  it('revOf keeps only a single quoted rev', () => {
+    expect(revOf('"abc_-1"')).toBe('abc_-1')
+    expect(revOf('W/"abc"')).toBe('abc')
+    expect(revOf('*')).toBeUndefined()
+    expect(revOf('"a", "b"')).toBeUndefined()
+    expect(revOf(null)).toBeUndefined()
   })
 
   it('DELETE carries a JSON body when given one (the typed confirmation)', async () => {

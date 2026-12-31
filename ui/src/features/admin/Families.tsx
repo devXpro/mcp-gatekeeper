@@ -17,7 +17,7 @@ import { useLang } from '../../i18n'
 import { api, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { count, fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useDelayed, useNow, useSticky } from '../../lib/hooks'
+import { useSkeleton, useNow, useSticky } from '../../lib/hooks'
 import { fade } from '../../lib/motion'
 import { qk, useAdminAccounts, useMe } from '../../lib/queries'
 import { tileColor } from '../../lib/tiles'
@@ -40,7 +40,7 @@ function Families() {
   const { t } = useTranslation()
   const lang = useLang()
   const accounts = useAdminAccounts()
-  const showAccounts = useDelayed(accounts.isPending)
+  const showAccounts = useSkeleton(accounts.isPending)
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<AdminAccount | null>(null)
   const [recovering, setRecovering] = useState<RecoveryTarget>()
@@ -50,7 +50,7 @@ function Families() {
       <Section header={t('admin.families')} id="admin-families" footer={t('admin.families.footer')}>
         {accounts.error && !accounts.data ? (
           <ErrorState compact text={errorText(accounts.error, t)} onRetry={() => void accounts.refetch()} />
-        ) : !accounts.data ? (
+        ) : !accounts.data || showAccounts ? (
           showAccounts ? <SkeletonRows rows={2} bare /> : <div className="min-h-[60px]" />
         ) : (
           accounts.data.map((a) => (

@@ -44,6 +44,8 @@
   --shadow-sheet: none;
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.5);
   --skeleton-shine: rgba(255, 255, 255, 0.06);
+  /* A placeholder bar: one colour on every surface (the canvas, a card, a sheet). */
+  --skeleton: rgba(120, 120, 128, 0.3);
 }
 
 [data-theme='light'] {
@@ -85,6 +87,7 @@
   --shadow-sheet: 0 10px 40px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
   --shadow-toast: 0 8px 24px rgba(0, 0, 0, 0.12);
   --skeleton-shine: rgba(255, 255, 255, 0.55);
+  --skeleton: rgba(120, 120, 128, 0.16);
 }
 
 :root {

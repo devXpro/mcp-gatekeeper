@@ -1,4 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { useSyncExternalStore } from 'react'
 import userEvent from '@testing-library/user-event'
 import { NotebookPen } from 'lucide-react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -81,12 +82,17 @@ describe('useTabs', () => {
 
   it('shows the dynamic tabs when they appear after a load, and none while it gives []', async () => {
     serve()
+    // The application's own store, as a hook reads it: a change re-renders the shell.
     let tabs: TabDef[] = []
-    const { rerender } = renderAt('/connect', { useTabs: () => tabs })
+    const listeners = new Set<() => void>()
+    const store = { subscribe: (l: () => void) => (listeners.add(l), () => void listeners.delete(l)), get: () => tabs }
+    renderAt('/connect', { useTabs: () => useSyncExternalStore(store.subscribe, store.get) })
     await screen.findByRole('heading', { level: 1, name: 'Сервисы' })
     expect(linkNames(bar())).toEqual(['Сервисы', 'Семья'])
-    tabs = [dyn('notes')]
-    rerender(<GatekeeperApp routes={[tabPage]} useTabs={() => tabs} />)
+    act(() => {
+      tabs = [dyn('notes')]
+      for (const l of listeners) l()
+    })
     await waitFor(() => expect(linkNames(bar())).toEqual(['notes', 'Сервисы', 'Семья']))
   })
 
@@ -217,13 +223,15 @@ describe('the index', () => {
         return a.data ? [dyn('notes'), dyn('tasks')] : []
       },
     })
-    // The shell is up and the account is held: no redirect yet, in particular not to /connect.
-    await screen.findAllByRole('navigation', { name: 'Разделы' })
+    // The account is held: the shell keeps its Splash (no tab bar drawn yet in a wrong order) and no redirect happens,
+    // in particular not to /connect.
     await new Promise((r) => setTimeout(r, 60))
+    expect(screen.queryAllByRole('navigation', { name: 'Разделы' })).toHaveLength(0)
     expect(window.location.pathname).toBe('/')
     gate.release()
     await screen.findByText('a module tab')
     expect(window.location.pathname).toBe('/tab/notes')
+    expect(linkNames(bar())).toEqual(['notes', 'tasks', 'Сервисы', 'Семья'])
   })
 
   it('lands on /connect when the application gives no tab', async () => {

@@ -17,7 +17,7 @@ import { hasEnded, isInactive, mayRecover } from '../../lib/access'
 import { api, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useDelayed, useNow } from '../../lib/hooks'
+import { useSkeleton, useNow } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
 import { absent, qk, useAccount, useMe, usePasskeys, useSessions } from '../../lib/queries'
 import { useThemePref } from '../../lib/theme'
@@ -49,7 +49,7 @@ export function AccountPage() {
   const logout = useLogout()
   const { withStepUp } = useStepUp()
   const now = useNow()
-  const showSkeleton = useDelayed(account.isPending)
+  const showSkeleton = useSkeleton(account.isPending)
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<Member>()
   const [revoking, setRevoking] = useState<InviteRow>()
@@ -119,7 +119,7 @@ export function AccountPage() {
         <div className="mt-8">
           <ErrorState compact text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
         </div>
-      ) : !a ? (
+      ) : !a || showSkeleton ? (
         showSkeleton && (
           <div className="mt-8">
             <SkeletonRows rows={3} />

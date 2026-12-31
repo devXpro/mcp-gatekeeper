@@ -6,6 +6,34 @@ API).
 
 ## [Unreleased]
 
+«Screen = one frame»: the person sees the old page or the new one, whole, never a state in between.
+
+### Added
+
+- **UI, revisions** (`api.getRevised(path, rev, opts)`, `revOf`): a GET that names the rev of the copy the caller holds
+  (`If-None-Match`) and answers `{ same: true, rev }` on 304, or `{ same: false, data, rev }`. A weak ETag (`W/"…"`, a
+  compressing proxy's) gives the same rev. The answers stay `no-store`; the caller keeps the rev in memory.
+- **UI, `useSkeleton(pending, delay = 150, min = 300)`**: the one placeholder policy: nothing for an answer within
+  150 ms, and a placeholder once shown stays at least 300 ms. Every shared screen with a skeleton uses it (Services,
+  Family, passkeys, sessions, the audit log, the families list).
+- **UI, `prefetch` and `queryClient` options**: the tab bar and the sidebar call `prefetch(path)` on intent (pointer
+  over, press start, focus); `queryClient` lets the application's route loaders read through the app's own client.
+- **UI, `connect.useExtra` may return `'pending'`**: the services page keeps its placeholder until the extra card's
+  data is there, so the sub-text and the card do not arrive after the list.
+
+### Changed
+
+- **UI, page changes in one frame**: the old page leaves in the commit the new one arrives in (no cross-fade through the
+  canvas, no two pages at once). Push and pop slide the new page's content 24 px at full opacity; a tab switch is
+  instant.
+- **UI, the shell waits for the account** when the application's tabs come from it (`useTabs`): the Splash until the
+  account answers, so the tab bar is drawn once in its final order. `/` shows the Splash, never an empty frame, until it
+  lands on the first tab.
+- **UI, Services without the entry cascade**: the cards are drawn at once.
+- **UI, skeletons are still bars** (the owner's pick): `.fh-skeleton` has no shimmer and one colour on every surface
+  (`--skeleton`), and `Skeleton` is a pill unless the caller gives the shape. `.fh-skeleton-shimmer` keeps the sweep for
+  a screen that wants it.
+
 ## [0.13.0] - 2026-12-27
 
 Additive for the API: an application that does not set `appLinks.android` sees no change but the passkeys texts in five

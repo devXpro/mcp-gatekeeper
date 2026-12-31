@@ -15,7 +15,7 @@ import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useDelayed, useNow } from '../../lib/hooks'
+import { useSkeleton, useNow } from '../../lib/hooks'
 import { qk, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Session } from '../../lib/types'
@@ -55,7 +55,7 @@ export function SessionsPage() {
   const logout = useLogout()
   const sessions = useSessions()
   const now = useNow()
-  const showSkeleton = useDelayed(sessions.isPending)
+  const showSkeleton = useSkeleton(sessions.isPending)
   const [ending, setEnding] = useState<Session>()
   const items = sessions.data ?? []
 
@@ -80,7 +80,7 @@ export function SessionsPage() {
     <Page title={t('sessions.list.title')} back={{ to: '/account', label: t('tab.account') }}>
       {sessions.error && !sessions.data ? (
         <ErrorState text={errorText(sessions.error, t)} onRetry={() => void sessions.refetch()} />
-      ) : !sessions.data ? (
+      ) : !sessions.data || showSkeleton ? (
         showSkeleton && <SkeletonRows rows={2} />
       ) : (
         <>

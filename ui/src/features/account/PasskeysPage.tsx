@@ -14,7 +14,7 @@ import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative } from '../../lib/format'
-import { useDelayed, useNow, useSticky } from '../../lib/hooks'
+import { useSkeleton, useNow, useSticky } from '../../lib/hooks'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { absent, qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
@@ -41,7 +41,7 @@ export function PasskeysPage() {
   const { withStepUp } = useStepUp()
   const passkeys = usePasskeys()
   const now = useNow()
-  const showSkeleton = useDelayed(passkeys.isPending)
+  const showSkeleton = useSkeleton(passkeys.isPending)
   const [open, setOpen] = useState<Passkey | null>(null)
   const [adding, setAdding] = useState(false)
   const [linking, setLinking] = useState(false)
@@ -77,7 +77,7 @@ export function PasskeysPage() {
       <PendingRecoveryBanner />
       {passkeys.error && !passkeys.data ? (
         <ErrorState text={errorText(passkeys.error, t)} onRetry={() => void passkeys.refetch()} />
-      ) : !passkeys.data ? (
+      ) : !passkeys.data || showSkeleton ? (
         showSkeleton && <SkeletonRows rows={2} />
       ) : (
         <>

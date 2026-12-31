@@ -21,7 +21,7 @@ import { copyText } from '../../lib/clipboard'
 import { isPhoneOrTablet } from '../../lib/device'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useDelayed, useNow } from '../../lib/hooks'
+import { useNow, useSkeleton } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
@@ -70,7 +70,11 @@ export function ConnectPage() {
   const me = useMe().data
   const account = useAccount()
   const connections = useConnections()
-  const showSkeleton = useDelayed(account.isPending)
+  // The card the application adds after the list may still load: the page waits for it, so nothing moves in later.
+  const useExtra = app.connect.useExtra ?? noExtra
+  const hooked = useExtra(account.data)
+  const loading = account.isPending || (!!account.data && hooked === 'pending')
+  const showSkeleton = useSkeleton(loading)
   const qc = useQueryClient()
   const owner = me?.person.role === 'owner'
   const all = account.data ? app.resources(account.data) : []
@@ -80,9 +84,7 @@ export function ConnectPage() {
   const empty = app.connect.empty?.(me)
   // One more card after the list, under its own heading (a connector made of the others), when the application has one.
   // `useExtra` is the same as a hook (the application's own data); it is there or not for the life of the app.
-  const useExtra = app.connect.useExtra ?? noExtra
-  const hooked = useExtra(account.data)
-  const extra = app.connect.useExtra ? hooked : account.data ? app.connect.extra?.(account.data) : undefined
+  const extra = app.connect.useExtra ? (hooked === 'pending' ? undefined : hooked) : account.data ? app.connect.extra?.(account.data) : undefined
 
   // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
   // it is on the page. Nothing is remembered across page loads.
@@ -175,9 +177,9 @@ export function ConnectPage() {
     <Page title={t('connect.title')}>
       {account.error && !account.data ? (
         <ErrorState text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
-      ) : !account.data ? (
-        showSkeleton && <SkeletonRows rows={3} />
-      ) : resources.length === 0 ? (
+      ) : showSkeleton ? (
+        <SkeletonRows rows={3} />
+      ) : loading || !account.data ? null : resources.length === 0 ? (
         <EmptyState
           icon={Blocks}
           title={t('connect.empty.title')}
@@ -188,13 +190,10 @@ export function ConnectPage() {
         <>
           <p className="-mt-3 mb-6 px-1 type-subheadline text-label-2">{t(extra?.introKey ?? 'connect.intro')}</p>
           {resources.map((m, i) => (
-            <motion.div
+            <div
               key={m.id}
               data-resource={deepLinks ? m.id : undefined}
               className={[i > 0 && 'mt-6', deepLinks && DEEP_LINK_MARGIN].filter(Boolean).join(' ') || undefined}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring.smooth, delay: 0.04 * i }}
             >
               <ServiceCard
                 resource={m}
@@ -209,16 +208,13 @@ export function ConnectPage() {
                 onBlockToggle={() => toggleBlock(m.id)}
                 onFlowStart={(known) => startFlow(m.id, known)}
               />
-            </motion.div>
+            </div>
           ))}
           {extra && (
-            <motion.div
+            <div
               key={extra.resource.id}
               data-resource={deepLinks ? extra.resource.id : undefined}
               className={['mt-8', deepLinks && DEEP_LINK_MARGIN].filter(Boolean).join(' ')}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...spring.smooth, delay: 0.04 * resources.length }}
             >
               {extra.heading ? <h2 className="px-4 pb-2 type-subheadline text-label-2">{extra.heading}</h2> : <div aria-hidden className="mx-4 mb-8 hairline-t" />}
               <ServiceCard
@@ -234,7 +230,7 @@ export function ConnectPage() {
                 onBlockToggle={() => toggleBlock(extra.resource.id)}
                 onFlowStart={(known) => startFlow(extra.resource.id, known)}
               />
-            </motion.div>
+            </div>
           )}
         </>
       )}

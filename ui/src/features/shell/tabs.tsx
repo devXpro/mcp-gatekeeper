@@ -9,6 +9,7 @@ import { AppIcon, Avatar } from '../../components/ui/tile'
 import { cn } from '../../lib/cn'
 import { fade } from '../../lib/motion'
 import { shownName } from '../../lib/names'
+import { useApp } from '../../app/context'
 import { tabPath, type TabId } from './navstack'
 import type { TabDef } from './tabdefs'
 
@@ -27,6 +28,19 @@ function useTabClick(current: TabId | undefined) {
   }
 }
 
+/**
+ * useTabIntent: the props that warm a tab's page on intent (the pointer over it, a press starting, the keyboard on it):
+ * the application's `prefetch` gets the path a tap would open.
+ */
+function useTabIntent() {
+  const prefetch = useApp().prefetch
+  return (tab: TabDef) => {
+    if (!prefetch) return {}
+    const warm = () => prefetch(tabPath(tab.id, tab.root))
+    return { onPointerEnter: warm, onPointerDown: warm, onFocus: warm }
+  }
+}
+
 function Dot() {
   return <span aria-hidden className="absolute -top-0.5 -end-1 size-2 rounded-full bg-danger ring-2 ring-[var(--bg)]" />
 }
@@ -41,6 +55,7 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
   const { t } = useTranslation()
   const { key } = useLocation()
   const onClick = useTabClick(current)
+  const intent = useTabIntent()
   // The sheet is open for the location it was opened on: any navigation closes it, with no effect to do it.
   const [openAt, setOpenAt] = useState<string | null>(null)
   const overflow = tabs.length > TAB_BAR_MAX
@@ -58,6 +73,7 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
               <li key={tab.id} className="flex flex-1">
                 <Link
                   to={tab.root}
+                  {...intent(tab)}
                   onClick={(e) => onClick(e, tab)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(barItem, active ? 'text-accent' : 'text-tab-inactive')}
@@ -134,6 +150,7 @@ export function Sidebar({
 }) {
   const { t } = useTranslation()
   const onClick = useTabClick(current)
+  const intent = useTabIntent()
   return (
     <aside className="material hairline-e fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex">
       <div className="flex items-center gap-2.5 px-2 pb-6">
@@ -149,6 +166,7 @@ export function Sidebar({
               <li key={tab.id}>
                 <Link
                   to={tab.root}
+                  {...intent(tab)}
                   onClick={(e) => onClick(e, tab)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(

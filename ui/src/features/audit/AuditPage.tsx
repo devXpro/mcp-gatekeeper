@@ -10,7 +10,7 @@ import { IconTile, type TileColor } from '../../components/ui/tile'
 import { useLang } from '../../i18n'
 import { errorText } from '../../lib/errors'
 import { dayDiff, fmtDate, fmtDateTime, fmtTime } from '../../lib/format'
-import { useDelayed, useSticky } from '../../lib/hooks'
+import { useSkeleton, useSticky } from '../../lib/hooks'
 import { useAccount, useAudit, useMe } from '../../lib/queries'
 import type { AuditEntry, Lang } from '../../lib/types'
 import { shownName } from '../../lib/names'
@@ -47,7 +47,7 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
   const people = useAccount().data?.members ?? []
   const me = useMe().data
   const mine = scope === 'account' && me?.person.role === 'member'
-  const showSkeleton = useDelayed(audit.isPending)
+  const showSkeleton = useSkeleton(audit.isPending)
   const [open, setOpen] = useState<AuditEntry | null>(null)
   const entries = audit.data?.pages.flat() ?? []
 
@@ -76,7 +76,7 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
       {mine && <p className="-mt-3 mb-6 px-1 type-subheadline text-label-2">{t('audit.mine.intro')}</p>}
       {audit.error && !audit.data ? (
         <ErrorState text={errorText(audit.error, t)} onRetry={() => void audit.refetch()} />
-      ) : !audit.data ? (
+      ) : !audit.data || showSkeleton ? (
         showSkeleton && <SkeletonRows rows={6} />
       ) : entries.length === 0 ? (
         <EmptyState icon={History} title={t('audit.empty.title')} text={t(mine ? 'audit.empty.mine' : `audit.empty.${scope}`)} />
