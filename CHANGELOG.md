@@ -6,7 +6,10 @@ API).
 
 ## [Unreleased]
 
-«Screen = one frame»: the person sees the old page or the new one, whole, never a state in between.
+## [0.14.0] - 2027-01-01
+
+«Screen = one frame»: the person sees the old page or the new one, whole, never a state in between. No API changes for
+an application that sets none of the new options; its pages change in one frame and its placeholders are still bars.
 
 ### Added
 
@@ -752,7 +755,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...v0.12.1
 [0.12.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.11.0...v0.12.0
