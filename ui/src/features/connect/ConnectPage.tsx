@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Blocks, ChevronDown, KeyRound, Unplug } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useLocation } from 'react-router'
 import { useApp, type Resource } from '../../app/context'
@@ -169,13 +169,13 @@ export function ConnectPage() {
   }
   // A card is on the page once the list is drawn (not while the page waits for its data or shows its skeleton).
   const shown = !loading && !showSkeleton && (resources.some((m) => m.id === target) || extra?.resource.id === target)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!shown || scrolledTo.current === target) return
     scrolledTo.current = target
     settle.current = target
     scrollToTop(cardOf(target))
-    // A page that comes whole mounts together with the router's scroll restoration, which may still put the page back to
-    // the top in this turn: once more right before the frame is painted, so the card is there from the first one.
+    // A page that comes whole mounts together with the router's scroll restoration, which puts a new page at its top in
+    // the same commit, after this: once more right before the frame is painted, so the card is there from the first one.
     const id = requestAnimationFrame(() => scrollToTop(cardOf(target)))
     return () => cancelAnimationFrame(id)
   }, [shown, target])

@@ -18,6 +18,7 @@ import type { Me } from '../../lib/types'
 import { DirectionContext } from './direction'
 import { RecoveryNotice } from './RecoveryNotice'
 import { recordNavigation, rememberTabPath, type TabId } from './navstack'
+import { scrollKey } from './scrollkey'
 import { Sidebar, TabBar } from './tabs'
 import { currentTab, useShellTabs } from './usetabs'
 
@@ -183,8 +184,8 @@ function Frame({ me }: { me: Me }) {
       <RecoveryNotice me={me} />
       <ScrollRestoration
         getKey={(loc, matches) => {
-          const h = matches[matches.length - 1]?.handle as PageHandle | undefined
-          return h ? `${h.page}:${matches[matches.length - 1]?.params.id ?? ''}` : loc.pathname
+          const leaf = matches[matches.length - 1]
+          return scrollKey(loc, leaf?.handle as PageHandle | undefined, leaf?.params.id)
         }}
       />
     </div>

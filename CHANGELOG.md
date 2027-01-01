@@ -6,6 +6,14 @@ API).
 
 ## [Unreleased]
 
+## [0.14.3] - 2027-01-01
+
+### Fixed
+
+- **UI, `/connect#<id>` is at its card from the first frame, always.** 0.14.2 still lost to the router on a slow phone: the
+  position the page was left at in an earlier visit came back after the card was scrolled to. A link to a place on a page
+  never gets an earlier position back now.
+
 ## [0.14.2] - 2027-01-01
 
 ### Fixed
@@ -786,7 +794,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.2...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.3...HEAD
+[0.14.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.2...v0.14.3
 [0.14.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.13.0...v0.14.0
