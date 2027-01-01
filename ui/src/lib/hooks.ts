@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { connectivity } from './api'
 
 /** useMediaQuery follows a CSS media query. */
 export function useMediaQuery(query: string) {
@@ -31,6 +32,22 @@ export function useNow(intervalMs = 30_000) {
     return () => clearInterval(id)
   }, [intervalMs])
   return now
+}
+
+/** useOnBack reads again by itself what the lost network took, once the server answers (or when it does already). */
+export function useOnBack(lost: boolean, retry: () => unknown) {
+  useEffect(() => {
+    if (!lost) return
+    let running = false
+    const back = async () => {
+      if (running) return
+      running = true
+      await retry()
+      running = false
+    }
+    if (!connectivity.getSnapshot()) void back()
+    return connectivity.onBack(() => void back())
+  }, [lost, retry])
 }
 
 /** SKELETON_DELAY_MS: no placeholder for an answer faster than this. SKELETON_MIN_MS: once shown, a placeholder stays this long. */

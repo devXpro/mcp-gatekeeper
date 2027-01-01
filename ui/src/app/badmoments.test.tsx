@@ -1,4 +1,5 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { focusManager } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StickyNote } from 'lucide-react'
@@ -6,7 +7,10 @@ import { useEffect } from 'react'
 import { Navigate } from 'react-router'
 import type * as Passkeys from '../lib/passkeys'
 import { accountQuery, meQuery, useAccount, useMe } from '../lib/queries'
-import { extra } from '../lib/screen'
+import { reload } from '../lib/reload'
+import type * as Reload from '../lib/reload'
+import { extra, nothing, ROUND_MS } from '../lib/screen'
+import type { LazyPage } from '../features/shell/Screen'
 import { json, mockHub, token } from '../test/hub'
 import { GatekeeperApp } from './GatekeeperApp'
 import { DEFAULT_TABS, type TabDef } from '../features/shell/tabdefs'
@@ -16,6 +20,7 @@ import { DEFAULT_TABS, type TabDef } from '../features/shell/tabdefs'
 
 let hub: ReturnType<typeof mockHub>
 
+vi.mock('../lib/reload', async (importOriginal) => ({ ...(await importOriginal<typeof Reload>()), reload: vi.fn() }))
 vi.mock('../lib/passkeys', async (importOriginal) => ({
   ...(await importOriginal<typeof Passkeys>()),
   webauthnSupported: () => true,
@@ -174,6 +179,23 @@ describe('the consent page after the passkey', () => {
     expect(await screen.findByRole('heading', { name: 'Запрос устарел' })).toBeInTheDocument()
   })
 
+  it('does not blame the passkey when the request takes too long to read', async () => {
+    const button = await signIn()
+    bad = { [path]: never }
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      fireEvent.click(button)
+      await act(() => vi.advanceTimersByTimeAsync(ROUND_MS + 1_000))
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(screen.queryByText(/Этот ключ/)).toBeNull()
+    expect(screen.getByText('Что-то пошло не так. Попробуйте ещё раз.')).toBeInTheDocument()
+    bad = {}
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(await screen.findByRole('heading', { name: 'Запрос устарел' })).toBeInTheDocument()
+  })
+
   it('gives the button back when the request is refused again', async () => {
     await userEvent.click(await signIn())
     await waitFor(() => expect(screen.getByRole('button', { name: 'Войти' })).toBeEnabled())
@@ -222,4 +244,76 @@ it.each(['/join', '/setup'])('a second one-time link opened in the same tab is t
   await screen.findByRole('button', { name: 'Начать' })
   expect(asked()).toEqual([token(1), token(2)])
   expect(window.location.hash).toBe('')
+})
+
+describe('a page whose code is gone (the app stayed open over an update)', () => {
+  const gone = () => Promise.reject(new TypeError('Failed to fetch dynamically imported module'))
+  const page = (lazy: () => Promise<LazyPage>) => ({ path: 'admin', lazy, handle: { page: 'admin', depth: 0, reads: nothing } })
+  const open = async (lazy: () => Promise<LazyPage>) => {
+    serve()
+    at('/connect')
+    render(<GatekeeperApp tabs={[...DEFAULT_TABS, { id: 'admin', root: '/admin', icon: StickyNote, label: 'Admin' }]} routes={[page(lazy)]} />)
+    await services()
+    return () => userEvent.click(screen.getAllByRole('link', { name: 'Admin' })[0])
+  }
+  beforeEach(() => {
+    sessionStorage.clear()
+    vi.mocked(reload).mockClear()
+  })
+
+  it('a tap loads its address from the server, once; the second time our page says so, in the frame', async () => {
+    const tap = await open(gone)
+    // The bar's pages are read ahead: that fails without a word.
+    await new Promise((r) => setTimeout(r, 600))
+    expect(reload).not.toHaveBeenCalled()
+    await tap()
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+    expect(window.location.pathname).toBe('/admin')
+    await userEvent.click(screen.getAllByRole('link', { name: 'Сервисы' })[0])
+    await services()
+    await tap()
+    await userEvent.click(await screen.findByRole('button', { name: 'Обновить' }))
+    expect(reload).toHaveBeenCalledTimes(2)
+    expect(screen.getAllByRole('link', { name: 'Сервисы' })).not.toHaveLength(0)
+  })
+
+  it('without a network nothing is loaded until the server answers', async () => {
+    const tap = await open(gone)
+    bad = { '*': noNetwork }
+    await tap()
+    expect(await screen.findByText('Хаб сейчас недоступен. Проверьте интернет.')).toBeInTheDocument()
+    expect(reload).not.toHaveBeenCalled()
+    bad = {}
+    act(() => void window.dispatchEvent(new Event('online')))
+    await waitFor(() => expect(reload).toHaveBeenCalledTimes(1))
+  })
+
+  it('a page that throws is our page too, and nothing is loaded again by itself', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const tap = await open(async () => ({
+      Component: () => {
+        throw new Error('a bug')
+      },
+    }))
+    await tap()
+    expect(await screen.findByRole('button', { name: 'Обновить' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Сервисы' })).not.toHaveLength(0)
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
+it('one failed read of who is signed in takes nothing away', async () => {
+  serve()
+  at('/account')
+  render(<GatekeeperApp />)
+  const heading = await screen.findByRole('heading', { level: 1 })
+  const broken = vi.fn(async () => json(500, { error: 'internal' }))
+  bad = { '/api/me': broken }
+  act(() => {
+    focusManager.setFocused(false)
+    focusManager.setFocused(true)
+  })
+  await new Promise((r) => setTimeout(r, 200))
+  expect(broken).toHaveBeenCalled()
+  expect(heading).toBeInTheDocument()
 })

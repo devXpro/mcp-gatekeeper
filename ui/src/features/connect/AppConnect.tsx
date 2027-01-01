@@ -49,7 +49,7 @@ export function ConnectAppPage() {
     body = <Problem title={t('appconnect.broken.title')} text={t('appconnect.broken.text')} />
   } else if (!appLinks?.scheme) {
     body = <Problem title={t('appconnect.noapp.title')} text={t('appconnect.noapp.text')} />
-  } else if (answered || (me.data && !me.error)) {
+  } else if (answered || (me.data && !isApiError(me.error, 'no_session'))) {
     body = <AppConnectConsent params={params} scheme={appLinks.scheme} signOut={signedInHere} onAnswered={() => setAnswered(true)} />
   } else if (isApiError(me.error, 'no_session')) {
     body = (

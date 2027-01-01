@@ -180,6 +180,9 @@ itself: its route names what it draws from, and one gate (`features/shell/Screen
   a sheet or a page before the thing it shows is gone.
 - **A query a page does not wait for** keeps the place of its answer from the first frame and says so: `{ ...query, ...later }`.
 - **A sheet** opens once its data is there: `useOpening()`, with `settle(queryClient, () => [read])`.
+- **A page whose code is gone** (the app stayed open over an update of the server) loads its address from the server, once a
+  minute at most; a read ahead that fails on a missing file says nothing. What a page throws shows the package's own page with
+  «Reload», inside the frame; `errorElement` on a route replaces it.
 - **`byHash`** in the handle: another fragment is another screen (a second one-time link opened in the same tab).
 - The tabs of the bar are read ahead once the first page has settled, and any page on a press (`WarmLink`, `Row to`).
 

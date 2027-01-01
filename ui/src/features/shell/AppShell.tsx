@@ -11,7 +11,7 @@ import { EmptyState, ErrorState } from '../../components/ui/feedback'
 import { StepUpProvider } from '../auth/stepup'
 import { api, connectivity, isApiError, isOffline, onNoSession } from '../../lib/api'
 import { errorText } from '../../lib/errors'
-import { useSkeleton } from '../../lib/hooks'
+import { useOnBack, useSkeleton } from '../../lib/hooks'
 import { fade, type Direction } from '../../lib/motion'
 import { readAgain, signedOut, useAccount, useMe } from '../../lib/queries'
 import { namedBy, nothing, type Reads } from '../../lib/screen'
@@ -105,7 +105,8 @@ export function AppShell({ reads = nothing }: { reads?: Reads }) {
   useOnBack(!me.data && isOffline(me.error), retry)
   const bars = useSkeleton(me.isPending, 0)
 
-  if (me.error) {
+  // A read of it that failed once takes nothing away; that the session ended does.
+  if (me.error && (!me.data || isApiError(me.error, 'no_session'))) {
     if (isApiError(me.error, 'no_session')) {
       const next = location.pathname + location.search
       return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
@@ -141,22 +142,6 @@ function FrameWhenTabs({ me, onRetry }: { me: Me; onRetry: () => unknown }) {
   useOnBack(unreachable, onRetry)
   if (unreachable) return <OfflineScreen onRetry={onRetry} />
   return missing || bars ? <FrameBars /> : <Frame me={me} />
-}
-
-/** useOnBack reads again by itself what the lost network took, once the server answers (or when it does already). */
-function useOnBack(lost: boolean, retry: () => unknown) {
-  useEffect(() => {
-    if (!lost) return
-    let running = false
-    const back = async () => {
-      if (running) return
-      running = true
-      await retry()
-      running = false
-    }
-    if (!connectivity.getSnapshot()) void back()
-    return connectivity.onBack(() => void back())
-  }, [lost, retry])
 }
 
 const FRAME = 'min-h-dvh overflow-x-clip [--tab-bar-clear:calc(var(--tab-h)+env(safe-area-inset-bottom))] lg:ps-[var(--sidebar-w)] lg:[--tab-bar-clear:0px]'

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
 import { useApp } from '../../app/context'
 import { OfflineScreen } from '../shell/AppShell'
-import { isOffline } from '../../lib/api'
+import { isApiError, isOffline } from '../../lib/api'
 import { safeNext } from '../../lib/links'
 import { signedIn, useMe } from '../../lib/queries'
 import { READY_MS } from '../../lib/screen'
@@ -26,7 +26,7 @@ export function LoginPage() {
   const [signing, setSigning] = useState(false)
 
   // A session that ended leaves its person's answer behind, with the refusal: nobody is signed in then.
-  if (me.data && !me.error && !signing) return <Navigate to={next} replace />
+  if (me.data && !isApiError(me.error, 'no_session') && !signing) return <Navigate to={next} replace />
   if (me.error && isOffline(me.error)) return <OfflineScreen onRetry={() => me.refetch()} />
 
   return (

@@ -249,6 +249,21 @@ describe('refresh', () => {
     }
   })
 
+  it('where there was only a refusal, an answer that hangs is told as such: the old refusal does not stand for it', async () => {
+    vi.useFakeTimers()
+    try {
+      qc.removeQueries({ queryKey: ['a'] })
+      void qc.fetchQuery(a.read).catch(() => undefined)
+      a.calls[0].fail(new ApiError(401, 'no_session', ''))
+      await vi.advanceTimersByTimeAsync(1)
+      void refresh(qc, () => [a.read], all)
+      await vi.advanceTimersByTimeAsync(ROUND_MS + 1)
+      expect(qc.getQueryState(['a'])?.error).toMatchObject({ code: 'timeout' })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('where there was only a refusal, a lost network is told', async () => {
     qc.removeQueries({ queryKey: ['a'] })
     void qc.fetchQuery(a.read).catch(() => undefined)

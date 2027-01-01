@@ -4,11 +4,13 @@ import { useLocation, useParams, type LoaderFunctionArgs, type RouteObject } fro
 import { currentLang, useLang } from '../../i18n'
 import { connectivity } from '../../lib/api'
 import { useSkeleton } from '../../lib/hooks'
+import { MissingCode } from '../../lib/reload'
 import { meQuery } from '../../lib/queries'
 import { cached, hold, isWhole, limited, matching, namedBy, nothing, opened, refresh, settle, stale, type Given, type Named, type Read, type Reads } from '../../lib/screen'
 import type { PageHandle } from './AppShell'
 import { PageBars } from './bars'
 import { DirectionContext } from './direction'
+import { RouteError } from './RouteError'
 
 // The gate: every page is mounted by it, and only once everything the page names (PageHandle.reads) is known, so a page
 // cannot be drawn in parts: until then its placeholder stands in its place. A page that is drawn stays. The gate also
@@ -189,11 +191,14 @@ export function screenRoute({ Component, element, lazy, loader, ...route }: Scre
   const { handle } = route
   const Page = Component ?? (() => element)
   return {
+    errorElement: <RouteError />,
     ...route,
     ...(typeof lazy === 'function'
       ? {
           lazy: async () => {
-            const { Component, Skeleton } = (await lazy()) as LazyPage
+            const { Component, Skeleton } = (await lazy().catch((cause: unknown) => {
+              throw new MissingCode('the code of a page is missing', { cause })
+            })) as LazyPage
             // The frame's placeholder looks for it in the route's handle too.
             handle.Skeleton ??= Skeleton
             return { Component: gate(Component, handle) }

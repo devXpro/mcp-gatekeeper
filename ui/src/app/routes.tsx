@@ -18,6 +18,7 @@ import { Onboarding, OnboardingBars, tokenReads } from '../features/onboarding/O
 import { AppShell, Splash, type PageHandle } from '../features/shell/AppShell'
 import { barsOf } from '../features/shell/bars'
 import { IndexRedirect } from '../features/shell/IndexRedirect'
+import { RouteError } from '../features/shell/RouteError'
 import { screenRoute, type ScreenRoute } from '../features/shell/Screen'
 import { HeroBars } from '../features/auth/SignIn'
 import { accountQuery, auditQuery, connectionsQuery, deviceLinksQuery, meQuery, passkeysQuery, sessionsQuery, txnQuery } from '../lib/queries'
@@ -114,6 +115,7 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute, r
       path: '/',
       element: <AppShell reads={drawn} />,
       handle: { reads: frame },
+      errorElement: <RouteError />,
       ...(qc && {
         // The frame comes with all of it, or after BLANK_MS with its placeholder; a refusal (no session, offline) is the
         // shell's to tell.

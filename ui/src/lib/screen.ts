@@ -11,7 +11,7 @@ import { hashKey, notifyManager, partialMatchKey, replaceEqualDeep, type Query, 
 import { MotionGlobalConfig } from 'motion/react'
 import { matchRoutes, type Params, type RouteObject } from 'react-router'
 import { currentLang } from '../i18n'
-import { isApiError } from './api'
+import { ApiError, isApiError } from './api'
 
 /** Read is one answer of the server, named once: a query's options, and how a screen treats it. */
 export interface Read<T = unknown> {
@@ -248,7 +248,9 @@ export async function refresh(qc: QueryClient, reads: Named, { pick = (r) => sta
       const limit = r.wait === undefined ? ROUND_MS : query.state.data === undefined ? r.wait : EXTRA_MS
       const got = await Promise.race([answer, sleep(limit).then(() => isLate)])
       if (got === isLate) {
-        if (r.wait !== undefined) void answer.then((a) => a && write(qc, [a]))
+        // The old refusal is no answer to this question.
+        if (r.wait === undefined && query.state.data === undefined) draft.set(query.queryHash, { query, asked, error: new ApiError(408, 'timeout', '') })
+        else if (r.wait !== undefined) void answer.then((a) => a && write(qc, [a]))
       } else if (got) draft.set(query.queryHash, got as Answer)
     },
   )
