@@ -6,7 +6,7 @@
 // - screensOf() reads a screen ahead by its address (a press, a tab of the bar, the page after a sign-in).
 // "There is none of it" (a 404, a feature that is off) is an answer like any other: optional().
 
-import { hashKey, notifyManager, partialMatchKey, replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { hashKey, notifyManager, partialMatchKey, replaceEqualDeep, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
 import { MotionGlobalConfig } from 'motion/react'
 import { matchRoutes, type Params, type RouteObject } from 'react-router'
 import { currentLang } from '../i18n'
@@ -126,16 +126,17 @@ export type Given = readonly [read: Read, data: unknown]
 
 /**
  * refresh reads a screen again and changes it once: the answers wait for each other and are written together. An answer
- * asked for before the person changed the same thing here is dropped; a failure of the network changes nothing.
+ * asked for before the person changed the same thing here is dropped, and so is one of a person who signed out meanwhile
+ * (signing out clears the cache: the query it was for is gone); a failure of the network changes nothing.
  */
 export async function refresh(qc: QueryClient, reads: Named, { pick, own, given = [] }: Refresh = {}) {
-  const draft = new Map<string, { read: Read; asked: number; data?: unknown; error?: Error }>()
-  for (const [read, data] of given) draft.set(hashKey(read.queryKey), { read, asked: Infinity, data })
+  const cache = qc.getQueryCache()
+  const draft = new Map<string, { query: Query; asked: number; data?: unknown; error?: Error }>()
+  for (const [read, data] of given) draft.set(hashKey(read.queryKey), { query: cache.build(qc, qc.defaultQueryOptions(read)) as Query, asked: Infinity, data })
   const get = (<T,>(r: Read<T>) => {
     const d = draft.get(hashKey(r.queryKey))
     return d && !d.error ? d.data : qc.getQueryData(r.queryKey)
   }) as Get
-  const cache = qc.getQueryCache()
   // A refusal ages like an answer: what just failed is not asked again behind the error that says so.
   const stale = (r: Read) => {
     const s = qc.getQueryState(r.queryKey)
@@ -147,27 +148,25 @@ export async function refresh(qc: QueryClient, reads: Named, { pick, own, given 
     (r) => !draft.has(hashKey(r.queryKey)) && (!known(qc, r) || (!r.live && (pick ?? stale)(r))),
     async (r) => {
       // Nothing of it is drawn yet: its answer may be known at once.
-      if (!known(qc, r)) return qc.fetchQuery(r).catch(() => undefined)
+      const query = cache.find({ queryKey: r.queryKey })
+      if (!query || !known(qc, r)) return qc.fetchQuery(r).catch(() => undefined)
       const asked = Date.now()
       try {
-        draft.set(hashKey(r.queryKey), { read: r, asked, data: await r.queryFn({ client: qc }) })
+        draft.set(query.queryHash, { query, asked, data: await r.queryFn({ client: qc }) })
       } catch (error) {
-        if (isApiError(error)) draft.set(hashKey(r.queryKey), { read: r, asked, error })
+        if (isApiError(error)) draft.set(query.queryHash, { query, asked, error })
       }
     },
   )
-  const news = [...draft.values()].filter(({ read, asked }) => (qc.getQueryState(read.queryKey)?.dataUpdatedAt ?? 0) <= asked)
+  const news = [...draft.values()].filter(({ query, asked }) => cache.get(query.queryHash) === query && query.state.dataUpdatedAt <= asked)
   const write = () =>
     notifyManager.batch(() => {
-      for (const { read, data, error } of news) {
-        if (error) cache.find({ queryKey: read.queryKey })?.setState({ status: 'error', error, errorUpdatedAt: Date.now() })
-        else qc.setQueryData(read.queryKey, data)
+      for (const { query, data, error } of news) {
+        if (error) query.setState({ status: 'error', error, errorUpdatedAt: Date.now() })
+        else qc.setQueryData(query.queryKey, data)
       }
     })
-  const changes = news.some(({ read, data, error }) => {
-    const s = qc.getQueryState(read.queryKey)
-    return error ? s?.status !== 'error' : s?.status === 'error' || replaceEqualDeep(s?.data, data) !== s?.data
-  })
+  const changes = news.some(({ query: { state: s }, data, error }) => (error ? s.status !== 'error' : s.status === 'error' || replaceEqualDeep(s.data, data) !== s.data))
   if (own || !changes) write()
   else dissolve(write)
   // The screens are told in the next turn (notifyManager): whoever waits for this goes on with the new screen drawn.

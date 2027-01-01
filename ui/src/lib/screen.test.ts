@@ -148,6 +148,16 @@ describe('refresh', () => {
     expect(qc.getQueryData(['a'])).toEqual({ n: 'mine' })
   })
 
+  it('an answer for a person who signed out meanwhile never reaches the next one', async () => {
+    const done = refresh(qc, () => [a.read], { ...all, given: [[b.read, { n: 'hers' }]] })
+    await turn()
+    qc.clear()
+    a.calls[0].ok({ n: 'hers' })
+    await done
+    expect(qc.getQueryData(['a'])).toBeUndefined()
+    expect(qc.getQueryData(['b'])).toBeUndefined()
+  })
+
   it('a refusal is told and keeps what is shown; a lost network changes nothing', async () => {
     const done = refresh(qc, () => [a.read, b.read], all)
     await turn()
