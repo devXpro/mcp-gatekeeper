@@ -183,6 +183,7 @@
   "connect.claude": "Підключити в Claude",
   "connect.connected_on": "з {{date}}",
   "connect.connections": "Підключення",
+  "connect.connections.failed": "Не вдалося прочитати підключення.",
   "connect.connections.none": "Ще не підключено до жодного асистента.",
   "connect.copied": "Адресу скопійовано — вставте її в {{assistant}}",
   "connect.empty.member": "Власник вашої сім’ї ще не ввімкнув жодного сервісу.",

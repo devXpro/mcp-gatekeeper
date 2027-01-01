@@ -200,7 +200,7 @@ export function ConnectPage() {
                 resource={m}
                 owner={owner}
                 meId={me?.person.id ?? ''}
-                connections={(connections.data ?? []).filter((c) => resourceOf(c) === m.id)}
+                connections={connections.data?.filter((c) => resourceOf(c) === m.id)}
                 open={collapsible ? opened.has(m.id) : undefined}
                 onToggle={() => toggle(m.id)}
                 onOpened={() => onOpened(m.id)}
@@ -221,7 +221,7 @@ export function ConnectPage() {
                 resource={extra.resource}
                 owner={owner}
                 meId={me?.person.id ?? ''}
-                connections={(connections.data ?? []).filter((c) => resourceOf(c) === extra.resource.id)}
+                connections={connections.data?.filter((c) => resourceOf(c) === extra.resource.id)}
                 open={collapsible ? opened.has(extra.resource.id) : undefined}
                 onToggle={() => toggle(extra.resource.id)}
                 onOpened={() => onOpened(extra.resource.id)}
@@ -285,7 +285,8 @@ function ServiceCard({
   resource: Resource
   owner: boolean
   meId: string
-  connections: Connection[]
+  /** undefined: they could not be read */
+  connections: Connection[] | undefined
   /** a collapsible card's state; undefined: the card is not collapsible and shows everything */
   open: boolean | undefined
   onToggle: () => void
@@ -311,12 +312,12 @@ function ServiceCard({
   const [phoneDevice] = useState(() => isPhoneOrTablet())
   const [sheet, setSheet] = useState(false)
   const showSheet = () => {
-    if (blockOpen !== undefined) onFlowStart(connections.map(connId))
+    if (blockOpen !== undefined) onFlowStart((connections ?? []).map(connId))
     setSheet(true)
   }
 
   const copyAndOpen = (assistant: 'chatgpt' | 'claude') => {
-    if (blockOpen !== undefined) onFlowStart(connections.map(connId))
+    if (blockOpen !== undefined) onFlowStart((connections ?? []).map(connId))
     // The copy starts inside the click, before the new tab takes the focus; the link itself opens the tab. Claude's
     // link fills the address in by itself, so there the copy is only a fallback and needs no toast.
     void copyText(m.mcp_url).then((ok) => {
@@ -484,11 +485,11 @@ function Collapse({ open, id, onOpened, children }: { open: boolean | undefined;
  * BlockHeader is the header of a card's collapsible connect block: a button (aria-expanded) with the block's title and
  * a one-line summary of who is connected, which is always there, open or closed.
  */
-function BlockHeader({ open, id, connections, onToggle }: { open: boolean; id: string; connections: Connection[]; onToggle: () => void }) {
+function BlockHeader({ open, id, connections, onToggle }: { open: boolean; id: string; connections: Connection[] | undefined; onToggle: () => void }) {
   const { t } = useTranslation()
   const lang = useLang()
   // One name per assistant, however many connections it has; a legacy Site key is named alike for all.
-  const names = [...new Set(connections.map((c) => (isSite(c) ? t('connect.site.fallback') : assistantName(c.assistant, c.client_name))))].sort((a, b) => a.localeCompare(b, lang))
+  const names = [...new Set(connections?.map((c) => (isSite(c) ? t('connect.site.fallback') : assistantName(c.assistant, c.client_name))))].sort((a, b) => a.localeCompare(b, lang))
   return (
     <button
       type="button"
@@ -500,7 +501,7 @@ function BlockHeader({ open, id, connections, onToggle }: { open: boolean; id: s
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="type-subheadline font-semibold">{t('connect.block')}</span>
         <span className="type-footnote text-label-2">
-          {names.length === 0 ? t('connect.summary.none') : t('connect.summary.some', { names: new Intl.ListFormat(lang, { type: 'conjunction', style: 'narrow' }).format(names) })}
+          {!connections ? t('connect.connections.failed') : names.length === 0 ? t('connect.summary.none') : t('connect.summary.some', { names: new Intl.ListFormat(lang, { type: 'conjunction', style: 'narrow' }).format(names) })}
         </span>
       </span>
       <motion.span aria-hidden className="flex shrink-0 text-label-3" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={spring.smooth}>
@@ -521,7 +522,7 @@ const connId = (c: Connection) => c.grant_id || c.id || ''
 /** A legacy key of a ChatGPT Site: listed with the connections, revoked by the owner. */
 const isSite = (c: Connection) => c.assistant === 'site'
 
-function Connections({ resource: m, connections, owner, meId }: { resource: Resource; connections: Connection[]; owner: boolean; meId: string }) {
+function Connections({ resource: m, connections, owner, meId }: { resource: Resource; connections: Connection[] | undefined; owner: boolean; meId: string }) {
   const { t } = useTranslation()
   const lang = useLang()
   const now = useNow()
@@ -549,8 +550,8 @@ function Connections({ resource: m, connections, owner, meId }: { resource: Reso
   return (
     <>
       <div className="px-4 pt-3 pb-1 type-footnote text-label-2">{t('connect.connections')}</div>
-      {connections.length === 0 ? (
-        <p className="px-4 pb-3.5 type-subheadline text-label-2">{t('connect.connections.none')}</p>
+      {!connections?.length ? (
+        <p className="px-4 pb-3.5 type-subheadline text-label-2">{t(connections ? 'connect.connections.none' : 'connect.connections.failed')}</p>
       ) : (
         <AnimatePresence initial={false}>
           {connections.map((c) => {

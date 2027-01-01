@@ -349,7 +349,7 @@ function MemberConnections({ member: m }: { member: Member }) {
   return (
     <Section header={t('connect.connections')} id="member-connections">
       {mine.length === 0 ? (
-        <p className="px-4 py-3 type-subheadline text-label-2">{t('access.connections.none')}</p>
+        <p className="px-4 py-3 type-subheadline text-label-2">{t(connections.data || !connections.error ? 'access.connections.none' : 'connect.connections.failed')}</p>
       ) : (
         mine.map((c) => (
           <Row

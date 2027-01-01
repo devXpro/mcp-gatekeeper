@@ -6,12 +6,14 @@ import { StickyNote } from 'lucide-react'
 import { useEffect } from 'react'
 import { Navigate } from 'react-router'
 import type * as Passkeys from '../lib/passkeys'
-import { accountQuery, meQuery, useAccount, useMe } from '../lib/queries'
+import { accountQuery, makeQueryClient, meQuery, useAccount, useMe } from '../lib/queries'
 import { reload } from '../lib/reload'
 import type * as Reload from '../lib/reload'
 import { extra, nothing, ROUND_MS } from '../lib/screen'
 import type { LazyPage } from '../features/shell/Screen'
-import { json, mockHub, token } from '../test/hub'
+import { ApiError } from '../lib/api'
+import { defaultState, json, mockHub, token } from '../test/hub'
+import type { Resource } from './context'
 import { GatekeeperApp } from './GatekeeperApp'
 import { DEFAULT_TABS, type TabDef } from '../features/shell/tabdefs'
 
@@ -166,6 +168,26 @@ describe('the consent page after the passkey', () => {
     expect(await screen.findByRole('heading', { name: 'Запрос устарел' })).toBeInTheDocument()
   })
 
+  it.each([
+    ['/consent?txn=txn_1', { [path]: refused }],
+    [`/connect-app#c=${'c'.repeat(43)}&s=${'s'.repeat(22)}`, {}],
+  ])('nothing of the person before is left when the new one cannot be read (%s)', async (address, before) => {
+    serve()
+    bad = before
+    const qc = makeQueryClient()
+    qc.setQueryData(meQuery.queryKey, hub.state.me)
+    qc.getQueryCache().find({ queryKey: meQuery.queryKey })?.setState({ status: 'error', error: new ApiError(401, 'no_session', '') })
+    bad['/api/me'] = refused
+    at(address)
+    render(<GatekeeperApp queryClient={qc} appLinks={{ scheme: 'familyhub' }} />)
+    const button = await screen.findByRole('button', { name: 'Войти' })
+    bad = { '/api/me': async () => json(500, { error: 'internal' }) }
+    await userEvent.click(button)
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Войти|Ждём/ })).toBeNull())
+    expect(qc.getQueryData(meQuery.queryKey)).toBeUndefined()
+    expect(screen.queryByText(/Alice|The Example Family/)).toBeNull()
+  })
+
   it('does not wait for an answer the question can do without', async () => {
     serve({ signedOut: true })
     let account: Answer = refused
@@ -300,6 +322,15 @@ describe('a page whose code is gone (the app stayed open over an update)', () =>
     expect(screen.getAllByRole('link', { name: 'Сервисы' })).not.toHaveLength(0)
     expect(reload).not.toHaveBeenCalled()
   })
+})
+
+it('a list of connections that could not be read is not «none»', async () => {
+  serve({ account: { ...defaultState().account, resources: [{ id: 'notes', name: 'Notes', description: '', enabled: true, mcp_url: 'https://hub.example.org/mcp/notes' }] } as never })
+  bad = { '/api/account/connections': async () => json(500, { error: 'internal' }) }
+  at('/connect')
+  render(<GatekeeperApp resources={(a) => (a as unknown as { resources: Resource[] }).resources} />)
+  expect(await screen.findByText('Не удалось прочитать подключения.')).toBeInTheDocument()
+  expect(screen.queryByText('Пока не подключён ни к одному ассистенту.')).toBeNull()
 })
 
 it('one failed read of who is signed in takes nothing away', async () => {

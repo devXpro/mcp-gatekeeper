@@ -15,7 +15,7 @@ import { api, isApiError, isOffline } from '../../lib/api'
 import { connectApproved, connectCancelled, goToApp, isCode, readConnectParams, type ConnectParams } from '../../lib/appconnect'
 import { errorText } from '../../lib/errors'
 import { ltr, quote } from '../../lib/format'
-import { qk, useMe } from '../../lib/queries'
+import { forgetPerson, qk, useMe } from '../../lib/queries'
 
 // «Подключить приложение»: the hub's own page that the native app opens in a system sheet (ASWebAuthenticationSession).
 // The person signs in with their passkey (when there is no session), reads what the app gets, and agrees. The page then
@@ -59,6 +59,7 @@ export function ConnectAppPage() {
           subtitle={t('appconnect.signin.text')}
           onSignedIn={async () => {
             setSignedInHere(true)
+            forgetPerson(qc)
             await refresh(qk.me)
             const { error } = qc.getQueryState(qk.me) ?? {}
             if (isApiError(error, 'no_session')) throw error

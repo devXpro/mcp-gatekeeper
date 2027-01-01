@@ -183,6 +183,7 @@
   "connect.claude": "Połącz w Claude",
   "connect.connected_on": "od {{date}}",
   "connect.connections": "Połączenia",
+  "connect.connections.failed": "Nie udało się odczytać połączeń.",
   "connect.connections.none": "Nie połączono jeszcze z żadnym asystentem.",
   "connect.copied": "Skopiowano adres — wklej go w {{assistant}}",
   "connect.empty.member": "Właściciel Twojej rodziny nie włączył jeszcze żadnych usług.",

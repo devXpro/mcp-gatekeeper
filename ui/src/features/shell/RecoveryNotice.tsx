@@ -76,6 +76,7 @@ function NoticeConnections({ personId }: { personId: string }) {
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
   const mine = (connections.data ?? []).filter((c) => c.person.id === personId)
+  if (connections.error && !connections.data) return <p className="mt-5 type-footnote text-label-2">{t('connect.connections.failed')}</p>
   if (mine.length === 0) return null
   const resources = account.data ? app.resources(account.data) : []
   const resourceName = (c: Connection) => connectionResourceName(c, resources, app.connect)

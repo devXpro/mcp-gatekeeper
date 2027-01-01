@@ -179,6 +179,7 @@
   "connect.claude": "Conectar no Claude",
   "connect.connected_on": "desde {{date}}",
   "connect.connections": "Conexões",
+  "connect.connections.failed": "Não foi possível ler as conexões.",
   "connect.connections.none": "Nenhum assistente conectado ainda.",
   "connect.copied": "Endereço copiado: cole no {{assistant}}",
   "connect.empty.member": "O proprietário da sua família ainda não ativou nenhum serviço.",

@@ -177,6 +177,7 @@
   "connect.claude": "在 Claude 中连接",
   "connect.connected_on": "自{{date}}起",
   "connect.connections": "连接",
+  "connect.connections.failed": "无法读取连接。",
   "connect.connections.none": "尚未连接任何助手。",
   "connect.copied": "地址已拷贝——请粘贴到{{assistant}}中",
   "connect.empty.member": "你家庭的所有者尚未开启任何服务。",

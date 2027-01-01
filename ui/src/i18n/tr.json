@@ -179,6 +179,7 @@
   "connect.claude": "Claude’da Bağla",
   "connect.connected_on": "{{date}} tarihinden beri",
   "connect.connections": "Bağlantılar",
+  "connect.connections.failed": "Bağlantılar okunamadı.",
   "connect.connections.none": "Henüz hiçbir asistana bağlı değil.",
   "connect.copied": "Adres kopyalandı — {{assistant}} içine yapıştırın",
   "connect.empty.member": "Ailenizin sahibi henüz hiçbir hizmeti açmadı.",

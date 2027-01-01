@@ -47,6 +47,7 @@ Every page comes whole, and is refreshed whole: one mechanism that every route g
 - The title of a page without a large title was missing from the nav bar for one frame.
 - A second one-time link opened in the same tab (setup, join, `/connect-app`) was ignored, and «Retry» after a lost network
   forgot the link.
+- Connections that could not be read were shown as "not connected to any assistant".
 - **A tap after an update of the server** on a page the app had not loaded yet ended on the router's bare error page. The
   address is loaded from the server now; anything else that is thrown shows a page with words and «Reload», in the frame.
 - After a start without a network the app comes back whole, by itself or with «Retry».

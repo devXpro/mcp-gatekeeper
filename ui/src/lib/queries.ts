@@ -73,6 +73,17 @@ export async function signedIn(qc: QueryClient) {
   await qc.fetchQuery({ ...meQuery, staleTime: 0 })
 }
 
+/**
+ * forgetPerson drops who was signed in before, for a page that reads again after a sign-in: should that fail, their name
+ * is not there. A refusal stays until there is an answer.
+ */
+export function forgetPerson(qc: QueryClient) {
+  for (const queryKey of [qk.me, qk.account]) {
+    const q = qc.getQueryCache().find({ queryKey, exact: true })
+    q?.setState({ data: undefined, dataUpdatedAt: 0, status: q.state.error ? 'error' : 'pending' })
+  }
+}
+
 /** readAgain is «Retry» while there is no frame: all of the frame is read again, and what the page was refused is forgotten. */
 export function readAgain(qc: QueryClient, frame: Named) {
   qc.removeQueries({ type: 'inactive', predicate: (q) => q.state.status === 'error' && q.state.data === undefined })

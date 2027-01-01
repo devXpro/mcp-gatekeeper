@@ -186,6 +186,7 @@
   "connect.claude": "الاتصال في Claude",
   "connect.connected_on": "منذ {{date}}",
   "connect.connections": "الاتصالات",
+  "connect.connections.failed": "تعذّرت قراءة الاتصالات.",
   "connect.connections.none": "لا يوجد اتصال بأي مساعد بعد.",
   "connect.copied": "تم نسخ العنوان — الصقه في {{assistant}}",
   "connect.empty.member": "لم يفعّل مالك عائلتك أي خدمة بعد.",

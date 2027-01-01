@@ -21,7 +21,7 @@ import { isForeignTxn, returnable } from '../../lib/consent'
 import { errorText } from '../../lib/errors'
 import { ltr, quote } from '../../lib/format'
 import { spring } from '../../lib/motion'
-import { qk, useMe, useTxn } from '../../lib/queries'
+import { forgetPerson, qk, useMe, useTxn } from '../../lib/queries'
 import type { ConsentTool, ConsentTxn, Redirect } from '../../lib/types'
 import { shownName } from '../../lib/names'
 import { useRefresh } from '../shell/Screen'
@@ -69,6 +69,7 @@ export function ConsentPage() {
           subtitle={t('consent.signin.text')}
           footnote={t('consent.signin.footnote')}
           onSignedIn={async () => {
+            forgetPerson(qc)
             await refresh()
             // Still refused: the panel stays, and says why.
             const { error } = qc.getQueryState(qk.txn(txnId)) ?? {}

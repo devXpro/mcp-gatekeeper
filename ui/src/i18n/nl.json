@@ -179,6 +179,7 @@
   "connect.claude": "Verbind in Claude",
   "connect.connected_on": "sinds {{date}}",
   "connect.connections": "Verbindingen",
+  "connect.connections.failed": "De verbindingen konden niet worden gelezen.",
   "connect.connections.none": "Nog niet met een assistent verbonden.",
   "connect.copied": "Adres gekopieerd — plak het in {{assistant}}",
   "connect.empty.member": "De eigenaar van je gezin heeft nog geen diensten ingeschakeld.",
