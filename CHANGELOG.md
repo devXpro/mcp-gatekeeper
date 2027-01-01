@@ -6,6 +6,8 @@ API).
 
 ## [Unreleased]
 
+## [0.15.0] - 2027-01-01
+
 Every page comes whole, and is refreshed whole: one mechanism that every route goes through (ui/README.md, "Screens").
 
 ### Added
@@ -843,7 +845,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.3...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.3...v0.15.0
 [0.14.3]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.2...v0.14.3
 [0.14.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...v0.14.1
