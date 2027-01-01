@@ -116,8 +116,8 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
     try {
       const res = await withStepUp(() => Promise.all([api.post<AdminAccountCreated>('/admin/accounts', { name: n, owner_name: o }), loadQR()]).then(([x]) => x), t('stepup.action.family_create'))
       if (res) {
-        await refresh(qk.adminAccounts)
         setCreated(res)
+        void refresh(qk.adminAccounts)
       }
     } catch (err) {
       setErrors({ form: errorText(err, t) })

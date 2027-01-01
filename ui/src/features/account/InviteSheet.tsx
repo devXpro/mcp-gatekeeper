@@ -78,8 +78,8 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
     try {
       const inv = await withStepUp(() => Promise.all([api.post<CreatedInvite>('/account/invites', body), loadQR()]).then(([x]) => x), t('stepup.action.invite'))
       if (inv) {
-        await refresh(qk.account)
         setCreated(inv)
+        void refresh(qk.account)
       }
     } catch (err) {
       // Without the pickers the name field carries every error, as it always did.

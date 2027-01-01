@@ -62,8 +62,8 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
     try {
       const res = await withStepUp(() => Promise.all([api.post<CreatedRecovery>(path(target.scope, target.person.id), {}), loadQR()]).then(([x]) => x), t('stepup.action.recovery', { name }))
       if (!res) return
-      await refresh(listKey(target.scope))
       setCreated(res)
+      void refresh(listKey(target.scope))
     } catch (err) {
       // 403 recovery_refused: the chain does not allow it (error.recovery_refused says why); never retried.
       setError(errorText(err, t))

@@ -42,8 +42,8 @@ export function DeviceLinkButton() {
     try {
       const link = await withStepUp(() => Promise.all([api.post<CreatedDeviceLink>('/me/device-links', {}), loadQR()]).then(([x]) => x), t('stepup.action.device_link'))
       if (!link) return
-      await refresh(qk.deviceLinks)
       setMade({ link })
+      void refresh(qk.deviceLinks)
     } catch (err) {
       // 409 conflict: five device links are pending already; withdrawing one is the way out.
       const limit = isApiError(err, 'conflict')
