@@ -28,16 +28,12 @@ function useTabClick(current: TabId | undefined) {
   }
 }
 
-/**
- * useTabIntent: the props that warm a tab's page on intent (the pointer over it, a press starting, the keyboard on it):
- * the application's `prefetch` gets the path a tap would open.
- */
+/** useTabIntent: the props that read a tab's page ahead on intent: the pointer over it, a press starting, the keyboard on it. */
 function useTabIntent() {
-  const prefetch = useApp().prefetch
+  const { warm } = useApp()
   return (tab: TabDef) => {
-    if (!prefetch) return {}
-    const warm = () => prefetch(tabPath(tab.id, tab.root))
-    return { onPointerEnter: warm, onPointerDown: warm, onFocus: warm }
+    const ahead = () => warm(tabPath(tab.id, tab.root))
+    return { onPointerEnter: ahead, onPointerDown: ahead, onFocus: ahead }
   }
 }
 

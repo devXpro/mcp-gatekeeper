@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 /** useMediaQuery follows a CSS media query. */
 export function useMediaQuery(query: string) {
@@ -33,27 +33,13 @@ export function useNow(intervalMs = 30_000) {
   return now
 }
 
-/** useDelayed turns true only after `ms` of `on`, so skeletons never flicker for fast answers. */
-export function useDelayed(on: boolean, ms = 150) {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    if (!on) return
-    const id = setTimeout(() => setShown(true), ms)
-    return () => {
-      clearTimeout(id)
-      setShown(false)
-    }
-  }, [on, ms])
-  return on && shown
-}
-
 /** SKELETON_DELAY_MS: no placeholder for an answer faster than this. SKELETON_MIN_MS: once shown, a placeholder stays this long. */
 export const SKELETON_DELAY_MS = 150
 export const SKELETON_MIN_MS = 300
 
 /**
  * useSkeleton is the one placeholder policy of every screen: true once `pending` has lasted `delay` ms (at once with
- * `delay` 0, e.g. after the old screen was already held that long), and then true for at least `min` ms, also when the
+ * `delay` 0, when the old screen was held already), and then true for at least `min` ms, also when the
  * answer comes sooner, so a placeholder never flashes. While it is true the screen draws its skeleton, not its content:
  * `showSkeleton ? <Skeleton /> : data ? <Content /> : null`.
  */
@@ -83,4 +69,35 @@ export function useSticky<T>(value: T | undefined | null): T | undefined {
   const [last, setLast] = useState<T | undefined>(value ?? undefined)
   if (value !== undefined && value !== null && value !== last) setLast(value)
   return value ?? last
+}
+
+/**
+ * useOpening opens a sheet once what it draws is there: until then the screen stays as it is, and after
+ * SKELETON_DELAY_MS the pressed control may spin (`waiting`: what was given for it). Another press takes over, and a
+ * screen that is left opens nothing later.
+ */
+export function useOpening<K>() {
+  const [waiting, setWaiting] = useState<K>()
+  const turn = useRef(0)
+  useEffect(
+    () => () => {
+      turn.current++
+    },
+    [],
+  )
+  const open = useCallback(async <T>(control: K, ready: Promise<T>, then: (answer: T) => void) => {
+    const mine = ++turn.current
+    setWaiting(undefined)
+    const spin = setTimeout(() => {
+      if (turn.current === mine) setWaiting(() => control)
+    }, SKELETON_DELAY_MS)
+    try {
+      const answer = await ready
+      if (turn.current === mine) then(answer)
+    } finally {
+      clearTimeout(spin)
+      if (turn.current === mine) setWaiting(undefined)
+    }
+  }, [])
+  return { waiting, open }
 }

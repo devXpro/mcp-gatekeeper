@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Plus, Users } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InviteLink } from '../../components/invite'
 import { Button } from '../../components/ui/button'
 import { TextField } from '../../components/ui/controls'
 import { features } from '../../config'
-import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
 import { Avatar, IconTile } from '../../components/ui/tile'
@@ -17,13 +16,14 @@ import { useLang } from '../../i18n'
 import { api, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { count, fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useSkeleton, useNow, useSticky } from '../../lib/hooks'
-import { fade } from '../../lib/motion'
+import { useNow, useSticky } from '../../lib/hooks'
 import { qk, useAdminAccounts, useMe } from '../../lib/queries'
 import { tileColor } from '../../lib/tiles'
 import { toast } from '../../lib/toast'
 import type { AdminAccount, AdminAccountCreated, AdminOwner } from '../../lib/types'
 import { nameError, shownName } from '../../lib/names'
+import { useRefresh } from '../shell/Screen'
+import { loadQR } from '../../components/qr'
 
 // The superadmin's families: only names and counts, never their data; create one
 // with its owner's invite link, or delete one by typing its name. The application puts this section on its own admin
@@ -40,7 +40,7 @@ function Families() {
   const { t } = useTranslation()
   const lang = useLang()
   const accounts = useAdminAccounts()
-  const showAccounts = useSkeleton(accounts.isPending)
+  const refresh = useRefresh()
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState<AdminAccount | null>(null)
   const [recovering, setRecovering] = useState<RecoveryTarget>()
@@ -48,10 +48,8 @@ function Families() {
   return (
     <>
       <Section header={t('admin.families')} id="admin-families" footer={t('admin.families.footer')}>
-        {accounts.error && !accounts.data ? (
-          <ErrorState compact text={errorText(accounts.error, t)} onRetry={() => void accounts.refetch()} />
-        ) : !accounts.data || showAccounts ? (
-          showAccounts ? <SkeletonRows rows={2} bare /> : <div className="min-h-[60px]" />
+        {!accounts.data ? (
+          accounts.error && <ErrorState compact text={errorText(accounts.error, t)} onRetry={() => refresh(qk.adminAccounts)} />
         ) : (
           accounts.data.map((a) => (
             <Row
@@ -100,7 +98,7 @@ function CreateFamilySheet({ open, onClose }: { open: boolean; onClose: () => vo
 function CreateFamily({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation()
   const lang = useLang()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const { withStepUp } = useStepUp()
   const [name, setName] = useState('')
   const [owner, setOwner] = useState('')
@@ -116,10 +114,10 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
     if (e.name || e.owner) return
     setBusy(true)
     try {
-      const res = await withStepUp(() => api.post<AdminAccountCreated>('/admin/accounts', { name: n, owner_name: o }), t('stepup.action.family_create'))
+      const res = await withStepUp(() => Promise.all([api.post<AdminAccountCreated>('/admin/accounts', { name: n, owner_name: o }), loadQR()]).then(([x]) => x), t('stepup.action.family_create'))
       if (res) {
+        await refresh(qk.adminAccounts)
         setCreated(res)
-        void qc.invalidateQueries({ queryKey: qk.adminAccounts })
       }
     } catch (err) {
       setErrors({ form: errorText(err, t) })
@@ -129,9 +127,9 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
+    <>
       {created ? (
-        <motion.div key="link" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <p className="mb-5 px-1 text-center type-subheadline text-label-2">
             {t('admin.family.created', { family: quote(shownName(created.account.name, t), lang), name: owner.trim() })}
           </p>
@@ -145,16 +143,12 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
               {t('common.done')}
             </Button>
           </SheetFooter>
-        </motion.div>
+        </div>
       ) : (
-        <motion.form
+        <form
           key="form"
           id="family-form"
           noValidate
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={fade.fast}
           onSubmit={(e) => {
             e.preventDefault()
             void create()
@@ -191,9 +185,9 @@ function CreateFamily({ onDone }: { onDone: () => void }) {
               {t('admin.family.create.button')}
             </Button>
           </SheetFooter>
-        </motion.form>
+        </form>
       )}
-    </AnimatePresence>
+    </>
   )
 }
 

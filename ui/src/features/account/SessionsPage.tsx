@@ -4,7 +4,7 @@ import { Globe, Laptop, Smartphone, Tablet, type LucideIcon } from 'lucide-react
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
-import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet } from '../../components/ui/sheet'
 import { Spinner } from '../../components/ui/spinner'
@@ -15,10 +15,11 @@ import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useSkeleton, useNow } from '../../lib/hooks'
+import { useNow } from '../../lib/hooks'
 import { qk, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Session } from '../../lib/types'
+import { useRefresh } from '../shell/Screen'
 
 // «Где выполнен вход» (/account/sessions, docs/NATIVE.md, Sessions): the person's own sessions, browsers and the
 // application's app, this device first. «Выйти» ends one: this device signs out; another one needs a step-up, so a
@@ -55,7 +56,7 @@ export function SessionsPage() {
   const logout = useLogout()
   const sessions = useSessions()
   const now = useNow()
-  const showSkeleton = useSkeleton(sessions.isPending)
+  const refresh = useRefresh()
   const [ending, setEnding] = useState<Session>()
   const items = sessions.data ?? []
 
@@ -72,16 +73,14 @@ export function SessionsPage() {
     } catch (err) {
       toast(errorText(err, t), 'warning')
       // 404: it ended meanwhile (expired, or signed out there).
-      if (isApiError(err, 'not_found')) void qc.invalidateQueries({ queryKey: qk.sessions })
+      if (isApiError(err, 'not_found')) void refresh(qk.sessions)
     }
   }
 
   return (
     <Page title={t('sessions.list.title')} back={{ to: '/account', label: t('tab.account') }}>
-      {sessions.error && !sessions.data ? (
-        <ErrorState text={errorText(sessions.error, t)} onRetry={() => void sessions.refetch()} />
-      ) : !sessions.data || showSkeleton ? (
-        showSkeleton && <SkeletonRows rows={2} />
+      {!sessions.data ? (
+        !sessions.isPending && <ErrorState text={errorText(sessions.error, t)} onRetry={() => refresh(qk.sessions)} />
       ) : (
         <>
           <Section footer={t('sessions.list.footer')}>
@@ -143,7 +142,7 @@ export function SessionsPage() {
  */
 export function SignOutOthers({ footer }: { footer: string }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const { withStepUp } = useStepUp()
   const [confirm, setConfirm] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -157,8 +156,8 @@ export function SignOutOthers({ footer }: { footer: string }) {
         return true
       }, t('stepup.action.sessions_revoke'))
       if (!done) return
+      await refresh(qk.sessions)
       toast(t('sessions.done'))
-      void qc.invalidateQueries({ queryKey: qk.sessions })
     } catch (err) {
       toast(errorText(err, t), 'warning')
     } finally {

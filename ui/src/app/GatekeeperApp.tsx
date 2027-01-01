@@ -6,8 +6,10 @@ import { RouterProvider } from 'react-router/dom'
 import { ResourceTile } from '../components/ui/tile'
 import { Toaster } from '../components/ui/toaster'
 import { DEFAULT_TABS } from '../features/shell/tabdefs'
+import { UnnamedReads, type UnnamedRead } from '../features/shell/Screen'
 import { makeQueryClient } from '../lib/queries'
-import { gatekeeperRoutes, type RouteOptions } from './routes'
+import { screensOf } from '../lib/screen'
+import { gatekeeperRoutes, homeOf, type RouteOptions } from './routes'
 import { AppContext, type AppSlots, type ConnectSlots, type ConsentSlots, type LiveMode, type PersonColor, type Resource, type ResourceTileProps, type TabDef } from './context'
 import { validAppLinks, type AppLinks } from '../lib/applinks'
 import type { Account, Me, PermissionInfo } from '../lib/types'
@@ -84,26 +86,19 @@ export interface AppOptions {
    */
   usePersonColor?: () => (id: string) => PersonColor | undefined
   /**
-   * Called when the person shows the intent to open a tab (the pointer over it, a press starting, the keyboard on it),
-   * with the path a tap would open: the application loads that page's code and data ahead (a hub: the module tab's
-   * document), so the tap opens it whole. Default none.
-   */
-  prefetch?: (to: string) => void
-  /**
    * Where "/" leads, from the account (a multi-module hub: the first visible tab). The route's loader asks it, so "/"
    * is never drawn on the way; with `useTabs` it must name the tab the shell would (the first visible one). Default: the
    * shell finds it once the account is on screen, or /connect without `useTabs`.
    */
   home?: (account: Account, me: Me) => string
   /**
-   * Called after a sign-in with the path the person goes to ("/" included), while the sign-in page is still there and
-   * its button waits: the application reads what that page draws, and the page opens whole on any network. The person
-   * goes on when it is done, or after PREPARE_MS. Default none.
+   * Called when a page that is drawn starts a query it has not named (PageHandle.reads): a part of it would come in on
+   * its own. For a development or test build; a query that keeps its place while it waits says so with `later`.
    */
-  prepare?: (to: string) => Promise<unknown>
+  onUnnamedRead?: UnnamedRead
   /**
-   * The query client of the app (made with makeQueryClient), for an application whose route loaders read through it
-   * (a loader that holds the old page until the new one's data is in the cache). Default: the app makes its own.
+   * The query client of the app (made with makeQueryClient), for an application whose own route loaders look into it.
+   * Default: the app makes its own.
    */
   queryClient?: QueryClient
 }
@@ -128,8 +123,8 @@ function slotsOf(o: AppOptions): StaticSlots {
     useInvitesDisabled: o.useInvitesDisabled ?? invitesOn,
     appLinks: validAppLinks(o.appLinks),
     usePersonColor: o.usePersonColor ?? tileColors,
-    prefetch: o.prefetch ?? null,
-    prepare: o.prepare ?? null,
+    warm: () => undefined,
+    ready: () => Promise.resolve(),
   }
 }
 
@@ -151,20 +146,28 @@ export type GatekeeperAppProps = AppOptions & RouteOptions
  * GatekeeperApp is the whole admin SPA: TanStack Query, reduced motion as the system says, the router with the
  * gatekeeper's pages and the application's, and the toasts. Call configure() before rendering it.
  */
-export function GatekeeperApp({ routes, publicRoutes, indexRoute, loaders, ...options }: GatekeeperAppProps) {
+export function GatekeeperApp({ routes, publicRoutes, indexRoute, reads, ...options }: GatekeeperAppProps) {
   const [qc] = useState(() => options.queryClient ?? makeQueryClient())
-  const [router] = useState(() =>
-    createBrowserRouter(gatekeeperRoutes({ routes, publicRoutes, indexRoute, loaders }, { queryClient: qc, tabsFromAccount: !!options.useTabs, home: options.home })),
-  )
-  const slots = useSlots(options)
+  const [shell] = useState(() => ({ queryClient: qc, tabsFromAccount: !!options.useTabs, home: options.home }))
+  const [table] = useState(() => gatekeeperRoutes({ routes, publicRoutes, indexRoute, reads }, shell))
+  const [router] = useState(() => createBrowserRouter(table))
+  const given = useSlots(options)
+  const [screens] = useState(() => {
+    const at = screensOf(table, qc)
+    // "/" itself draws nothing: the page it leads to is the one to wait for.
+    return { ...at, ready: async (to: string) => at.ready(to === '/' ? ((await homeOf(shell)) ?? to) : to) }
+  })
+  const slots = useMemo(() => ({ ...given, ...screens }), [given, screens])
   return (
     <AppContext.Provider value={slots}>
-      <QueryClientProvider client={qc}>
-        <MotionConfig reducedMotion="user">
-          <RouterProvider router={router} />
-          <Toaster />
-        </MotionConfig>
-      </QueryClientProvider>
+      <UnnamedReads.Provider value={options.onUnnamedRead}>
+        <QueryClientProvider client={qc}>
+          <MotionConfig reducedMotion="user">
+            <RouterProvider router={router} />
+            <Toaster />
+          </MotionConfig>
+        </QueryClientProvider>
+      </UnnamedReads.Provider>
     </AppContext.Provider>
   )
 }

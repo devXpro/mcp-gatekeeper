@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { CloudOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, ScrollRestoration, useLocation, useMatches, useNavigate, useNavigationType, useOutlet } from 'react-router'
 import { useApp } from '../../app/context'
@@ -12,12 +12,14 @@ import { StepUpProvider } from '../auth/stepup'
 import { api, connectivity, isApiError, isOffline, onNoSession } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fade, type Direction } from '../../lib/motion'
-import { useAccount, useMe } from '../../lib/queries'
+import { signedOut, useAccount, useMe } from '../../lib/queries'
+import { nothing, type Reads } from '../../lib/screen'
 import { toast } from '../../lib/toast'
 import type { Me } from '../../lib/types'
 import { DirectionContext } from './direction'
 import { RecoveryNotice } from './RecoveryNotice'
 import { recordNavigation, rememberTabPath, type TabId } from './navstack'
+import { FrameReads } from './Screen'
 import { scrollKey } from './scrollkey'
 import { Sidebar, TabBar } from './tabs'
 import { currentTab, useShellTabs } from './usetabs'
@@ -27,6 +29,13 @@ export interface PageHandle {
   page: string
   tab?: TabId
   depth: number
+  /**
+   * everything the page draws and everything that decides whether something of it is drawn (`nothing`: it needs no
+   * answer, or only the frame's: who signed in and the account). The page is mounted once all of it is known.
+   */
+  reads: Reads
+  /** the page's placeholder, in its own shape; default PageBars */
+  Skeleton?: ComponentType
 }
 
 function usePageInfo() {
@@ -47,13 +56,13 @@ export function useLogout() {
     } catch {
       // signed out locally anyway
     }
-    qc.clear()
-    navigate('/login', { replace: true })
+    signedOut(qc)
+    await navigate('/login', { replace: true })
   }
 }
 
-/** AppShell is the signed-in frame: tab bar or sidebar, the offline banner and the page transitions. */
-export function AppShell() {
+/** AppShell is the signed-in frame: tab bar or sidebar, the offline banner and the page transitions; `reads` is what it draws from. */
+export function AppShell({ reads = nothing }: { reads?: Reads }) {
   const { t } = useTranslation()
   const me = useMe()
   const location = useLocation()
@@ -71,14 +80,11 @@ export function AppShell() {
         const next = window.location.pathname + window.location.search
         if (hadSession.current) toast(t('session.expired'), 'info')
         hadSession.current = false
-        qc.clear()
-        navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
+        signedOut(qc)
+        void navigate(`/login?next=${encodeURIComponent(next)}`, { replace: true })
       }),
     [navigate, qc, t],
   )
-
-  // Back online: refetch what is on screen.
-  useEffect(() => connectivity.onBack(() => void qc.invalidateQueries()), [qc])
 
   if (me.isPending) return <Splash />
   if (me.error) {
@@ -86,17 +92,19 @@ export function AppShell() {
       const next = location.pathname + location.search
       return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
     }
-    if (isOffline(me.error)) return <OfflineScreen onRetry={() => void me.refetch()} />
+    if (isOffline(me.error)) return <OfflineScreen onRetry={() => me.refetch()} />
     return (
       <main className="flex min-h-dvh items-center justify-center">
         {/* Words for the code (error.<code>, e.g. an application's error.misdirected), the generic text otherwise. */}
-        <ErrorState text={errorText(me.error, t)} onRetry={() => void me.refetch()} />
+        <ErrorState text={errorText(me.error, t)} onRetry={() => me.refetch()} />
       </main>
     )
   }
   return (
     <StepUpProvider>
-      <FrameWhenTabs me={me.data} />
+      <FrameReads.Provider value={reads}>
+        <FrameWhenTabs me={me.data} />
+      </FrameReads.Provider>
     </StepUpProvider>
   )
 }
@@ -112,11 +120,14 @@ function FrameWhenTabs({ me }: { me: Me }) {
   return <Frame me={me} />
 }
 
+/** AHEAD_MS: how long after the frame is up the other tabs are read ahead. */
+const AHEAD_MS = 400
+
 export function Splash() {
   return <div aria-busy="true" className="min-h-dvh bg-canvas" />
 }
 
-export function OfflineScreen({ onRetry }: { onRetry: () => void }) {
+export function OfflineScreen({ onRetry }: { onRetry: () => unknown }) {
   const { t } = useTranslation()
   return (
     <main className="flex min-h-dvh items-center justify-center px-6">
@@ -126,7 +137,7 @@ export function OfflineScreen({ onRetry }: { onRetry: () => void }) {
         title={t('offline.title')}
         text={t('offline.text')}
         action={
-          <Button variant="tinted" size="lg" onClick={onRetry}>
+          <Button variant="tinted" size="lg" onClick={() => void onRetry()}>
             {t('offline.retry')}
           </Button>
         }
@@ -149,6 +160,15 @@ function Frame({ me }: { me: Me }) {
   const { tabs, dynamic } = useShellTabs(me)
   const tab = currentTab(handle?.tab, dynamic, location.pathname)
   const Overlay = app.Overlay
+
+  // Once the first screen has settled, the pages behind the other tabs are read ahead, so a tap opens them whole.
+  const roots = tabs.map((x) => x.root).join(' ')
+  useEffect(() => {
+    const id = setTimeout(() => {
+      for (const to of roots.split(' ')) app.warm(to)
+    }, AHEAD_MS)
+    return () => clearTimeout(id)
+  }, [app, roots])
 
   useEffect(() => {
     recordNavigation(navType, location.key, location.pathname)
@@ -196,8 +216,8 @@ function Frame({ me }: { me: Me }) {
  * AnimatedOutlet swaps pages in one frame: the old page leaves in the commit the new one arrives in, so the person sees
  * one whole page or the other, never both or neither (no cross-fade, no fade through the canvas). On push and pop the
  * new page's <main> slides 24 px from the reading direction's end at full opacity (pageVariants); a tab switch is
- * instant, as on iOS. The routes hold the old page until the new one has its data (the application's loaders), so the
- * page that arrives is whole.
+ * instant, as on iOS. The routes hold the old page until the new one has its data, and the gate draws none before that,
+ * so the page that arrives is whole.
  */
 function AnimatedOutlet() {
   const outlet = useOutlet()

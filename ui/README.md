@@ -117,7 +117,7 @@ the language is there), so without the `await` the page stays blank for that mom
 |---|---|---|
 | `tabs` | The shell's tabs (`TabDef`: `id`, `root`, `icon`, `label` i18n key; who sees it: `superadmin`, `owner` (owners only), `visible(me)` (the application's rule), checked in that order by `tabVisible`). | `DEFAULT_TABS` (connect, account) |
 | `useTabs` | A hook `(me) => TabDef[]`, called inside the signed-in shell like `useBadges`: extra tabs drawn **before** `tabs` (a multi-module hub: one per module that has a tab, from its account data; return `[]` while that loads). Each goes through `tabVisible` like a static one. Their routes are yours: add them to `routes` (e.g. `tab/:id`) and set the tab's `root` to that route (`/tab/notes`). A page lights the dynamic tab whose `root` holds its path (the longest root wins) unless its `PageHandle` names a `tab`. Badges from `useBadges` work by `id`. **Tab bar** (under 1024 px): at most 5 items; with more, the first 4 and «Ещё» (`tab.more`), a sheet listing the rest, where the selected tab keeps its highlight through «Ещё» and a badge on a hidden tab dots «Ещё». The sidebar (1024 px and up) lists all. **Index:** with `useTabs`, `/` waits for `GET /api/account`, then goes to the first visible tab (dynamic first) when the hook gave any, else to `/connect`; your own `indexRoute` still wins. | none |
-| `routes` | The application's routes inside the signed-in shell. Give each a `handle: PageHandle` (`page`, `tab`, `depth`) for the tab highlight and the push/pop animation. | none |
+| `routes` | The application's routes inside the signed-in shell. Give each a `handle: PageHandle`: `page`, `tab` and `depth` for the tab highlight and the push/pop animation, `reads` and `Skeleton` for how the page comes ([Screens](#screens-one-frame)). | none |
 | `publicRoutes` | The application's routes outside the shell (no session). | none |
 | `indexRoute` | The application's page at `/` inside the shell (a react-router index route without `index`: `{ element \| Component \| lazy, handle }`). It is the shell's index route, so the order of `routes` and `publicRoutes` does not matter. | a redirect to `/connect` |
 | `resources` | The resources (MCP endpoints) of the account, from `GET /api/account`: `{id, name, description?, mcp_url, enabled, listed?}`. A member sees the enabled ones, and an off one with `listed: true` (its card without the body, like every off resource). Used by connect and delete. | none |
@@ -131,12 +131,49 @@ the language is there), so without the `await` the page stays blank for that mom
 | `Overlay` | A layer of the application over every signed-in page (`{ me }`): the shell mounts it once, after the tab bar and outside the page transitions, so it survives navigation and can use `useStepUp`. It positions itself: `position: fixed` with `z-index` above 30 (the tab bar's and the sidebar's), and on phones `bottom: calc(var(--tab-h) + env(safe-area-inset-bottom))` to sit above the tab bar (`lg:` the sidebar is on the left, so `bottom: 0`). The shell sets that height as `--tab-bar-clear` (`0px` from `lg`), which the phone's action sheet sits on too: `bottom: var(--tab-bar-clear, 0px)`. | none |
 | `live` | `'sse'` or `'poll'`: how the application's own data hooks follow changes, read with `useLiveMode()`. The only prop that may change after the first render (e.g. `'poll'` behind a Cloudflare quick tunnel, which carries no SSE). The package's own screens do not use it. | `'sse'` |
 | `usePersonColor` | A hook called by every `Avatar` (the sidebar, the account page's people, a member's sheet, the families list): `() => (id) => ({ light, dark }) \| undefined`, any CSS colour for light and for dark mode, so a person has the application's one colour on every screen (a multi-module hub: its people palette). `undefined` for an id keeps its tile colour. | the tile colour picked from the id |
-| `prefetch` | `(to) => void`, called when the person shows the intent to open a tab (the pointer over it, a press starting, the keyboard on it) with the path a tap opens: the application loads that page's code and data ahead, so the tap opens it whole. | none |
-| `queryClient` | The app's `QueryClient` (from `makeQueryClient()`), for an application whose route loaders read through it: a loader that holds the old page until the new one's data is in the cache (`Promise.race([qc.ensureQueryData(q), sleep(300)])`). | the app makes its own |
+| `queryClient` | The app's `QueryClient` (from `makeQueryClient()`), for an application whose own route loaders look into it. | the app makes its own |
 | `home` | `(account, me) => path`, where "/" leads (with `useTabs`: the first visible tab). The route's loader asks it once the account is there, so "/" is never drawn on the way. | the shell finds the first tab itself, once it is on screen; `/connect` without `useTabs` |
-| `prepare` | `(to) => Promise`, called after a sign-in with the path the person goes to, while the sign-in page is still there and its button waits (4 s at most): the application reads what that page draws, so it opens whole on any network. | none: the next page opens as soon as the account is there |
-| `loaders` | `{ connect?, account? }`, route loaders for the gatekeeper's own pages: the old page stays until one is done, so bound the wait. | the connect page waits up to 300 ms for the connections |
+| `reads` | `{ frame?, connect?, account?, consent? }`: what your slots on the gatekeeper's own screens draw from ([Screens](#screens-one-frame)). `frame` is for the badges, the overlay and what every page needs (the icons of the resources). | none |
+| `onUnnamedRead` | `(page, queryKey) => void`, called when a page that is drawn starts a query it has not named: a part of it would come in on its own. For a development or test build. | none |
 | `appLinks` | The application's native app, `{ scheme?, appStoreUrl?, name?, android? }`, each part optional ([below](#device-links-sessions-and-recovery)). `scheme` turns on `/connect-app` and the app link buttons. `android: true` (with `scheme`): the app also runs on Android phones, which get the same app link buttons, without the App Store link. | none: nothing about an app shows |
+
+### Screens: one frame
+
+A person sees the old screen or the new one, whole; nothing of a page comes in on its own. A page does not see to it by
+itself: its route names what it draws from, and one gate (`features/shell/Screen.tsx`) does the rest.
+
+```tsx
+{
+  path: 'admin/modules/:id',
+  handle: {
+    page: 'admin/module', tab: 'admin', depth: 1,
+    // Everything the page draws and everything that decides whether something of it is drawn.
+    reads: ({ params, get }) => [modulesQuery, optional(usageQuery(params.id)), ...(get(modulesQuery)?.some(isBroken) ? [reasonQuery(params.id)] : [])],
+    Skeleton: barsOf('module.title', { to: '/admin', label: 'tab.admin' }, [{ rows: 3, header: true }]),
+  },
+  lazy: async () => ({ Component: (await import('./ModulePage')).ModulePage }), // or { Component, Skeleton }
+}
+```
+
+- **`reads`** is required (`nothing`: the page needs no answer, or only the frame's: who signed in and the account). A `Read`
+  is a query's options (`queryKey`, `queryFn`, `staleTime`) with two words of its own: `every(data)`, how often it is
+  asked again while the page is on screen, and `live`, numbers whose hook reads them again in place. The list is asked
+  again with each answer (`get`), so a read may depend on another one.
+- **"There is none of it" is an answer:** `optional(read)` gives `null` for a 404, and for an answer that takes over 4 s the
+  first time (it comes with the next refresh). Any other failure is the page's to say.
+- **The page is mounted when all of it is known.** After a tap the old page stays for 300 ms at most, the pressed link lit;
+  then the placeholder shows, for 300 ms at least. So a page has no pending branches; where its main read failed it draws
+  `<ErrorState onRetry={() => refresh(key)} />`, which stays, its button waiting, until there is an answer.
+- **A refresh changes the page once.** Mounted queries do not read again by themselves (`makeQueryClient`): the gate does, when
+  the page opens with old answers, when the window is in front again, when the server is back and on a read's beat. It
+  waits for all the answers and writes them together; the old picture fades into the new one (a view transition; a plain
+  change with reduced motion, while the person types or scrolls, over an open sheet, and in browsers without them).
+- **After a write:** `const refresh = useRefresh()`, then `await refresh(key, [[read, answer]])`: what is under the key is read
+  again and changes at once together with the answer the write brought back, and it is drawn when the promise ends. Close
+  a sheet or a page before the thing it shows is gone.
+- **A query a page does not wait for** keeps the place of its answer from the first frame and says so: `{ ...query, ...later }`.
+- **A sheet** opens once its data is there: `useOpening()`, with `settle(queryClient, () => [read])`.
+- The tabs of the bar are read ahead once the first page has settled, and any page on a press (`WarmLink`, `Row to`).
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):
 `Badge` (right of the title), `Note` (under the description), `BodyEnd` (inside the card body after the
@@ -172,10 +209,9 @@ card. Without `extra` the page is as before.
 
 Two options go with `extra` for a card whose resource the account does not list:
 - `useExtra(account)`: `extra` as a hook, for a card that needs the application's own data (react-query, a store) and
-  must re-render when it changes. It is called on every render of the connect page, with the account (`undefined` before
-  it has loaded), and returns the same `{ resource, heading?, introKey? }` or `undefined`, or `'pending'` while the card's
-  own data is on its way: the page then keeps its placeholder, so the list, its sub-text and the card arrive together
-  (cap that wait in the hook). It takes the place of `extra` when both are given; give the option for the life of the
+  must re-render when it changes. It is called on every render of the connect page, with the account, and returns the same
+  `{ resource, heading?, introKey? }` or `undefined`. Name its data in `reads.connect`, and the card comes together with
+  the list. It takes the place of `extra` when both are given; give the option for the life of the
   application (a hook is called unconditionally).
 - `resourceName(id)`: the name of a resource that is not in `resources`, for the places that name a connection's resource:
   the connections in a member's sheet and its revoke confirmation, and in the recovery notice. Asked after `resources` and

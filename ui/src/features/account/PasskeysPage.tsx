@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Fingerprint, KeyRound, Plus, QrCode, ScanFace } from 'lucide-react'
+import { Fingerprint, KeyRound, Plus, ScanFace } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
 import { Button } from '../../components/ui/button'
 import { TextField } from '../../components/ui/controls'
-import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet, Sheet, SheetFooter } from '../../components/ui/sheet'
 import { IconTile } from '../../components/ui/tile'
@@ -14,15 +14,16 @@ import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative } from '../../lib/format'
-import { useSkeleton, useNow, useSticky } from '../../lib/hooks'
+import { useNow, useSticky } from '../../lib/hooks'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
-import { absent, qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/queries'
+import { qk, useDeviceLinks, usePasskeys, useSessions } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Begin, Passkey } from '../../lib/types'
 import { ConnectAppButton } from './ConnectApp'
-import { DeviceLinkSheet, PendingDeviceLinks } from './DeviceLinks'
+import { DeviceLinkButton, PendingDeviceLinks } from './DeviceLinks'
 import { PendingRecoveryBanner } from './PendingRecovery'
 import { SignOutOthers } from './SessionsPage'
+import { useRefresh } from '../shell/Screen'
 
 // Ключи входа: rename, remove (step-up, never the last one), add one more for another device, «Подключить устройство»
 // (a device link, when the server has them) with the pending links, and — only where the server has no sessions list
@@ -37,20 +38,18 @@ function glyphFor(name: string) {
 export function PasskeysPage() {
   const { t } = useTranslation()
   const lang = useLang()
-  const qc = useQueryClient()
   const { withStepUp } = useStepUp()
   const passkeys = usePasskeys()
   const now = useNow()
-  const showSkeleton = useSkeleton(passkeys.isPending)
+  const refresh = useRefresh()
   const [open, setOpen] = useState<Passkey | null>(null)
   const [adding, setAdding] = useState(false)
-  const [linking, setLinking] = useState(false)
   const items = passkeys.data ?? []
-  // Device links exist when their list answers (404: auth.Options.DeviceLinks is off).
+  // No list of device links: auth.Options.DeviceLinks is off.
   const deviceLinks = useDeviceLinks()
   // «Выйти на других устройствах» lives on the sessions page; here only when the server has no sessions list.
   const sessions = useSessions()
-  const signOutHere = absent(sessions.error)
+  const signOutHere = sessions.data === null
 
   const add = async () => {
     setAdding(true)
@@ -61,7 +60,7 @@ export function PasskeysPage() {
       // A slow ceremony can outlive a step-up window: finish then asks again and is retried.
       const done = await withStepUp(() => api.post<unknown>('/me/passkeys/finish', { credential }).then(() => true), t('stepup.action.passkey_add'))
       if (!done) return
-      await qc.invalidateQueries({ queryKey: qk.passkeys })
+      await refresh(qk.passkeys)
       toast(t('passkeys.added'))
     } catch (err) {
       if (isApiError(err) || ceremonyError(err) !== 'cancelled') {
@@ -75,10 +74,8 @@ export function PasskeysPage() {
   return (
     <Page title={t('passkeys.title')} back={{ to: '/account', label: t('tab.account') }}>
       <PendingRecoveryBanner />
-      {passkeys.error && !passkeys.data ? (
-        <ErrorState text={errorText(passkeys.error, t)} onRetry={() => void passkeys.refetch()} />
-      ) : !passkeys.data || showSkeleton ? (
-        showSkeleton && <SkeletonRows rows={2} />
+      {!passkeys.data ? (
+        passkeys.error && <ErrorState text={errorText(passkeys.error, t)} onRetry={() => refresh(qk.passkeys)} />
       ) : (
         <>
           <Section footer={t('passkeys.footer')}>
@@ -107,20 +104,12 @@ export function PasskeysPage() {
           <Button className="mt-6 w-full" variant="tinted" size="md" loading={adding} onClick={() => void add()} icon={<Plus aria-hidden className="size-5" />}>
             {t('passkeys.add')}
           </Button>
-          {deviceLinks.data && (
-            <>
-              <Button className="mt-3 w-full" variant="tinted" size="md" onClick={() => setLinking(true)} icon={<QrCode aria-hidden className="size-5" />}>
-                {t('device.link.title')}
-              </Button>
-              <p className="mt-2 px-4 type-footnote text-label-2">{t('device.link.footer')}</p>
-            </>
-          )}
+          {deviceLinks.data && <DeviceLinkButton />}
           <ConnectAppButton />
           {deviceLinks.data && <PendingDeviceLinks links={deviceLinks.data} />}
           {signOutHere && <SignOutOthers footer={t('sessions.footer')} />}
         </>
       )}
-      <DeviceLinkSheet open={linking} onClose={() => setLinking(false)} />
       <PasskeySheet passkey={open} only={items.length <= 1} onClose={() => setOpen(null)} />
     </Page>
   )

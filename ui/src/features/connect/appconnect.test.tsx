@@ -73,7 +73,7 @@ describe('/connect-app', () => {
     expect(await screen.findByText('Эта ссылка повреждена')).toBeInTheDocument()
     expect(screen.getByText('Начните заново в приложении.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Подключить' })).toBeNull()
-    expect(hub.calls).toEqual([])
+    expect(hub.writes()).toEqual([])
     expect(goToApp).not.toHaveBeenCalled()
   })
 
@@ -82,7 +82,7 @@ describe('/connect-app', () => {
     open(`#c=${C}&s=${S}`, { appLinks: { appStoreUrl: 'https://apps.apple.com/app/id0000000000' } })
     expect(await screen.findByText('На этом хабе не настроено приложение')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Подключить' })).toBeNull()
-    expect(hub.calls).toEqual([])
+    expect(hub.writes()).toEqual([])
   })
 
   it('takes the challenge and the state out of the address bar, and keeps them for the call', async () => {
@@ -350,14 +350,15 @@ describe('/join with c and s', () => {
     const hub = mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
     open(`#t=${T}&c=short&s=${S}`, { appLinks }, '/join')
     expect(await screen.findByText('Эта ссылка повреждена')).toBeInTheDocument()
-    expect(hub.calls).toEqual([])
+    expect(hub.writes()).toEqual([])
   })
 
   it('a hub without the app scheme says so before the one-time link is used', async () => {
     const hub = mockHub({ signedOut: true, tokens: { [T]: { kind: 'member', name: 'Bella', account_name: 'Home' } } })
     open(fragment, {}, '/join')
     expect(await screen.findByText('На этом хабе не настроено приложение')).toBeInTheDocument()
-    expect(hub.calls).toEqual([])
+    // The link was looked at, and not used.
+    expect(hub.writes()).toEqual(['POST /api/auth/token'])
   })
 
   it('without c and s, /join ends on its done screen as before', async () => {

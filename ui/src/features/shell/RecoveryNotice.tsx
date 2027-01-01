@@ -18,6 +18,7 @@ import { qk, useAccount, useConnections } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Connection, Me, RecoveryNotice as Notice } from '../../lib/types'
 import { shownName } from '../../lib/names'
+import { useRefresh } from './Screen'
 
 // «Доступ восстановлен» (docs/NATIVE.md, The notice): after someone restored the person's access, GET /api/me carries
 // `recovery_notice` until it is acknowledged (DELETE /api/me/recovery-notice). The shell shows it once, over whatever
@@ -66,8 +67,8 @@ export function RecoveryNotice({ me }: { me: Me }) {
 /** NoticeConnections lists the person's own AI connections with «Отключить все»; nothing when there are none. */
 function NoticeConnections({ personId }: { personId: string }) {
   const { t } = useTranslation()
+  const refresh = useRefresh()
   const lang = useLang()
-  const qc = useQueryClient()
   const app = useApp()
   const { withStepUp } = useStepUp()
   const account = useAccount()
@@ -98,12 +99,13 @@ function NoticeConnections({ personId }: { personId: string }) {
         if (failure) throw failure
         return true
       }, t('stepup.action.disconnect_all'))
+      await refresh(qk.connections)
       if (done) toast(t('recovery.notice.disconnected'))
     } catch (err) {
       toast(errorText(err, t), 'warning')
+      void refresh(qk.connections)
     } finally {
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: qk.connections })
     }
   }
 

@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { nothing } from '../../lib/screen'
 import { useSyncExternalStore } from 'react'
 import userEvent from '@testing-library/user-event'
 import { NotebookPen } from 'lucide-react'
@@ -43,7 +44,7 @@ function serve(gate?: { release: () => void }) {
 }
 
 const dyn = (id: string, extra: Partial<TabDef> = {}): TabDef => ({ id, root: `/tab/${id}`, icon: NotebookPen, label: id, ...extra })
-const tabPage = { path: 'tab/:id', element: <p>a module tab</p>, handle: { page: 'tab', depth: 0 } }
+const tabPage = { path: 'tab/:id', element: <p>a module tab</p>, handle: { page: 'tab', depth: 0, reads: nothing } }
 
 function renderAt(path: string, props: GatekeeperAppProps) {
   window.history.replaceState(null, '', path)
@@ -110,7 +111,7 @@ describe('useTabs', () => {
     serve()
     renderAt('/tab/a/b/page', {
       useTabs: () => [dyn('outer', { root: '/tab/a' }), dyn('inner', { root: '/tab/a/b' })],
-      routes: [{ path: 'tab/*', element: <p>a module tab</p>, handle: { page: 'tab', depth: 0 } }],
+      routes: [{ path: 'tab/*', element: <p>a module tab</p>, handle: { page: 'tab', depth: 0, reads: nothing } }],
     })
     await screen.findByText('a module tab')
     expect(within(bar()).getByRole('link', { name: 'inner' })).toHaveAttribute('aria-current', 'page')
@@ -269,8 +270,8 @@ describe('the index', () => {
     expect(window.location.pathname).toBe('/tab/tasks')
   })
 
-  it('without useTabs it is today’s redirect to /connect, with no wait for the account', async () => {
-    serve({ release: () => undefined })
+  it('without useTabs it is the redirect to /connect', async () => {
+    serve()
     renderAt('/', {})
     expect(await screen.findByRole('heading', { level: 1, name: 'Сервисы' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/connect')
@@ -280,7 +281,7 @@ describe('the index', () => {
     serve()
     renderAt('/', {
       useTabs: () => [dyn('notes')],
-      indexRoute: { element: <p>app home</p>, handle: { page: 'home', depth: 0 } },
+      indexRoute: { element: <p>app home</p>, handle: { page: 'home', depth: 0, reads: nothing } },
     })
     expect(await screen.findByText('app home')).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')

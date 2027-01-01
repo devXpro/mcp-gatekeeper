@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import { nothing } from '../../lib/screen'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { GatekeeperApp } from '../../app/GatekeeperApp'
@@ -150,7 +151,7 @@ describe('recovery links', () => {
       ],
     })
     window.history.replaceState(null, '', '/admin')
-    render(<GatekeeperApp routes={[{ path: 'admin', element: <FamiliesSection />, handle: { page: 'admin', depth: 0 } }]} />)
+    render(<GatekeeperApp routes={[{ path: 'admin', element: <FamiliesSection />, handle: { page: 'admin', depth: 0, reads: nothing } }]} />)
 
     await userEvent.click(await screen.findByRole('button', { name: /^The Carlos Family/ }))
     const family = await screen.findByRole('dialog', { name: 'The Carlos Family' })

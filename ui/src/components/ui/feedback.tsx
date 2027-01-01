@@ -1,6 +1,6 @@
 import { CheckCircle2, Circle, TriangleAlert, XCircle, type LucideIcon } from 'lucide-react'
 import { motion } from 'motion/react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import { spring } from '../../lib/motion'
@@ -42,12 +42,16 @@ export function SkeletonText({ children, className }: { children: ReactNode; cla
 export function SkeletonRows({
   rows = 3,
   subtitle = true,
-  icon = true,
+  icon = 'sm',
+  value,
   bare,
 }: {
   rows?: number
   subtitle?: boolean
-  icon?: boolean
+  /** the rows' tile: 30 px, 44 px (a list of modules), or none */
+  icon?: 'sm' | 'md' | boolean
+  /** a value at the rows' end */
+  value?: boolean
   /** without the card, for use inside an existing Section */
   bare?: boolean
 }) {
@@ -56,9 +60,9 @@ export function SkeletonRows({
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className={cn('fh-row flex items-center gap-3 px-4', subtitle ? 'min-h-[60px] py-2.5' : 'min-h-11 py-[11px]', icon && '[--row-inset:60px]')}
+          className={cn('fh-row flex items-center gap-3 px-4', subtitle ? 'min-h-[60px] py-2.5' : 'min-h-11 py-[11px]', icon === 'md' ? 'min-h-[68px] [--row-inset:72px]' : icon && '[--row-inset:60px]')}
         >
-          {icon && <Skeleton className="size-[30px] rounded-sm" />}
+          {icon && <Skeleton className={icon === 'md' ? 'size-11 rounded-md' : 'size-[30px] rounded-sm'} />}
           <span className="flex flex-1 flex-col">
             <span className="flex items-center type-body">
               <Skeleton className="h-3.5 w-2/5" />
@@ -71,6 +75,7 @@ export function SkeletonRows({
               </span>
             )}
           </span>
+          {value && <Skeleton className="h-3 w-10" />}
         </div>
       ))}
     </div>
@@ -116,11 +121,21 @@ export function ErrorState({
 }: {
   title?: ReactNode
   text?: ReactNode
-  onRetry?: () => void
+  /** reads again; while a promise runs the button waits, and the error stays until there is an answer */
+  onRetry?: () => unknown
   action?: ReactNode
   compact?: boolean
 }) {
   const { t } = useTranslation()
+  const [busy, setBusy] = useState(false)
+  const retry = async () => {
+    setBusy(true)
+    try {
+      await onRetry?.()
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
     <EmptyState
       icon={TriangleAlert}
@@ -131,7 +146,7 @@ export function ErrorState({
       action={
         action ??
         (onRetry && (
-          <Button variant="tinted" size="lg" onClick={onRetry}>
+          <Button variant="tinted" size="lg" loading={busy} onClick={() => void retry()}>
             {t('common.retry')}
           </Button>
         ))

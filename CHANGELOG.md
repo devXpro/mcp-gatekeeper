@@ -6,6 +6,40 @@ API).
 
 ## [Unreleased]
 
+Every page comes whole, and is refreshed whole: one mechanism that every route goes through (ui/README.md, "Screens").
+
+### Added
+
+- **UI, `PageHandle.reads` and `PageHandle.Skeleton`**: a route names everything its page draws from. One gate mounts the page
+  once all of it is known, shows its placeholder meanwhile, and reads it again in one change. With it `optional`,
+  `nothing`, `later`, `settle`, `refresh`, `useRefresh`, `useOpening`, `PageBars`, `BarSections`, `barsOf`, `WarmLink`, and the
+  queries as options (`passkeysQuery`, `sessionsQuery`, `deviceLinksQuery`, `adminAccountsQuery`, `auditQuery`, `txnQuery`).
+- **UI, `reads`** (RouteOptions): what the application's slots on the frame, the connect, account and consent pages draw from.
+- **UI, `onUnnamedRead`** (AppOptions): tells a test build of a query that a page starts without having named it.
+- **UI, `Page inlineTitle`**: a page whose title stands in the nav bar from its first frame.
+
+### Changed
+
+- **UI, newer data fades in as one picture** (a view transition), and only when something changed. What the person does
+  changes the page once, with the server's answer. Mounted queries no longer read again on their own on focus, mount or
+  reconnect (`makeQueryClient`): the gate does.
+- **UI, no entrances:** the sign-in, setup, join, consent, app-connect and farewell pages are there as a whole; `Halo` is
+  a still glow. The steps of setup and join slide without an empty moment in between.
+- **UI, «Connect a device»** asks for the passkey first and opens its sheet with the link; QR codes come with their links.
+- **UI, the sign-in page and the last step of setup and join** wait for everything the next page draws from.
+- `useSessions` and `useDeviceLinks` give `null` where the server has no such list (they gave a 404 error); `useAudit`
+  gives `{ entries, more }` with `older()`.
+- `ErrorState`'s button waits while what it reads again is on its way.
+
+### Removed
+
+- **Breaking, UI:** `loaders`, `prefetch`, `prepare`, `connect.placeholderDelay` and `'pending'` of `connect.useExtra` (all of it
+  follows from `reads`), `useDelayed`, `absent`, `Rise`, `DeviceLinkSheet` (now `DeviceLinkButton`). `PageHandle.reads` is required.
+
+### Fixed
+
+- The title of a page without a large title was missing from the nav bar for one frame.
+
 ## [0.14.3] - 2027-01-01
 
 ### Fixed

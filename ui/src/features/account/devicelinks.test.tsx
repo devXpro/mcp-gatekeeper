@@ -26,10 +26,9 @@ function renderPasskeys(props: Parameters<typeof GatekeeperApp>[0] = {}) {
   return render(<GatekeeperApp {...props} />)
 }
 
-async function openSheet() {
-  await userEvent.click(await screen.findByRole('button', { name: 'Подключить устройство' }))
-  return screen.findByRole('dialog', { name: 'Подключить устройство' })
-}
+const press = async () => userEvent.click(await screen.findByRole('button', { name: 'Подключить устройство' }))
+/** The sheet opens once there is a link, or a reason why not. */
+const sheetOf = () => screen.findByRole('dialog', { name: 'Подключить устройство' })
 
 async function confirmStepUp() {
   const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
@@ -58,8 +57,9 @@ describe('device links', () => {
   it('asks for a step-up, then shows the QR code, the link and the time left; the link waits in the list', async () => {
     const hub = mockHub()
     renderPasskeys()
-    const sheet = await openSheet()
+    await press()
     await confirmStepUp()
+    const sheet = await sheetOf()
 
     expect(await within(sheet).findByRole('img', { name: 'QR-код для устройства' })).toBeInTheDocument()
     expect(within(sheet).getByLabelText('Ссылка для устройства')).toHaveTextContent(/^https:\/\/hub\.example\.org\/join#t=tok0001x+$/)
@@ -93,26 +93,29 @@ describe('device links', () => {
     const five = [1, 2, 3, 4, 5].map((n) => ({ id: `inv_device${n}222222222`, created_at: new Date().toISOString(), expires_at: soon }))
     mockHub({ deviceLinks: five, stepUp: true })
     renderPasskeys()
-    const sheet = await openSheet()
+    await press()
+    const sheet = await sheetOf()
     expect(await within(sheet).findByText('Уже ждут пять ссылок для устройств. Сначала отзовите одну из них.')).toBeInTheDocument()
     expect(within(sheet).queryByRole('img', { name: 'QR-код для устройства' })).toBeNull()
     expect(within(sheet).queryByRole('button', { name: 'Повторить' })).toBeNull()
   })
 
-  it('cancelling the step-up closes the sheet without a link', async () => {
+  it('cancelling the step-up opens no sheet and makes no link', async () => {
     const hub = mockHub()
     renderPasskeys()
-    await openSheet()
+    await press()
     const stepUp = await screen.findByRole('dialog', { name: 'Подтвердите, что это вы' })
     await userEvent.click(within(stepUp).getByRole('button', { name: 'Отмена' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Подключить устройство' })).toBeNull())
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Подключить устройство' })).toBeEnabled())
+    expect(screen.queryByRole('dialog', { name: 'Подключить устройство' })).toBeNull()
     expect(hub.state.deviceLinks).toEqual([])
   })
 
   it('an expired link dims, says so and makes a new one', async () => {
     const hub = mockHub({ stepUp: true, linkTtlMs: -1000 })
     renderPasskeys()
-    const sheet = await openSheet()
+    await press()
+    const sheet = await sheetOf()
     expect(await within(sheet).findByText('Ссылка истекла')).toBeInTheDocument()
     expect(within(sheet).queryByLabelText('Ссылка для устройства')).toBeNull()
     hub.state.linkTtlMs = 24 * 3_600_000
@@ -152,7 +155,8 @@ describe('device links', () => {
       useAgent(IPHONE)
       mockHub({ stepUp: true })
       renderPasskeys({ appLinks })
-      const sheet = await openSheet()
+      await press()
+    const sheet = await sheetOf()
       expect(await within(sheet).findByRole('img', { name: 'QR-код для устройства' })).toBeInTheDocument()
       expect(within(sheet).queryByRole('button', { name: 'Открыть в приложении' })).toBeNull()
       expect(within(sheet).queryByRole('link', { name: 'Скачать в App Store' })).toBeNull()
@@ -162,7 +166,8 @@ describe('device links', () => {
     it('copying is the explicit «Скопировать» of the link field', async () => {
       mockHub({ stepUp: true })
       renderPasskeys({ appLinks })
-      const sheet = await openSheet()
+      await press()
+    const sheet = await sheetOf()
       await userEvent.click(await within(sheet).findByRole('button', { name: 'Скопировать' }))
       expect(copyText).toHaveBeenCalledWith(`https://hub.example.org/join#t=${'tok0001'.padEnd(43, 'x')}`)
       expect(openAppLink).not.toHaveBeenCalled()

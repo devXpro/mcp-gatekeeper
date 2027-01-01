@@ -279,6 +279,16 @@
   position: relative;
 }
 
+/* Newer data that came by itself (lib/screen.ts dissolve): the old picture of the page fades into the new one, and the
+   page takes taps meanwhile. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.2s;
+}
+
 /* iOS spinner: 8 spokes turning in steps. Spinners keep turning with reduced motion: they carry meaning. */
 @keyframes fh-spin-steps {
   to {

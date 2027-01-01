@@ -1,0 +1,197 @@
+import { QueryObserver } from '@tanstack/react-query'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from './api'
+import { makeQueryClient } from './queries'
+import { hold, isWhole, optional, PATIENCE_MS, refresh, screensOf, settle, type Named, type Read } from './screen'
+
+/** answer is a read whose answers the test gives, one call after the other. */
+function answer<T>(key: string, over: Partial<Read<T>> = {}) {
+  const calls: { ok: (v: T) => void; fail: (e: unknown) => void }[] = []
+  const read: Read<T> = { queryKey: [key], queryFn: () => new Promise<T>((ok, fail) => calls.push({ ok, fail })), ...over }
+  return { read, calls }
+}
+const turn = () => new Promise((r) => setTimeout(r, 0))
+const missing = () => new ApiError(404, 'not_found', '')
+
+describe('settle', () => {
+  it('asks for everything at once, and then for what an answer names', async () => {
+    const qc = makeQueryClient()
+    const a = answer<string[]>('a')
+    const b = answer<number>('b')
+    const c = answer<number>('c')
+    const reads: Named = (get) => [a.read, b.read, ...(get(a.read)?.includes('c') ? [c.read] : [])]
+    const done = vi.fn()
+    void settle(qc, reads).then(done)
+    await turn()
+    expect([a.calls.length, b.calls.length, c.calls.length]).toEqual([1, 1, 0])
+    a.calls[0].ok(['c'])
+    await turn()
+    // What `a` named does not wait for `b`.
+    expect(c.calls).toHaveLength(1)
+    c.calls[0].ok(1)
+    await turn()
+    expect(isWhole(qc, reads)).toBe(false)
+    b.calls[0].fail(new ApiError(500, 'internal', ''))
+    await turn()
+    expect(done).toHaveBeenCalled()
+    // A refusal is known as well: the page says so.
+    expect(isWhole(qc, reads)).toBe(true)
+  })
+
+  it('is over at once for what is known, and does not repeat what just failed', async () => {
+    const qc = makeQueryClient()
+    const a = answer('a')
+    const b = answer('b')
+    qc.setQueryData(['a'], 1)
+    void settle(qc, () => [b.read])
+    await turn()
+    b.calls[0].fail(new ApiError(500, 'internal', ''))
+    await turn()
+    await settle(qc, () => [a.read, b.read])
+    expect([a.calls.length, b.calls.length]).toEqual([0, 1])
+  })
+
+  it('a tap waits for 300 ms at most', async () => {
+    vi.useFakeTimers()
+    try {
+      const done = vi.fn()
+      void hold(makeQueryClient(), () => [answer('a').read]).then(done)
+      await vi.advanceTimersByTimeAsync(299)
+      expect(done).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(done).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('optional', () => {
+  it('"there is none" is an answer, a failure is not', async () => {
+    const qc = makeQueryClient()
+    const a = answer('a')
+    const b = answer('b')
+    void settle(qc, () => [optional(a.read), optional(b.read)])
+    await turn()
+    a.calls[0].fail(missing())
+    b.calls[0].fail(new ApiError(500, 'internal', ''))
+    await turn()
+    expect(qc.getQueryData(['a'])).toBeNull()
+    expect(qc.getQueryState(['b'])?.status).toBe('error')
+  })
+
+  it('an answer that takes too long the first time is none until the next refresh; later ones are waited for', async () => {
+    vi.useFakeTimers()
+    try {
+      const qc = makeQueryClient()
+      const a = answer<string>('a')
+      const done = vi.fn()
+      void settle(qc, () => [optional(a.read)]).then(done)
+      await vi.advanceTimersByTimeAsync(PATIENCE_MS)
+      expect(done).toHaveBeenCalled()
+      expect(qc.getQueryData(['a'])).toBeNull()
+      void refresh(qc, () => [optional(a.read)], { pick: () => true })
+      await vi.advanceTimersByTimeAsync(PATIENCE_MS * 2)
+      a.calls[1].ok('late')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(qc.getQueryData(['a'])).toBe('late')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+describe('refresh', () => {
+  const qc = makeQueryClient()
+  const a = answer<unknown>('a')
+  const b = answer<unknown>('b')
+  const all = { pick: () => true }
+  let seen: string[] = []
+  let stop: (() => void)[] = []
+  beforeEach(() => {
+    qc.clear()
+    a.calls.length = b.calls.length = 0
+    qc.setQueryData(['a'], { n: 1 })
+    qc.setQueryData(['b'], { n: 1 })
+    seen = []
+    stop = ['a', 'b'].map((k) => new QueryObserver(qc, { queryKey: [k], enabled: false }).subscribe((r) => seen.push(`${k}${JSON.stringify(r.data)}`)))
+  })
+  afterEach(() => stop.forEach((f) => f()))
+
+  it('changes nothing until every answer is here, and then everything together', async () => {
+    void refresh(qc, () => [a.read, b.read], all)
+    await turn()
+    a.calls[0].ok({ n: 2 })
+    await turn()
+    expect(qc.getQueryData(['a'])).toEqual({ n: 1 })
+    b.calls[0].ok({ n: 2 })
+    await turn()
+    expect([qc.getQueryData(['a']), qc.getQueryData(['b'])]).toEqual([{ n: 2 }, { n: 2 }])
+  })
+
+  it('keeps the objects of answers that say the same, so nothing is drawn again', async () => {
+    const held = qc.getQueryData(['a'])
+    const done = refresh(qc, () => [a.read], all)
+    await turn()
+    a.calls[0].ok({ n: 1 })
+    await done
+    expect(qc.getQueryData(['a'])).toBe(held)
+  })
+
+  it('an answer asked for before the person changed the same thing is dropped', async () => {
+    const done = refresh(qc, () => [a.read], all)
+    await turn()
+    await new Promise((r) => setTimeout(r, 2))
+    qc.setQueryData(['a'], { n: 'mine' })
+    a.calls[0].ok({ n: 'older' })
+    await done
+    expect(qc.getQueryData(['a'])).toEqual({ n: 'mine' })
+  })
+
+  it('a refusal is told and keeps what is shown; a lost network changes nothing', async () => {
+    const done = refresh(qc, () => [a.read, b.read], all)
+    await turn()
+    a.calls[0].fail(missing())
+    b.calls[0].fail(new TypeError('network'))
+    await done
+    expect(qc.getQueryState(['a'])).toMatchObject({ status: 'error', data: { n: 1 } })
+    expect(qc.getQueryState(['b'])).toMatchObject({ status: 'success', data: { n: 1 } })
+  })
+
+  it('takes what a write brought back as it is, and asks for what the new answers name before they show', async () => {
+    const c = answer<number>('c')
+    const reads: Named = (get) => [a.read, ...((get(a.read) as { n: number }).n === 2 ? [c.read] : [])]
+    const done = refresh(qc, reads, { ...all, given: [[a.read, { n: 2 }]] })
+    await turn()
+    expect(a.calls).toHaveLength(0)
+    expect(qc.getQueryData(['a'])).toEqual({ n: 1 })
+    c.calls[0].ok(7)
+    await done
+    expect(isWhole(qc, reads)).toBe(true)
+  })
+
+  it('by itself asks only for what is no longer fresh, and never for live numbers', async () => {
+    await refresh(qc, () => [a.read, { ...b.read, live: true }])
+    expect(a.calls.length + b.calls.length).toBe(0)
+    qc.setQueryData(['a'], { n: 1 }, { updatedAt: Date.now() - 60_000 })
+    qc.setQueryData(['b'], { n: 1 }, { updatedAt: Date.now() - 60_000 })
+    void refresh(qc, () => [a.read, { ...b.read, live: true }])
+    await turn()
+    expect([a.calls.length, b.calls.length]).toEqual([1, 0])
+  })
+})
+
+describe('a screen by its address', () => {
+  it('reads what the frame and the page name there, and brings its code', async () => {
+    const qc = makeQueryClient()
+    const code = vi.fn(async () => ({}))
+    const asked: string[] = []
+    const read = (key: string): Read => ({ queryKey: [key], queryFn: async () => asked.push(key) })
+    const screens = screensOf([{ path: '/', handle: { reads: () => [read('frame')] }, children: [{ path: 'm/:id', lazy: code, handle: { reads: ({ params, search }: { params: { id?: string }; search: URLSearchParams }) => [read(`${params.id}/${search.get('tab')}`)] } }] }], qc)
+    screens.warm('/m/notes?tab=disk', true)
+    expect(code).toHaveBeenCalledTimes(1)
+    expect(asked).toEqual([])
+    await screens.ready('/m/notes?tab=disk')
+    expect(asked.sort()).toEqual(['frame', 'notes/disk'])
+  })
+})

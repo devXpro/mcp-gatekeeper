@@ -1,9 +1,9 @@
 import { Smartphone } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../../app/context'
+import { loadQR, QR } from '../../components/qr'
 import { Button } from '../../components/ui/button'
-import { Skeleton } from '../../components/ui/feedback'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
 import { appLinkUrl, openAppLink } from '../../lib/applinks'
 import { deviceClass } from '../../lib/platform'
@@ -14,8 +14,6 @@ import { deviceClass } from '../../lib/platform'
 // the hub's address and nothing secret. An Android phone gets the app link like an iPhone only when the application's
 // app runs there (`appLinks.android`), and then the QR code's text says "phone"; without it nothing shows on Android.
 
-const QRCodeView = lazy(() => import('../../components/qrcode').then((m) => ({ default: m.QRCodeView })))
-
 export function ConnectAppButton() {
   const { t } = useTranslation()
   const { appLinks } = useApp()
@@ -23,6 +21,10 @@ export function ConnectAppButton() {
   const device = deviceClass()
   const scheme = appLinks?.scheme
   const android = !!appLinks?.android
+  const qr = !!scheme && device === 'desktop'
+  useEffect(() => {
+    if (qr) void loadQR()
+  }, [qr])
   if (!scheme || (device === 'android' && !android)) return null
   const url = appLinkUrl(scheme, window.location.origin)
   return (
@@ -41,9 +43,7 @@ export function ConnectAppButton() {
         <Sheet open={open} onClose={() => setOpen(false)} title={t('connectapp.title')}>
           <div className="flex flex-col items-center">
             <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t(android ? 'connectapp.qr.text.phone' : 'connectapp.qr.text')}</p>
-            <Suspense fallback={<Skeleton className="size-[216px] rounded-lg" />}>
-              <QRCodeView value={url} size={200} label={t('connectapp.qr')} />
-            </Suspense>
+            <QR value={url} size={200} label={t('connectapp.qr')} />
           </div>
           <SheetFooter>
             <Button variant="filled" size="lg" onClick={() => setOpen(false)}>

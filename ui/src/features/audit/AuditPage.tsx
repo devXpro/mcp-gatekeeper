@@ -3,17 +3,19 @@ import { Fragment, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
 import { Button } from '../../components/ui/button'
-import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { EmptyState, ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { Sheet } from '../../components/ui/sheet'
 import { IconTile, type TileColor } from '../../components/ui/tile'
 import { useLang } from '../../i18n'
 import { errorText } from '../../lib/errors'
 import { dayDiff, fmtDate, fmtDateTime, fmtTime } from '../../lib/format'
-import { useSkeleton, useSticky } from '../../lib/hooks'
-import { useAccount, useAudit, useMe } from '../../lib/queries'
+import { useSticky } from '../../lib/hooks'
+import { auditQuery, useAccount, useAudit, useMe } from '../../lib/queries'
+import { toast } from '../../lib/toast'
 import type { AuditEntry, Lang } from '../../lib/types'
 import { shownName } from '../../lib/names'
+import { useRefresh } from '../shell/Screen'
 
 // The audit log: the family's own (/account/audit) and, for the superadmin, the system's
 // (/admin/audit). Entries are grouped by local day; a tap shows the whole entry. Details never hold secrets. A member
@@ -47,9 +49,9 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
   const people = useAccount().data?.members ?? []
   const me = useMe().data
   const mine = scope === 'account' && me?.person.role === 'member'
-  const showSkeleton = useSkeleton(audit.isPending)
+  const refresh = useRefresh()
   const [open, setOpen] = useState<AuditEntry | null>(null)
-  const entries = audit.data?.pages.flat() ?? []
+  const entries = audit.data?.entries ?? []
 
   const who = (e: AuditEntry) => {
     if (e.actor_name) return shownName(e.actor_name, t)
@@ -74,10 +76,8 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
   return (
     <Page title={t(mine ? 'audit.mine.title' : scope === 'account' ? 'audit.account.title' : 'audit.admin.title')} back={back}>
       {mine && <p className="-mt-3 mb-6 px-1 type-subheadline text-label-2">{t('audit.mine.intro')}</p>}
-      {audit.error && !audit.data ? (
-        <ErrorState text={errorText(audit.error, t)} onRetry={() => void audit.refetch()} />
-      ) : !audit.data || showSkeleton ? (
-        showSkeleton && <SkeletonRows rows={6} />
+      {!audit.data ? (
+        audit.error && <ErrorState text={errorText(audit.error, t)} onRetry={() => refresh(auditQuery(scope).queryKey)} />
       ) : entries.length === 0 ? (
         <EmptyState icon={History} title={t('audit.empty.title')} text={t(mine ? 'audit.empty.mine' : `audit.empty.${scope}`)} />
       ) : (
@@ -103,8 +103,8 @@ export function AuditPage({ scope }: { scope: 'account' | 'admin' }) {
               </Section>
             </Fragment>
           ))}
-          {audit.hasNextPage && (
-            <Button className="mt-6 w-full" variant="tinted" size="md" loading={audit.isFetchingNextPage} onClick={() => void audit.fetchNextPage()}>
+          {audit.data.more && (
+            <Button className="mt-6 w-full" variant="tinted" size="md" loading={audit.loadingOlder} onClick={() => void audit.older().catch((err: unknown) => toast(errorText(err, t), 'warning'))}>
               {t('audit.more')}
             </Button>
           )}

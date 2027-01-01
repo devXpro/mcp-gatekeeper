@@ -1,12 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { KeyRound, Unplug } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../../app/context'
 import { AssistantTile } from '../../components/assistant'
 import { Button } from '../../components/ui/button'
-import { SkeletonRows } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet, Sheet, SheetFooter } from '../../components/ui/sheet'
 import { Avatar, IconTile } from '../../components/ui/tile'
@@ -31,13 +29,13 @@ import { connectionResourceName } from '../../lib/connections'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
 import { useNow, useSticky } from '../../lib/hooks'
-import { fade } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Account, Connection, Member, MemberPatch, PermissionInfo } from '../../lib/types'
 import { shownName } from '../../lib/names'
 import { PermissionPicker, TermPicker } from './AccessPickers'
 import { RevokeRecoveryButton } from './RecoverySheet'
+import { useRefresh } from '../shell/Screen'
 
 // A person of the account. With the application's permission catalog (ui/README.md, People's access): what they may
 // use, the term, their assistant connections (each can be cut), and the owner's buttons — change the access (a
@@ -91,6 +89,7 @@ function MemberBody({
   onRecover?: (m: Member) => void
 }) {
   const { t } = useTranslation()
+  const refresh = useRefresh()
   const lang = useLang()
   const now = useNow()
   const qc = useQueryClient()
@@ -129,7 +128,7 @@ function MemberBody({
         }),
       },
     )
-    void qc.invalidateQueries({ queryKey: qk.account })
+    void refresh(qk.account)
     return true
   }
 
@@ -148,9 +147,9 @@ function MemberBody({
   const what = ids.includes(PERMISSION_ALL) ? t('access.all') : ids.length === 0 ? t('access.none') : permissionTitles(ids, catalog, lang).join(', ')
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
+    <>
       {editing ? (
-        <motion.div key="edit" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <AccessEditor
             member={m}
             extend={!!open.extend}
@@ -158,9 +157,9 @@ function MemberBody({
             onSave={(patch) => save(patch, t('stepup.action.access_change', { name: m.name }))}
             onDone={() => (open.extend ? onClose() : setEditing(false))}
           />
-        </motion.div>
+        </div>
       ) : (
-        <motion.div key="view" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <Section>
             <Row
               className="min-h-[68px] [--row-inset:72px]"
@@ -222,9 +221,9 @@ function MemberBody({
             }}
             onCancel={() => setEnding(false)}
           />
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }
 
@@ -349,9 +348,7 @@ function MemberConnections({ member: m }: { member: Member }) {
 
   return (
     <Section header={t('connect.connections')} id="member-connections">
-      {connections.isPending ? (
-        <SkeletonRows rows={1} bare />
-      ) : mine.length === 0 ? (
+      {mine.length === 0 ? (
         <p className="px-4 py-3 type-subheadline text-label-2">{t('access.connections.none')}</p>
       ) : (
         mine.map((c) => (

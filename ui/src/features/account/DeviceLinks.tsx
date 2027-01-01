@@ -1,83 +1,79 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { Link2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Link2, QrCode } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TimedLink } from '../../components/invite'
 import { Button } from '../../components/ui/button'
 import { ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { Sheet, SheetFooter } from '../../components/ui/sheet'
-import { Spinner } from '../../components/ui/spinner'
 import { IconTile } from '../../components/ui/tile'
 import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
 import { api, isApiError, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtRelative } from '../../lib/format'
-import { useNow } from '../../lib/hooks'
+import { useNow, useSticky } from '../../lib/hooks'
 import { qk, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { CreatedDeviceLink, DeviceLink } from '../../lib/types'
+import { useRefresh } from '../shell/Screen'
+import { loadQR } from '../../components/qr'
 
 // «Подключить устройство» (docs/NATIVE.md, Device links): a one-time link, and its QR code, that adds a passkey of
 // another device (a browser or the application's app) to the person who made it. Making one needs a step-up; at most
 // five wait at a time. The pending ones are listed on the passkeys page, each with «Отозвать».
 
-/** DeviceLinkSheet makes a device link as it opens (step-up first) and shows it; cancelling the step-up closes it. */
-export function DeviceLinkSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { t } = useTranslation()
-  return (
-    <Sheet open={open} onClose={onClose} title={t('device.link.title')}>
-      <DeviceLinkFlow onClose={onClose} />
-    </Sheet>
-  )
-}
+type Made = { link: CreatedDeviceLink } | { error: string; limit: boolean }
 
-type State = { phase: 'making' } | { phase: 'link'; link: CreatedDeviceLink } | { phase: 'error'; text: string; limit: boolean }
-
-function DeviceLinkFlow({ onClose }: { onClose: () => void }) {
+/**
+ * DeviceLinkButton is «Подключить устройство»: it makes a device link (the passkey first), and the sheet opens with the
+ * link, or with the reason there is none.
+ */
+export function DeviceLinkButton() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const { withStepUp } = useStepUp()
-  const name = useMe().data?.person.name ?? ''
-  const [state, setState] = useState<State>({ phase: 'making' })
-  const started = useRef(false)
-  const now = useNow(10_000)
+  const [busy, setBusy] = useState(false)
+  const [made, setMade] = useState<Made>()
+  const shown = useSticky(made)
 
   const make = async () => {
-    setState({ phase: 'making' })
+    setBusy(true)
     try {
-      const link = await withStepUp(() => api.post<CreatedDeviceLink>('/me/device-links', {}), t('stepup.action.device_link'))
-      if (!link) return onClose()
-      setState({ phase: 'link', link })
+      const link = await withStepUp(() => Promise.all([api.post<CreatedDeviceLink>('/me/device-links', {}), loadQR()]).then(([x]) => x), t('stepup.action.device_link'))
+      if (!link) return
+      await refresh(qk.deviceLinks)
+      setMade({ link })
     } catch (err) {
       // 409 conflict: five device links are pending already; withdrawing one is the way out.
       const limit = isApiError(err, 'conflict')
-      setState({ phase: 'error', text: limit ? t('device.link.limit') : errorText(err, t), limit })
+      setMade({ error: limit ? t('device.link.limit') : errorText(err, t), limit })
     } finally {
-      void qc.invalidateQueries({ queryKey: qk.deviceLinks })
+      setBusy(false)
     }
   }
+  const close = () => setMade(undefined)
+  return (
+    <>
+      <Button className="mt-3 w-full" variant="tinted" size="md" loading={busy && !made} onClick={() => void make()} icon={<QrCode aria-hidden className="size-5" />}>
+        {t('device.link.title')}
+      </Button>
+      <p className="mt-2 px-4 type-footnote text-label-2">{t('device.link.footer')}</p>
+      <Sheet open={!!made} onClose={close} title={t('device.link.title')}>
+        {shown && <DeviceLink key={'link' in shown ? shown.link.url : ''} made={shown} busy={busy} onAgain={make} onClose={close} />}
+      </Sheet>
+    </>
+  )
+}
 
-  useEffect(() => {
-    // Once per opening (StrictMode runs effects twice in development).
-    if (started.current) return
-    started.current = true
-    void make()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  if (state.phase === 'making') {
-    return (
-      <div className="flex min-h-[200px] items-center justify-center" role="status" aria-label={t('device.link.making')}>
-        <Spinner size="lg" />
-      </div>
-    )
-  }
-  if (state.phase === 'error') {
+function DeviceLink({ made, busy, onAgain, onClose }: { made: Made; busy: boolean; onAgain: () => Promise<void>; onClose: () => void }) {
+  const { t } = useTranslation()
+  const name = useMe().data?.person.name ?? ''
+  const now = useNow(10_000)
+  if ('error' in made) {
     return (
       <>
-        <ErrorState compact text={state.text} onRetry={state.limit ? undefined : () => void make()} />
+        <ErrorState compact text={made.error} onRetry={made.limit ? undefined : onAgain} />
         <SheetFooter>
           <Button variant="filled" size="lg" onClick={onClose}>
             {t('common.close')}
@@ -86,13 +82,14 @@ function DeviceLinkFlow({ onClose }: { onClose: () => void }) {
       </>
     )
   }
-  const expired = !(Date.parse(state.link.expires_at) > now)
+  const { link } = made
+  const expired = !(Date.parse(link.expires_at) > now)
   return (
     <>
       <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t('device.link.text')}</p>
       <TimedLink
-        url={state.link.url}
-        expiresAt={state.link.expires_at}
+        url={link.url}
+        expiresAt={link.expires_at}
         shareText={t('device.link.share_text')}
         footnote={t('device.link.footnote', { name })}
         qrLabel={t('device.link.qr')}
@@ -101,7 +98,7 @@ function DeviceLinkFlow({ onClose }: { onClose: () => void }) {
       <SheetFooter>
         <div className="flex flex-col gap-2">
           {expired && (
-            <Button variant="tinted" size="lg" onClick={() => void make()}>
+            <Button variant="tinted" size="lg" loading={busy} onClick={() => void onAgain()}>
               {t('device.link.new')}
             </Button>
           )}
@@ -119,21 +116,21 @@ export function PendingDeviceLinks({ links }: { links: DeviceLink[] }) {
   const { t } = useTranslation()
   const lang = useLang()
   const now = useNow()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const [busy, setBusy] = useState<string>()
 
   const revoke = async (l: DeviceLink) => {
     setBusy(l.id)
     try {
       await api.del(`/me/device-links/${seg(l.id)}`)
+      await refresh(qk.deviceLinks)
       toast(t('device.link.revoked'))
     } catch (err) {
       // 404: used or expired meanwhile; the list is read again either way.
       if (!isApiError(err, 'not_found')) toast(errorText(err, t), 'warning')
+      void refresh(qk.deviceLinks)
     } finally {
       setBusy(undefined)
-      qc.setQueryData<DeviceLink[]>(qk.deviceLinks, (x) => x?.filter((y) => y.id !== l.id))
-      void qc.invalidateQueries({ queryKey: qk.deviceLinks })
     }
   }
 

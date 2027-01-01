@@ -1,7 +1,7 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, KeyRound, Link2Off } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { motion } from 'motion/react'
+import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { useApp } from '../../app/context'
@@ -9,12 +9,11 @@ import { AppLinkButtons } from '../../components/invite'
 import { PasskeyButton, PasskeyGlyph } from '../../components/passkey'
 import { Button } from '../../components/ui/button'
 import { TextField } from '../../components/ui/controls'
-import { EmptyState, SuccessCheck } from '../../components/ui/feedback'
-import { Spinner } from '../../components/ui/spinner'
+import { EmptyState, Skeleton, SuccessCheck } from '../../components/ui/feedback'
 import { AppIcon } from '../../components/ui/tile'
 import { RecoveryConsequences } from '../account/RecoverySheet'
 import { AppConnectConsent } from '../connect/AppConnect'
-import { Halo, Rise } from '../auth/SignIn'
+import { Halo } from '../auth/SignIn'
 import { OfflineScreen } from '../shell/AppShell'
 import { useLang } from '../../i18n'
 import { api, isApiError, isOffline } from '../../lib/api'
@@ -25,8 +24,9 @@ import { quote } from '../../lib/format'
 import { inlineSign, spring } from '../../lib/motion'
 import { ceremonyError, createCredential } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
-import { qk } from '../../lib/queries'
-import type { Begin, InviteKind, Me, TokenInfo } from '../../lib/types'
+import { signedIn, tokenQuery } from '../../lib/queries'
+import { READY_MS, type Reads } from '../../lib/screen'
+import type { Begin, InviteKind, TokenInfo } from '../../lib/types'
 import { nameError } from '../../lib/names'
 
 // The first run (/setup) and invites (/join): open the one-time link, read what it is for, name
@@ -55,7 +55,7 @@ function takeToken(): Taken {
   return captured
 }
 
-type Step = 'checking' | 'problem' | 'welcome' | 'name' | 'family' | 'passkey' | 'done'
+type Step = 'problem' | 'welcome' | 'name' | 'family' | 'passkey' | 'done'
 type Problem = 'invalid' | 'offline' | 'error'
 
 /** The steps a kind of link walks, after the check. A co-owner joins an account that is named already. */
@@ -65,51 +65,54 @@ function stepsFor(kind: InviteKind, coOwner: boolean): Step[] {
   return kind === 'member' || coOwner ? ['welcome', 'name', 'passkey', 'done'] : ['welcome', 'name', 'family', 'passkey', 'done']
 }
 
+/** tokenReads names what the one-time link in the address is; a link the app's sheet cannot use is not asked about. */
+export const tokenReads: Reads = () => {
+  const { token, connect } = takeToken()
+  return token && connect !== 'bad' ? [tokenQuery(token)] : []
+}
+
 export function Onboarding({ route }: { route: 'setup' | 'join' }) {
-  const { t } = useTranslation()
-  const lang = useLang()
-  const qc = useQueryClient()
-  const navigate = useNavigate()
-  const { setupDoneTo, appLinks } = useApp()
+  const { appLinks } = useApp()
   const [taken] = useState(takeToken)
   const { token } = taken
   const connect = route === 'join' ? taken.connect : 'none'
   // The native app's sheet (`c` and `s` in the fragment): a broken pair, or a hub without the app's scheme, is said
   // before the link is used, so a one-time link is not spent on a flow that cannot end.
+  const unusable = connect === 'bad' || (connect !== 'none' && !appLinks?.scheme)
+  const link = useQuery({ ...tokenQuery(token ?? ''), enabled: !!token && !unusable })
+  if (token && !unusable && link.isPending) return null
+  const refused = (err: unknown): Problem => (isOffline(err) ? 'offline' : isApiError(err) && err.status < 500 ? 'invalid' : 'error')
+  const problem = !token || unusable ? 'invalid' : link.error ? refused(link.error) : undefined
+  return <Steps route={route} token={token} connect={connect} unusable={unusable} info={link.data} refused={problem} />
+}
+
+interface StepsProps {
+  route: 'setup' | 'join'
+  token: string | null
+  connect: Taken['connect']
+  unusable: boolean
+  info: TokenInfo | undefined
+  /** why the link cannot be used */
+  refused: Problem | undefined
+}
+
+function Steps({ route, token, connect, unusable, info, refused }: StepsProps) {
+  const { t } = useTranslation()
+  const lang = useLang()
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const { setupDoneTo, appLinks, ready } = useApp()
   const appFlow = connect !== 'none'
-  const unusable = connect === 'bad' || (appFlow && !appLinks?.scheme)
   const [connecting, setConnecting] = useState(false)
-  const [problem, setProblem] = useState<Problem | undefined>(() => (token && !unusable ? undefined : 'invalid'))
-  const [step, setStep] = useState<Step>(() => (token && !unusable ? 'checking' : 'problem'))
-  const [info, setInfo] = useState<TokenInfo>()
-  const [dir, setDir] = useState(1)
-  const [name, setName] = useState('')
-  const [family, setFamily] = useState('')
+  const [problem, setProblem] = useState(refused)
+  const [step, setStep] = useState<Step>(refused ? 'problem' : 'welcome')
+  // The way a step slides in: 1 from the end, -1 back; the first one is simply there.
+  const [dir, setDir] = useState(0)
+  const [name, setName] = useState(info?.kind === 'setup' ? '' : (info?.name ?? ''))
+  const [family, setFamily] = useState(info?.account_name ?? '')
   const [fieldError, setFieldError] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState<{ text: string; danger?: boolean }>()
-
-  useEffect(() => {
-    if (!token || unusable) return
-    let live = true
-    api
-      .post<TokenInfo>('/auth/token', { token })
-      .then((res) => {
-        if (!live) return
-        setInfo(res)
-        setName(res.kind === 'setup' ? '' : (res.name ?? ''))
-        setFamily(res.account_name ?? '')
-        setStep('welcome')
-      })
-      .catch((err: unknown) => {
-        if (!live) return
-        setProblem(isOffline(err) ? 'offline' : isApiError(err) && err.status < 500 ? 'invalid' : 'error')
-        setStep('problem')
-      })
-    return () => {
-      live = false
-    }
-  }, [token, unusable])
 
   // An owner invite into an account that has an owner (POST /api/auth/token says co_owner): join it as it is.
   const coOwner = info?.kind === 'owner' && !!info.co_owner
@@ -139,13 +142,13 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
       const credential = await createCredential(begin.options)
       phase = 'finish'
       await api.post('/auth/register/finish', { credential })
-      await qc.invalidateQueries({ queryKey: qk.me })
+      // The next screens name the person and the family; the app's consent step cannot do without.
+      await signedIn(qc).catch((err: unknown) => {
+        if (appFlow) throw err
+      })
       // The registration just used a passkey: the app's connection needs no second step-up.
-      if (appFlow) {
-        // The consent step names the person and the family: have them before it shows.
-        await qc.fetchQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 0 })
-        setConnecting(true)
-      } else go('done')
+      if (appFlow) setConnecting(true)
+      else go('done')
     } catch (err) {
       if (isApiError(err, 'not_found')) {
         setProblem('invalid')
@@ -164,6 +167,13 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
     }
   }
 
+  /** enter goes on to the application; this page stays until the next one can be drawn. */
+  const enter = async (to: string) => {
+    setBusy(true)
+    await Promise.race([ready(to), new Promise((r) => setTimeout(r, READY_MS))])
+    await navigate(to, { replace: true })
+  }
+
   if (step === 'problem' && problem === 'offline') return <OfflineScreen onRetry={() => window.location.reload()} />
   // The registration made the session only for this connection: it is signed out before the hand-over.
   if (connecting && typeof connect === 'object' && appLinks?.scheme) return <AppConnectConsent params={connect} scheme={appLinks.scheme} signOut />
@@ -175,14 +185,6 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   let content: ReactNode
   let action: ReactNode
   switch (step) {
-    case 'checking':
-      content = (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 pb-24" role="status">
-          <Spinner size="lg" />
-          <p className="type-callout text-label-2">{t('onboarding.checking')}</p>
-        </div>
-      )
-      break
     case 'problem':
       content = (
         <div className="flex flex-1 items-center justify-center pb-16">
@@ -214,16 +216,16 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
             <Halo>
               <AppIcon size={88} />
             </Halo>
-            <Rise delay={0.08}>
+            <div>
               <h1 className="mt-8 type-title-1 text-balance">
                 {kind === 'setup'
                   ? t('onboarding.welcome.setup.title')
                   : t(`onboarding.welcome.${copy}.title`, { family: quote(info?.account_name ?? '', lang) })}
               </h1>
-            </Rise>
-            <Rise delay={0.16}>
+            </div>
+            <div>
               <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t(`onboarding.welcome.${copy}.text`)}</p>
-            </Rise>
+            </div>
           </div>
         )
       action = (
@@ -301,14 +303,14 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
       content = (
         <div className="flex flex-1 flex-col items-center pt-12 text-center">
           <Halo>{glyph}</Halo>
-          <Rise delay={0.08}>
+          <div>
             <h1 className="mt-8 type-title-1">{t(`onboarding.passkey.title.${passkeyKind()}`)}</h1>
-          </Rise>
-          <Rise delay={0.14}>
+          </div>
+          <div>
             <p className="prose-ru mt-3 type-callout text-balance text-label-2">
               {t(kind === 'recovery' ? 'onboarding.passkey.text.recovery' : 'onboarding.passkey.text')}
             </p>
-          </Rise>
+          </div>
           {note && (
             <p role="alert" className={cn('mt-6 type-footnote text-balance', note.danger ? 'text-danger-text' : 'text-label-2')}>
               {note.text}
@@ -328,24 +330,24 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
           <Halo tone="success">
             <SuccessCheck size={72} />
           </Halo>
-          <Rise delay={0.2}>
+          <div>
             <h1 className="mt-8 type-title-1">{t('onboarding.done.title', { name: name.trim() })}</h1>
-          </Rise>
-          <Rise delay={0.28}>
+          </div>
+          <div>
             <p className="prose-ru mt-3 type-callout text-balance text-label-2">
               {t(`onboarding.done.${copy}`, { family: quote(family.trim() || (info?.account_name ?? ''), lang) })}
             </p>
-          </Rise>
+          </div>
           {/* An iPhone or iPad (an Android phone with `appLinks.android`) can pick up the app here; a recovery and a first-run setup are web only. */}
           {kind !== 'setup' && kind !== 'recovery' && (
-            <Rise delay={0.36} className="mt-8 w-full">
+            <div className="mt-8 w-full">
               <AppLinkButtons />
-            </Rise>
+            </div>
           )}
         </div>
       )
       action = (
-        <Button variant="filled" size="lg" onClick={() => navigate(kind === 'setup' ? setupDoneTo : '/connect', { replace: true })}>
+        <Button variant="filled" size="lg" loading={busy} onClick={() => void enter(kind === 'setup' ? setupDoneTo : '/connect')}>
           {t(kind === 'setup' ? 'onboarding.done.button.setup' : 'onboarding.done.button')}
         </Button>
       )
@@ -389,23 +391,9 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
       </header>
       <main className="flex flex-1 flex-col items-center px-6">
         <div className="flex w-full max-w-[420px] flex-1 flex-col">
-          <AnimatePresence mode="wait" initial={false} custom={dir}>
-            <motion.div
-              key={step}
-              custom={dir}
-              className="flex flex-1 flex-col"
-              variants={{
-                enter: (d: number) => ({ x: 24 * d * inlineSign(), opacity: 0 }),
-                center: { x: 0, opacity: 1, transition: spring.smooth },
-                exit: { opacity: 0, transition: { duration: 0.12 } },
-              }}
-              initial="enter"
-              animate="center"
-              exit="exit"
-            >
-              {content}
-            </motion.div>
-          </AnimatePresence>
+          <motion.div key={step} className="flex flex-1 flex-col" initial={{ x: 24 * dir * inlineSign() }} animate={{ x: 0 }} transition={spring.smooth}>
+            {content}
+          </motion.div>
         </div>
       </main>
       {action && (
@@ -414,6 +402,19 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
         </footer>
       )}
     </form>
+  )
+}
+
+/** OnboardingBars is the pages' placeholder: the first step's icon, title and text, and the button at the bottom. */
+export function OnboardingBars() {
+  return (
+    <main aria-busy="true" className="flex min-h-dvh flex-col items-center px-6 pt-[calc(92px+env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))]">
+      <Skeleton className="size-[88px] rounded-[22px]" />
+      <Skeleton className="mt-9 h-6 w-64" />
+      <Skeleton className="mt-6 h-3.5 w-full max-w-[340px]" />
+      <Skeleton className="mt-3 h-3.5 w-52" />
+      <Skeleton className="mt-auto h-[50px] w-full max-w-[420px]" />
+    </main>
   )
 }
 
@@ -434,22 +435,22 @@ function PersonalWelcome({ info, kind, family }: { info: TokenInfo | undefined; 
           </span>
         </Halo>
       )}
-      <Rise delay={0.08}>
+      <div>
         <h1 className="mt-8 type-title-1 text-balance">{t(`onboarding.welcome.${kind}.title`, { name })}</h1>
-      </Rise>
-      <Rise delay={0.12}>
+      </div>
+      <div>
         <p className="mt-2 type-headline text-balance">{t('onboarding.welcome.who', { name, family })}</p>
         {kind === 'recovery' && info?.issued_by && (
           <p className="mt-1 type-subheadline text-balance text-label-2">{t('onboarding.welcome.recovery.by', { name: info.issued_by })}</p>
         )}
-      </Rise>
-      <Rise delay={0.16} className="w-full">
+      </div>
+      <div className="w-full">
         {kind === 'device' ? (
           <p className="prose-ru mt-3 type-callout text-balance text-label-2">{t('onboarding.welcome.device.text')}</p>
         ) : (
           <RecoveryConsequences name={name} side="person" className="mt-6" />
         )}
-      </Rise>
+      </div>
     </div>
   )
 }

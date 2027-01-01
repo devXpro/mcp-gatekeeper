@@ -1,0 +1,260 @@
+// Screen = one frame: a person sees the old screen or the new one, whole. A route names what its screen draws from
+// (PageHandle.reads), and everything else follows from that one list:
+// - hold(): the route's loader keeps the old screen until all of it is known, at most HOLD_MS;
+// - the gate (features/shell/Screen.tsx) then draws the screen, or its placeholder while something is missing;
+// - refresh() reads it again and changes the screen once, with all the answers together;
+// - screensOf() reads a screen ahead by its address (a press, a tab of the bar, the page after a sign-in).
+// "There is none of it" (a 404, a feature that is off) is an answer like any other: optional().
+
+import { hashKey, notifyManager, partialMatchKey, replaceEqualDeep, type QueryClient, type QueryKey } from '@tanstack/react-query'
+import { MotionGlobalConfig } from 'motion/react'
+import { matchRoutes, type Params, type RouteObject } from 'react-router'
+import { currentLang } from '../i18n'
+import { isApiError } from './api'
+
+/** Read is one answer of the server, named once: a query's options, and how a screen treats it. */
+export interface Read<T = unknown> {
+  queryKey: QueryKey
+  queryFn(c: { client: QueryClient }): Promise<T>
+  /** how long the answer is taken as it is; default FRESH_MS */
+  staleTime?: number
+  /** read again this often (ms) while the screen shows it; false: not now */
+  every?(data: T | undefined): number | false
+  /** live numbers: their own hook reads them again in place, a refresh of the screen leaves them alone */
+  live?: boolean
+}
+
+/** ReadContext is what a screen's list may depend on. */
+export interface ReadContext {
+  params: Params
+  search: URLSearchParams
+  lang: string
+  /** the answer of another read; undefined while it is on its way, or refused */
+  get<T>(read: Read<T>): T | undefined
+}
+
+/** Reads names everything a screen draws and everything that decides whether something of it is drawn. */
+export type Reads = (c: ReadContext) => Read[]
+
+export const nothing: Reads = () => []
+
+/** FRESH_MS: how long an answer is taken as it is, when its read does not say. */
+export const FRESH_MS = 10_000
+/** HOLD_MS: the longest the old screen stays after a tap; then the new one opens with its placeholder. */
+export const HOLD_MS = 300
+/** PATIENCE_MS: the longest a screen waits for an answer it is whole without. */
+export const PATIENCE_MS = 4_000
+/** READY_MS: the longest the sign-in page waits for the page behind it; then that one opens with its placeholder. */
+export const READY_MS = 4_000
+/** A read that failed this recently is not repeated behind the person's back: the screen shows the error and its Retry. */
+const RECENT_MS = 5_000
+
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+/** later marks a query a screen does not wait for (it keeps the place of its answer): the gate's guard lets it be. */
+export const later = { meta: { later: true } } as const
+
+/**
+ * optional is a read the screen is whole without: null is "there is none", which a 404 says (the server has no such
+ * route), and so does an answer that takes longer than PATIENCE_MS the first time. It comes with the next refresh then.
+ */
+export function optional<T>(read: Read<T>): Read<T | null> {
+  const { every, ...rest } = read
+  return {
+    ...rest,
+    ...(every && { every: (data: T | null | undefined) => every(data ?? undefined) }),
+    queryFn: async (c) => {
+      const answer = Promise.resolve(read.queryFn(c)).catch((err: unknown) => {
+        if (isApiError(err) && err.status === 404) return null
+        throw err
+      })
+      return c.client.getQueryData(read.queryKey) === undefined ? Promise.race([answer, sleep(PATIENCE_MS).then(() => null)]) : answer
+    },
+  }
+}
+
+type Get = ReadContext['get']
+/** Named is a screen's list at its place: what it names, given the answers so far. */
+export type Named = (get: Get) => Read[]
+
+const known = (qc: QueryClient, r: Read) => {
+  const s = qc.getQueryState(r.queryKey)
+  return !!s && (s.data !== undefined || s.status === 'error')
+}
+/** cached is ReadContext.get over what the screens show. */
+export const cached =
+  (qc: QueryClient): Get =>
+  (r) =>
+    qc.getQueryData(r.queryKey)
+
+/** isWhole: everything a screen names is known, so it can be drawn. */
+export const isWhole = (qc: QueryClient, reads: Named) => reads(cached(qc)).every((r) => known(qc, r))
+
+/** each asks for the reads that `pick` takes, and for those that an answer names; every one once. */
+async function each(reads: () => Read[], pick: (r: Read) => boolean, ask: (r: Read) => Promise<unknown>) {
+  const asked = new Set<string>()
+  const visit = async (): Promise<void> => {
+    const next = reads().filter((r) => !asked.has(hashKey(r.queryKey)) && pick(r))
+    for (const r of next) asked.add(hashKey(r.queryKey))
+    await Promise.all(next.map((r) => ask(r).then(visit)))
+  }
+  await visit()
+}
+
+/** settle ends when everything named is known: what is missing is asked for, all of it at once. It never throws. */
+export function settle(qc: QueryClient, reads: Named) {
+  const missing = (r: Read) => {
+    const s = qc.getQueryState(r.queryKey)
+    return s?.data === undefined && !(s?.status === 'error' && Date.now() - s.errorUpdatedAt < RECENT_MS)
+  }
+  return each(() => reads(cached(qc)), missing, (r) => qc.fetchQuery(r).catch(() => undefined))
+}
+
+/** hold is settle for at most HOLD_MS: what a tap waits for. */
+export const hold = (qc: QueryClient, reads: Named) => Promise.race([settle(qc, reads), sleep(HOLD_MS)])
+
+export interface Refresh {
+  /** which reads are asked again; default: those that are no longer fresh */
+  pick?: (r: Read) => boolean
+  /** the person did it here: the change is made at once, without the fade */
+  own?: boolean
+  /** answers that are here already (what a write brought back): they are part of the change, and not asked for */
+  given?: readonly Given[]
+}
+
+export type Given = readonly [read: Read, data: unknown]
+
+/**
+ * refresh reads a screen again and changes it once: the answers wait for each other and are written together. An answer
+ * asked for before the person changed the same thing here is dropped; a failure of the network changes nothing.
+ */
+export async function refresh(qc: QueryClient, reads: Named, { pick, own, given = [] }: Refresh = {}) {
+  const draft = new Map<string, { read: Read; asked: number; data?: unknown; error?: Error }>()
+  for (const [read, data] of given) draft.set(hashKey(read.queryKey), { read, asked: Infinity, data })
+  const get = (<T,>(r: Read<T>) => {
+    const d = draft.get(hashKey(r.queryKey))
+    return d && !d.error ? d.data : qc.getQueryData(r.queryKey)
+  }) as Get
+  const cache = qc.getQueryCache()
+  // A refusal ages like an answer: what just failed is not asked again behind the error that says so.
+  const stale = (r: Read) => {
+    const s = qc.getQueryState(r.queryKey)
+    const since = s?.data === undefined ? s?.errorUpdatedAt : s.isInvalidated ? 0 : s.dataUpdatedAt
+    return Date.now() - (since ?? 0) >= (r.staleTime ?? FRESH_MS)
+  }
+  await each(
+    () => reads(get),
+    (r) => !draft.has(hashKey(r.queryKey)) && (!known(qc, r) || (!r.live && (pick ?? stale)(r))),
+    async (r) => {
+      // Nothing of it is drawn yet: its answer may be known at once.
+      if (!known(qc, r)) return qc.fetchQuery(r).catch(() => undefined)
+      const asked = Date.now()
+      try {
+        draft.set(hashKey(r.queryKey), { read: r, asked, data: await r.queryFn({ client: qc }) })
+      } catch (error) {
+        if (isApiError(error)) draft.set(hashKey(r.queryKey), { read: r, asked, error })
+      }
+    },
+  )
+  const news = [...draft.values()].filter(({ read, asked }) => (qc.getQueryState(read.queryKey)?.dataUpdatedAt ?? 0) <= asked)
+  const write = () =>
+    notifyManager.batch(() => {
+      for (const { read, data, error } of news) {
+        if (error) cache.find({ queryKey: read.queryKey })?.setState({ status: 'error', error, errorUpdatedAt: Date.now() })
+        else qc.setQueryData(read.queryKey, data)
+      }
+    })
+  const changes = news.some(({ read, data, error }) => {
+    const s = qc.getQueryState(read.queryKey)
+    return error ? s?.status !== 'error' : s?.status === 'error' || replaceEqualDeep(s?.data, data) !== s?.data
+  })
+  if (own || !changes) write()
+  else dissolve(write)
+  // The screens are told in the next turn (notifyManager): whoever waits for this goes on with the new screen drawn.
+  await sleep(0)
+}
+
+// ---------------------------------------------------------------- how newer data looks
+
+let scrolledAt = -Infinity
+let openedAt = -Infinity
+if (typeof window !== 'undefined') window.addEventListener('scroll', () => (scrolledAt = performance.now()), { passive: true, capture: true })
+
+/** opened: a screen was just drawn (it may still slide in). */
+export const opened = () => {
+  openedAt = performance.now()
+}
+
+/** Typing, scrolling, a sheet over the page, a page that still slides in: the change is then made plainly. */
+function busy() {
+  const now = performance.now()
+  const el = document.activeElement
+  const typing = el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || (el instanceof HTMLElement && el.isContentEditable)
+  return typing || now - scrolledAt < 300 || now - openedAt < 450 || !!document.querySelector('dialog[open]')
+}
+
+/**
+ * dissolve makes a change that came by itself as one picture: the old one fades into the new one (styles/index.css), and
+ * nothing of the page moves on its own way there. Without view transitions, or with reduced motion, it is a plain change.
+ */
+export function dissolve(write: () => void) {
+  const plain = typeof document.startViewTransition !== 'function' || document.visibilityState !== 'visible' || window.matchMedia('(prefers-reduced-motion: reduce)').matches || busy()
+  MotionGlobalConfig.skipAnimations = true
+  const end = () => setTimeout(() => (MotionGlobalConfig.skipAnimations = false), 50)
+  if (plain) {
+    write()
+    end()
+    return
+  }
+  const t = document.startViewTransition(async () => {
+    write()
+    await sleep(0)
+  })
+  // A transition the browser skips (another one began, the tab went away) is no failure: the change was made.
+  t.ready.catch(() => undefined)
+  t.finished.catch(() => undefined).finally(end)
+}
+
+// ---------------------------------------------------------------- by address
+
+/** The `handle` of a route, as far as this file knows it. */
+interface Screened {
+  reads?: Reads
+}
+
+export interface Screens {
+  /** reads the screen at a path ahead, its code and its data; with `code` only the code */
+  warm: (to: string, code?: boolean) => void
+  /** ends when the screen at a path can be drawn whole, or what is missing cannot be had */
+  ready: (to: string) => Promise<void>
+}
+
+/** namedBy is the list of a screen for a place: what `reads` names there. */
+export const namedBy =
+  (reads: Reads | undefined, at: Omit<ReadContext, 'get'>): Named =>
+  (get) =>
+    reads?.({ ...at, get }) ?? []
+
+/** screensOf finds a screen by its address in the routes: what it names, and its code. */
+export function screensOf(routes: RouteObject[], qc: QueryClient): Screens {
+  const at = (to: string) => {
+    const url = new URL(to, 'http://x')
+    return (matchRoutes(routes, url.pathname) ?? []).map(({ route, params }) => ({
+      code: typeof route.lazy === 'function' ? route.lazy : undefined,
+      reads: namedBy((route.handle as Screened | undefined)?.reads, { params, search: url.searchParams, lang: currentLang() }),
+    }))
+  }
+  const ready = async (to: string) => {
+    await Promise.allSettled(at(to).flatMap((s) => [s.code?.(), settle(qc, s.reads)]))
+  }
+  return {
+    ready,
+    warm: (to, code) => {
+      if (code) for (const s of at(to)) void s.code?.().catch(() => undefined)
+      else void ready(to)
+    },
+  }
+}
+
+/** matching picks the reads under a key, as a query filter does. */
+export const matching = (key: QueryKey) => (r: Read) => partialMatchKey(r.queryKey, key)

@@ -1,5 +1,5 @@
 import { Share, Smartphone } from 'lucide-react'
-import { lazy, Suspense, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../app/context'
 import { useLang } from '../i18n'
@@ -9,13 +9,11 @@ import { fmtDateTime, fmtDuration } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import { deviceClass } from '../lib/platform'
 import { Button, ButtonAnchor } from './ui/button'
+import { QR } from './qr'
 import { CopyField } from './ui/copy'
-import { Skeleton } from './ui/feedback'
 
 // An invite link, shown once after it is made: a QR code to scan with the other phone, the link
-// to copy, and the system share sheet where there is one. The QR library loads only here.
-
-const QRCodeView = lazy(() => import('./qrcode').then((m) => ({ default: m.QRCodeView })))
+// to copy, and the system share sheet where there is one.
 
 export function InviteLink({ url, expiresAt, shareText }: { url: string; expiresAt: string; shareText: string }) {
   const { t } = useTranslation()
@@ -23,9 +21,7 @@ export function InviteLink({ url, expiresAt, shareText }: { url: string; expires
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   return (
     <div className="flex flex-col items-center">
-      <Suspense fallback={<Skeleton className="size-[216px] rounded-lg" />}>
-        <QRCodeView value={url} size={200} label={t('invite.qr')} />
-      </Suspense>
+      <QR value={url} size={200} label={t('invite.qr')} />
       <CopyField value={url} label={t('invite.link')} className="mt-5 w-full" />
       {canShare && (
         <Button
@@ -72,9 +68,7 @@ export function TimedLink({
   return (
     <div className="flex flex-col items-center">
       <div className={cn('transition-opacity duration-300', expired && 'opacity-20')}>
-        <Suspense fallback={<Skeleton className="size-[216px] rounded-lg" />}>
-          <QRCodeView value={url} size={200} label={qrLabel} />
-        </Suspense>
+        <QR value={url} size={200} label={qrLabel} />
       </div>
       <p role={expired ? 'alert' : undefined} className={cn('mt-3 type-subheadline tabular-nums', expired ? 'text-danger-text' : 'text-label-2')}>
         {expired ? t('link.expired') : t('link.left', { time: fmtDuration(left, lang) })}

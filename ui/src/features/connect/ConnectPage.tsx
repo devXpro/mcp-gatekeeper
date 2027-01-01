@@ -9,7 +9,7 @@ import { AssistantTile } from '../../components/assistant'
 import { Page } from '../../components/page'
 import { Button, ButtonAnchor } from '../../components/ui/button'
 import { CopyField } from '../../components/ui/copy'
-import { EmptyState, ErrorState, Skeleton, SkeletonRows, SkeletonText } from '../../components/ui/feedback'
+import { EmptyState, ErrorState, Skeleton, SkeletonText } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet } from '../../components/ui/sheet'
 import { useStepUp } from '../auth/stepup'
@@ -21,13 +21,15 @@ import { copyText } from '../../lib/clipboard'
 import { isPhoneOrTablet } from '../../lib/device'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { SKELETON_DELAY_MS, useNow, useSkeleton } from '../../lib/hooks'
+import { useNow } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { Connection } from '../../lib/types'
 import { ChatGPTSheet } from './ChatGPTSheet'
 import { CHATGPT_URL, claudeConnectorLink } from './links'
+import { PageBars } from '../shell/bars'
+import { useRefresh } from '../shell/Screen'
 
 // Сервисы (/connect): every resource of the account as a card: its connection address, one tap to add it to ChatGPT
 // or Claude (Claude's add dialog opens with the address filled in; for ChatGPT the address is copied and its Plugins
@@ -70,14 +72,9 @@ export function ConnectPage() {
   const me = useMe().data
   const account = useAccount()
   const connections = useConnections()
-  // The card the application adds after the list may still load: the page waits for it, so nothing moves in later.
   const useExtra = app.connect.useExtra ?? noExtra
   const hooked = useExtra(account.data)
-  const loading = account.isPending || (!!account.data && hooked === 'pending')
-  // After a hold that ran out the person has waited already: the placeholder shows at once.
-  const [delay] = useState(() => app.connect.placeholderDelay?.() ?? SKELETON_DELAY_MS)
-  const showSkeleton = useSkeleton(loading, delay)
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const owner = me?.person.role === 'owner'
   const all = account.data ? app.resources(account.data) : []
   // A member sees only what the owner switched on, and what the application lists for them while off; the owner sees
@@ -86,7 +83,7 @@ export function ConnectPage() {
   const empty = app.connect.empty?.(me)
   // One more card after the list, under its own heading (a connector made of the others), when the application has one.
   // `useExtra` is the same as a hook (the application's own data); it is there or not for the life of the app.
-  const extra = app.connect.useExtra ? (hooked === 'pending' ? undefined : hooked) : account.data ? app.connect.extra?.(account.data) : undefined
+  const extra = app.connect.useExtra ? hooked : account.data ? app.connect.extra?.(account.data) : undefined
 
   // Collapsible cards start closed; `#<id>` opens that one (also when the hash changes later) and scrolls to it once
   // it is on the page. Nothing is remembered across page loads.
@@ -130,7 +127,7 @@ export function ConnectPage() {
     const back = () => {
       if (document.visibilityState === 'hidden' || pending.current.size === 0) return
       // A window coming back to the front does not always count as a visibility change: read the connections again.
-      void qc.invalidateQueries({ queryKey: qk.connections })
+      void refresh(qk.connections)
       for (const [id, flow] of pending.current) {
         if (flow.returned) continue
         flow.returned = true
@@ -143,7 +140,7 @@ export function ConnectPage() {
       window.removeEventListener('focus', back)
       document.removeEventListener('visibilitychange', back)
     }
-  }, [collapsibleConnect, reveal, qc])
+  }, [collapsibleConnect, reveal, refresh])
   const scrolledTo = useRef('')
   // A hash that changes on the page opens its card with the animation: the page grows only then, so the card is
   // scrolled to again once it has opened, unless the person toggled a card meanwhile.
@@ -167,8 +164,7 @@ export function ConnectPage() {
     settle.current = ''
     scrollToTop(cardOf(id))
   }
-  // A card is on the page once the list is drawn (not while the page waits for its data or shows its skeleton).
-  const shown = !loading && !showSkeleton && (resources.some((m) => m.id === target) || extra?.resource.id === target)
+  const shown = !!account.data && (resources.some((m) => m.id === target) || extra?.resource.id === target)
   useLayoutEffect(() => {
     if (!shown || scrolledTo.current === target) return
     scrolledTo.current = target
@@ -182,15 +178,9 @@ export function ConnectPage() {
 
   return (
     <Page title={t('connect.title')}>
-      {account.error && !account.data ? (
-        <ErrorState text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
-      ) : showSkeleton ? (
-        resources.length > 0 ? (
-          <CardsSkeleton resources={resources} introKey={app.connect.placeholderIntroKey ?? 'connect.intro'} />
-        ) : (
-          <SkeletonRows rows={3} />
-        )
-      ) : loading || !account.data ? null : resources.length === 0 ? (
+      {!account.data ? (
+        account.error && <ErrorState text={errorText(account.error, t)} onRetry={() => refresh(qk.account)} />
+      ) : resources.length === 0 ? (
         <EmptyState
           icon={Blocks}
           title={t('connect.empty.title')}
@@ -211,7 +201,6 @@ export function ConnectPage() {
                 owner={owner}
                 meId={me?.person.id ?? ''}
                 connections={(connections.data ?? []).filter((c) => resourceOf(c) === m.id)}
-                connectionsLoading={connections.isPending}
                 open={collapsible ? opened.has(m.id) : undefined}
                 onToggle={() => toggle(m.id)}
                 onOpened={() => onOpened(m.id)}
@@ -233,7 +222,6 @@ export function ConnectPage() {
                 owner={owner}
                 meId={me?.person.id ?? ''}
                 connections={(connections.data ?? []).filter((c) => resourceOf(c) === extra.resource.id)}
-                connectionsLoading={connections.isPending}
                 open={collapsible ? opened.has(extra.resource.id) : undefined}
                 onToggle={() => toggle(extra.resource.id)}
                 onOpened={() => onOpened(extra.resource.id)}
@@ -250,29 +238,35 @@ export function ConnectPage() {
 }
 
 /**
- * CardsSkeleton stands in for the page's cards while something of the page is still on its way: each card's header in
- * its own place and size (the account knows their names and descriptions), as still bars, so the cards that replace it
- * move nothing.
+ * ConnectBars is the page's placeholder: each card's header in its own place and size when the account is known already
+ * (it names the resources and their descriptions), as still bars, so the cards that replace it move nothing.
  */
-function CardsSkeleton({ resources, introKey }: { resources: Resource[]; introKey: string }) {
+export function ConnectBars() {
   const { t } = useTranslation()
+  const app = useApp()
+  const account = useAccount().data
+  const resources = account ? app.resources(account).filter((m) => m.enabled || m.listed) : []
   return (
-    <div aria-hidden data-cards-skeleton>
-      <p className="-mt-3 mb-6 px-1 type-subheadline">
-        <SkeletonText>{t(introKey)}</SkeletonText>
-      </p>
-      {resources.map((m, i) => (
-        <div key={m.id} className={cn('flex items-start gap-3 rounded-lg bg-surface-1 px-4 pt-4 pb-3.5', i > 0 && 'mt-6')}>
-          <Skeleton className="size-11 shrink-0 rounded-md" />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <SkeletonText className="w-fit pt-0.5 type-headline">{m.title ?? m.name}</SkeletonText>
-            {m.description && <SkeletonText className="mt-0.5 type-subheadline">{m.description}</SkeletonText>}
-          </div>
-          {/* The room of the chevron, so the lines break where the card's do. */}
-          <span className="w-4 shrink-0" />
+    <PageBars title={t('connect.title')} sections={resources.length > 0 ? [] : [{ rows: 3, icon: 'md' }]}>
+      {resources.length > 0 && (
+        <div aria-hidden data-cards-skeleton>
+          <p className="-mt-3 mb-6 px-1 type-subheadline">
+            <SkeletonText>{t(app.connect.placeholderIntroKey ?? 'connect.intro')}</SkeletonText>
+          </p>
+          {resources.map((m, i) => (
+            <div key={m.id} className={cn('flex items-start gap-3 rounded-lg bg-surface-1 px-4 pt-4 pb-3.5', i > 0 && 'mt-6')}>
+              <Skeleton className="size-11 shrink-0 rounded-md" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <SkeletonText className="w-fit pt-0.5 type-headline">{m.title ?? m.name}</SkeletonText>
+                {m.description && <SkeletonText className="mt-0.5 type-subheadline">{m.description}</SkeletonText>}
+              </div>
+              {/* The room of the chevron, so the lines break where the card's do. */}
+              <span className="w-4 shrink-0" />
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
+      )}
+    </PageBars>
   )
 }
 
@@ -281,7 +275,6 @@ function ServiceCard({
   owner,
   meId,
   connections,
-  connectionsLoading,
   open,
   onToggle,
   onOpened,
@@ -293,7 +286,6 @@ function ServiceCard({
   owner: boolean
   meId: string
   connections: Connection[]
-  connectionsLoading: boolean
   /** a collapsible card's state; undefined: the card is not collapsible and shows everything */
   open: boolean | undefined
   onToggle: () => void
@@ -371,7 +363,7 @@ function ServiceCard({
       <p className="mt-2.5 px-1 type-footnote text-label-2">{t(off ?? slots.hintKey?.(m, owner) ?? (phoneDevice ? 'connect.hint.phone' : 'connect.hint'))}</p>
     </div>
   )
-  const list = <Connections resource={m} connections={connections} loading={connectionsLoading} owner={owner} meId={meId} />
+  const list = <Connections resource={m} connections={connections} owner={owner} meId={meId} />
 
   // A collapsible card's header toggles it on a click anywhere but on a control a slot put there. The name is the
   // header's button (keyboard, screen readers), and its focus ring outlines the whole header.
@@ -442,7 +434,7 @@ function ServiceCard({
                 </>
               ) : (
                 <>
-                  <BlockHeader open={blockOpen} id={blockId} connections={connections} loading={connectionsLoading} onToggle={onBlockToggle} />
+                  <BlockHeader open={blockOpen} id={blockId} connections={connections} onToggle={onBlockToggle} />
                   <Collapse open={blockOpen} id={blockId}>
                     <CardDivider />
                     {assistants}
@@ -492,7 +484,7 @@ function Collapse({ open, id, onOpened, children }: { open: boolean | undefined;
  * BlockHeader is the header of a card's collapsible connect block: a button (aria-expanded) with the block's title and
  * a one-line summary of who is connected, which is always there, open or closed.
  */
-function BlockHeader({ open, id, connections, loading, onToggle }: { open: boolean; id: string; connections: Connection[]; loading: boolean; onToggle: () => void }) {
+function BlockHeader({ open, id, connections, onToggle }: { open: boolean; id: string; connections: Connection[]; onToggle: () => void }) {
   const { t } = useTranslation()
   const lang = useLang()
   // One name per assistant, however many connections it has; a legacy Site key is named alike for all.
@@ -507,11 +499,9 @@ function BlockHeader({ open, id, connections, loading, onToggle }: { open: boole
     >
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="type-subheadline font-semibold">{t('connect.block')}</span>
-        {!loading && (
-          <span className="type-footnote text-label-2">
-            {names.length === 0 ? t('connect.summary.none') : t('connect.summary.some', { names: new Intl.ListFormat(lang, { type: 'conjunction', style: 'narrow' }).format(names) })}
-          </span>
-        )}
+        <span className="type-footnote text-label-2">
+          {names.length === 0 ? t('connect.summary.none') : t('connect.summary.some', { names: new Intl.ListFormat(lang, { type: 'conjunction', style: 'narrow' }).format(names) })}
+        </span>
       </span>
       <motion.span aria-hidden className="flex shrink-0 text-label-3" initial={false} animate={{ rotate: open ? 180 : 0 }} transition={spring.smooth}>
         <ChevronDown className="size-4" strokeWidth={2.5} />
@@ -531,7 +521,7 @@ const connId = (c: Connection) => c.grant_id || c.id || ''
 /** A legacy key of a ChatGPT Site: listed with the connections, revoked by the owner. */
 const isSite = (c: Connection) => c.assistant === 'site'
 
-function Connections({ resource: m, connections, loading, owner, meId }: { resource: Resource; connections: Connection[]; loading: boolean; owner: boolean; meId: string }) {
+function Connections({ resource: m, connections, owner, meId }: { resource: Resource; connections: Connection[]; owner: boolean; meId: string }) {
   const { t } = useTranslation()
   const lang = useLang()
   const now = useNow()
@@ -555,7 +545,6 @@ function Connections({ resource: m, connections, loading, owner, meId }: { resou
     },
     onError: (err) => toast(errorText(err, t), 'warning'),
   })
-  if (loading) return <SkeletonRows rows={1} bare />
   const site = revoking && isSite(revoking)
   return (
     <>
@@ -572,7 +561,6 @@ function Connections({ resource: m, connections, loading, owner, meId }: { resou
             return (
               <motion.div
                 key={connId(c)}
-                layout
                 initial={{ opacity: 0, height: 0 }}
                 animate={{ opacity: 1, height: 'auto' }}
                 exit={{ opacity: 0, height: 0 }}

@@ -4,6 +4,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react'
 import type { AppLinks } from '../lib/applinks'
+import type { Screens } from '../lib/screen'
 import type { Account, ConsentResource, Me, PermissionInfo } from '../lib/types'
 
 /** A tab of the shell: the tab bar on phones, the sidebar on desktop. */
@@ -96,12 +97,11 @@ export interface ConnectSlots {
   extra?: (account: Account) => ExtraCard | undefined
   /**
    * `extra` as a hook, for a card that needs data of the application's own (react-query, a store): it is called on every
-   * render of the connect page, always (the option never changes), with the account once it has loaded and `undefined`
-   * before; return undefined for no card. It takes the place of `extra`: with both, this one is used. The page
-   * re-renders whenever the hook does. Return `'pending'` while the card's own data is still on its way: the page then
-   * keeps its placeholder, so the list, its sub-text and the card arrive together (cap that wait in the hook).
+   * render of the connect page, always (the option never changes), with the account; return undefined for no card. It
+   * takes the place of `extra`: with both, this one is used. Name its data in RouteOptions.reads.connect, and the card
+   * comes together with the list.
    */
-  useExtra?: (account: Account | undefined) => ExtraCard | 'pending' | undefined
+  useExtra?: (account: Account | undefined) => ExtraCard | undefined
   /**
    * the name of a resource the account does not list (the `extra` card's, say), for the places that name a connection's
    * resource: the connections of the recovery notice and of a member's sheet, and the revoke confirmation. Asked after
@@ -126,11 +126,6 @@ export interface ConnectSlots {
    * always shown, as before. Independent of `collapsible`.
    */
   collapsibleConnect?: boolean
-  /**
-   * how long the page waits before it shows its placeholder, in ms, asked once when the page opens: 0 for an application
-   * whose loader (RouteOptions.loaders) has already held the old page; default SKELETON_DELAY_MS
-   */
-  placeholderDelay?: () => number
   /** the i18n key of the line under the title whose room the placeholder takes (the one the page most likely gets) */
   placeholderIntroKey?: string
   /** the empty page: another text key and an action (a multi-module hub: the superadmin's "Install a module") */
@@ -187,10 +182,10 @@ export interface AppSlots {
   appLinks: AppLinks | null
   /** called as a hook by every Avatar: a person's own colour, or undefined for the tile colour picked from the id */
   usePersonColor: () => (id: string) => PersonColor | undefined
-  /** warms the page at a path on intent (a tab hovered, pressed or focused); null without the option */
-  prefetch: ((to: string) => void) | null
-  /** called after a sign-in with the path the person goes to, before the sign-in page leaves (AppOptions.prepare) */
-  prepare: ((to: string) => Promise<unknown>) | null
+  /** reads the page at a path ahead (lib/screen.ts Screens); outside <GatekeeperApp> it does nothing */
+  warm: Screens['warm']
+  /** ends when the page at a path can be drawn whole: what the sign-in page waits for */
+  ready: Screens['ready']
 }
 
 /** PersonColor is a person's avatar fill: any CSS colour, one for light and one for dark mode. */

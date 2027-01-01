@@ -1,13 +1,12 @@
-import { motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PasskeyButton } from '../../components/passkey'
+import { Skeleton } from '../../components/ui/feedback'
 import { AppIcon } from '../../components/ui/tile'
 import { isApiError, isOffline } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { useNow } from '../../lib/hooks'
-import { spring } from '../../lib/motion'
 import { ceremonyError, signIn, webauthnSupported } from '../../lib/passkeys'
 import { passkeyKind } from '../../lib/platform'
 
@@ -69,13 +68,13 @@ export function SignInPanel({ title, subtitle, onSignedIn, footnote }: { title: 
       <Halo>
         <AppIcon size={72} />
       </Halo>
-      <Rise delay={0.06}>
+      <div>
         <h1 className="mt-6 type-title-1 text-balance">{title}</h1>
-      </Rise>
-      <Rise delay={0.12}>
+      </div>
+      <div>
         <p className="mt-1.5 type-callout text-balance text-label-2">{subtitle ?? t(`login.subtitle.${kind}`)}</p>
-      </Rise>
-      <Rise delay={0.18} className="mt-10 flex w-full flex-col items-center">
+      </div>
+      <div className="mt-10 flex w-full flex-col items-center">
         {webauthnSupported() ? (
           <>
             <PasskeyButton onClick={() => void login()} loading={state === 'waiting'} disabled={limited} autoFocus>
@@ -91,39 +90,30 @@ export function SignInPanel({ title, subtitle, onSignedIn, footnote }: { title: 
         ) : (
           <p className="type-body text-label-2">{t('login.unsupported')}</p>
         )}
-      </Rise>
+      </div>
     </div>
   )
 }
 
-/** Halo springs its child in over a soft accent glow, like the hero of an iOS setup screen. */
+/** Halo is its child over a soft accent glow, like the hero of an iOS setup screen. */
 export function Halo({ children, tone = 'accent' }: { children: ReactNode; tone?: 'accent' | 'success' | 'warning' }) {
   return (
     <span className="relative inline-flex items-center justify-center">
-      <motion.span
-        aria-hidden
-        className={cn('fh-halo pointer-events-none absolute size-[220px] rounded-full', `fh-halo-${tone}`)}
-        initial={{ opacity: 0, scale: 0.6 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.9, ease: 'easeOut' }}
-      />
-      <motion.span className="relative inline-flex" initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={spring.success}>
-        {children}
-      </motion.span>
+      <span aria-hidden className={cn('fh-halo pointer-events-none absolute size-[220px] rounded-full', `fh-halo-${tone}`)} />
+      <span className="relative inline-flex">{children}</span>
     </span>
   )
 }
 
-/** Rise fades its content up a few pixels after a short delay: titles and buttons arrive in sequence. */
-export function Rise({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
+/** HeroBars stands in for a page that is one question in the middle: the icon, a title, a line and the button. */
+export function HeroBars() {
   return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ ...spring.smooth, delay }}
-    >
-      {children}
-    </motion.div>
+    <main aria-busy="true" className="flex min-h-dvh flex-col items-center justify-center px-6 pb-[12vh]">
+      <Skeleton className="size-[72px] rounded-lg" />
+      <Skeleton className="mt-8 h-6 w-44" />
+      <Skeleton className="mt-4 h-3.5 w-60" />
+      <Skeleton className="mt-11 h-[50px] w-full max-w-[360px]" />
+      <Skeleton className="mt-6 mb-4 h-2.5 w-56" />
+    </main>
   )
 }

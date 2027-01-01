@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { TriangleAlert } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
@@ -16,6 +15,7 @@ import { quote } from '../../lib/format'
 import { spring } from '../../lib/motion'
 import { qk, useAccount, useMe } from '../../lib/queries'
 import type { SelfDelete } from '../../lib/types'
+import { useRefresh } from '../shell/Screen'
 
 // "Delete my account" (docs/NATIVE.md, Deleting your own account; people.Options.SelfDelete): offered on /account
 // when GET /api/account carries `self_delete`. The person types their own name and confirms with a passkey; their
@@ -33,8 +33,8 @@ export function LeaveSheet({ open, onClose }: { open: boolean; onClose: () => vo
 
 function LeaveFlow({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
+  const refresh = useRefresh()
   const lang = useLang()
-  const qc = useQueryClient()
   const navigate = useNavigate()
   const { withStepUp } = useStepUp()
   const me = useMe().data
@@ -61,7 +61,7 @@ function LeaveFlow({ onClose }: { onClose: () => void }) {
     } catch (err) {
       if (isApiError(err, 'last_owner') || isApiError(err, 'superadmin')) {
         setRefused(err.code as SelfDelete)
-        void qc.invalidateQueries({ queryKey: qk.account })
+        void refresh(qk.account)
       } else setError(errorText(err, t))
     } finally {
       setBusy(false)

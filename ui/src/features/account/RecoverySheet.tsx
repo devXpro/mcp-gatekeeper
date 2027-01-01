@@ -1,6 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { CircleCheck, Clock, Hand, History, KeyRound, type LucideIcon } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { TimedLink } from '../../components/invite'
@@ -13,11 +11,12 @@ import { cn } from '../../lib/cn'
 import { errorText } from '../../lib/errors'
 import { fmtRelative } from '../../lib/format'
 import { useSticky } from '../../lib/hooks'
-import { fade } from '../../lib/motion'
 import { qk } from '../../lib/queries'
 import { toast } from '../../lib/toast'
 import type { CreatedRecovery, RecoveryLink } from '../../lib/types'
 import { shownName } from '../../lib/names'
+import { useRefresh } from '../shell/Screen'
+import { loadQR } from '../../components/qr'
 
 // «Восстановить доступ» (docs/NATIVE.md, Recovery links): an owner for a person of their account (a member, or a
 // co-owner), the superadmin for an owner of any account. The sheet spells out what happens first, then makes the link
@@ -50,7 +49,7 @@ export function RecoverySheet({ target, onClose }: { target: RecoveryTarget | un
 function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: () => void }) {
   const { t } = useTranslation()
   const lang = useLang()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const { withStepUp } = useStepUp()
   const [created, setCreated] = useState<CreatedRecovery>()
   const [busy, setBusy] = useState(false)
@@ -61,14 +60,16 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
     setBusy(true)
     setError(undefined)
     try {
-      const res = await withStepUp(() => api.post<CreatedRecovery>(path(target.scope, target.person.id), {}), t('stepup.action.recovery', { name }))
-      if (res) setCreated(res)
+      const res = await withStepUp(() => Promise.all([api.post<CreatedRecovery>(path(target.scope, target.person.id), {}), loadQR()]).then(([x]) => x), t('stepup.action.recovery', { name }))
+      if (!res) return
+      await refresh(listKey(target.scope))
+      setCreated(res)
     } catch (err) {
       // 403 recovery_refused: the chain does not allow it (error.recovery_refused says why); never retried.
       setError(errorText(err, t))
+      void refresh(listKey(target.scope))
     } finally {
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: listKey(target.scope) })
     }
   }
 
@@ -76,20 +77,21 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
     setBusy(true)
     try {
       await revokeRecovery(target.scope, target.person.id)
-      toast(t('recovery.revoked'))
       onClose()
+      await refresh(listKey(target.scope))
+      toast(t('recovery.revoked'))
     } catch (err) {
       setError(errorText(err, t))
+      void refresh(listKey(target.scope))
     } finally {
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: listKey(target.scope) })
     }
   }
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
+    <>
       {created ? (
-        <motion.div key="link" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t('recovery.ready', { name })}</p>
           <TimedLink
             url={created.url}
@@ -114,9 +116,9 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
               </Button>
             </div>
           </SheetFooter>
-        </motion.div>
+        </div>
       ) : (
-        <motion.div key="explain" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <p className="px-1 type-callout">{t('recovery.text', { name })}</p>
           <RecoveryConsequences name={name} side="issuer" className="mt-4" />
           {target.live && (
@@ -141,9 +143,9 @@ function RecoveryFlow({ target, onClose }: { target: RecoveryTarget; onClose: ()
               )}
             </div>
           </SheetFooter>
-        </motion.div>
+        </div>
       )}
-    </AnimatePresence>
+    </>
   )
 }
 
@@ -159,18 +161,19 @@ async function revokeRecovery(scope: RecoveryTarget['scope'], id: string) {
 /** RevokeRecoveryButton is the «Отозвать» capsule of a row that shows a live recovery link. */
 export function RevokeRecoveryButton({ scope, person }: { scope: RecoveryTarget['scope']; person: { id: string; name: string } }) {
   const { t } = useTranslation()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const [busy, setBusy] = useState(false)
   const revoke = async () => {
     setBusy(true)
     try {
       await revokeRecovery(scope, person.id)
+      await refresh(listKey(scope))
       toast(t('recovery.revoked'))
     } catch (err) {
       toast(errorText(err, t), 'warning')
+      void refresh(listKey(scope))
     } finally {
       setBusy(false)
-      void qc.invalidateQueries({ queryKey: listKey(scope) })
     }
   }
   return (

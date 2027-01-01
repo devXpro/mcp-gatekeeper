@@ -17,7 +17,7 @@ export default tseslint.config(
       // Providers export their hook next to them; Vite reloads those modules fully, which is fine.
       'react-refresh/only-export-components': [
         'error',
-        { allowConstantExport: true, allowExportNames: ['useStepUp', 'usePageTitleRef', 'useLogout', 'useApp'] },
+        { allowConstantExport: true, allowExportNames: ['useStepUp', 'usePageTitleRef', 'useLogout', 'useApp', 'useRefresh', 'FrameReads', 'UnnamedReads', 'screenRoute', 'barsOf', 'loadQR', 'tokenReads'] },
       ],
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
       '@typescript-eslint/consistent-type-imports': 'error',

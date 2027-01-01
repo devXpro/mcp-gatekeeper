@@ -4,9 +4,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../../app/context'
 import { Button } from '../../components/ui/button'
-import { EmptyState, ErrorState, Skeleton, SuccessCheck } from '../../components/ui/feedback'
+import { EmptyState, ErrorState, SuccessCheck } from '../../components/ui/feedback'
 import { AppIcon } from '../../components/ui/tile'
-import { Halo, Rise, SignInPanel } from '../auth/SignIn'
+import { Halo, SignInPanel } from '../auth/SignIn'
 import { StepUpProvider, useStepUp } from '../auth/stepup'
 import { OfflineScreen } from '../shell/AppShell'
 import { useLang } from '../../i18n'
@@ -43,7 +43,7 @@ export function ConnectAppPage() {
     if (window.location.hash) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
   }, [])
 
-  let body: ReactNode
+  let body: ReactNode = null
   if (typeof params !== 'object') {
     body = <Problem title={t('appconnect.broken.title')} text={t('appconnect.broken.text')} />
   } else if (!appLinks?.scheme) {
@@ -64,15 +64,13 @@ export function ConnectAppPage() {
       </Centered>
     )
   } else if (me.error && isOffline(me.error)) {
-    return <OfflineScreen onRetry={() => void me.refetch()} />
+    return <OfflineScreen onRetry={() => me.refetch()} />
   } else if (me.error) {
     body = (
       <Centered>
-        <ErrorState text={errorText(me.error, t)} onRetry={() => void me.refetch()} />
+        <ErrorState text={errorText(me.error, t)} onRetry={() => me.refetch()} />
       </Centered>
     )
-  } else {
-    body = <Loading />
   }
   return <div className="min-h-dvh">{body}</div>
 }
@@ -81,16 +79,6 @@ function Centered({ children }: { children: ReactNode }) {
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center px-6 pt-[env(safe-area-inset-top)] pb-[max(12vh,env(safe-area-inset-bottom))]">
       {children}
-    </main>
-  )
-}
-
-function Loading() {
-  return (
-    <main aria-busy="true" className="mx-auto flex max-w-[480px] flex-col items-center px-6 pt-[calc(56px+env(safe-area-inset-top))]">
-      <Skeleton className="size-[88px] rounded-lg" />
-      <Skeleton className="mt-8 h-7 w-64" />
-      <Skeleton className="mt-3 h-4 w-48" />
     </main>
   )
 }
@@ -195,14 +183,14 @@ function Consent({ params, scheme, signOut, onAnswered }: ConsentProps) {
           <Halo tone={phase === 'approved' ? 'success' : 'accent'}>
             {phase === 'approved' ? <SuccessCheck size={72} /> : <Smartphone aria-hidden className="size-16 text-label-2" strokeWidth={1.5} />}
           </Halo>
-          <Rise delay={0.2}>
+          <div>
             <h1 className="mt-8 type-title-1">{t(phase === 'approved' ? 'appconnect.done.title' : 'appconnect.cancelled.title')}</h1>
-          </Rise>
-          <Rise delay={0.28}>
+          </div>
+          <div>
             <p role="status" className="mt-3 type-callout text-balance text-label-2">
               {t('appconnect.done.text')}
             </p>
-          </Rise>
+          </div>
         </div>
       </Centered>
     )
@@ -215,35 +203,35 @@ function Consent({ params, scheme, signOut, onAnswered }: ConsentProps) {
         <Halo>
           <AppIcon size={88} />
         </Halo>
-        <Rise delay={0.08}>
+        <div>
           <h1 className="mt-8 type-title-2 text-balance">{app ? t('appconnect.title', { app }) : t('appconnect.title.neutral')}</h1>
-        </Rise>
-        <Rise delay={0.1}>
+        </div>
+        <div>
           <p className="mt-2 type-callout text-label-2">{t('appconnect.hub', { host: ltr(host, lang) })}</p>
-        </Rise>
+        </div>
         {me && (
-          <Rise delay={0.12}>
+          <div>
             <p className="mt-2 type-headline text-balance">{t('consent.subtitle', { family: quote(me.account.name, lang), name: me.person.name })}</p>
-          </Rise>
+          </div>
         )}
-        <Rise delay={0.16}>
+        <div>
           <p className="prose-ru mt-3 type-callout text-balance text-label-2">
             {t('appconnect.text', { passkeys: quote(t('passkeys.title'), lang), sessions: quote(t('sessions.list.title'), lang) })}
           </p>
-        </Rise>
-        <Rise delay={0.19}>
+        </div>
+        <div>
           <p className="mt-3 type-callout font-semibold text-balance text-warning-text">
             {app ? t('appconnect.warning', { app, cancel: quote(t('common.cancel'), lang) }) : t('appconnect.warning.neutral', { cancel: quote(t('common.cancel'), lang) })}
           </p>
-        </Rise>
-        <Rise delay={0.22} className="mt-8 flex w-full flex-col gap-2">
+        </div>
+        <div className="mt-8 flex w-full flex-col gap-2">
           <Button variant="filled" size="lg" loading={busy} onClick={() => void approve()}>
             {t('appconnect.approve')}
           </Button>
           <Button variant="plain" size="lg" disabled={busy} onClick={cancel}>
             {t('common.cancel')}
           </Button>
-        </Rise>
+        </div>
         {error && (
           <p role="alert" className="mt-4 type-footnote text-balance text-danger-text">
             {error}

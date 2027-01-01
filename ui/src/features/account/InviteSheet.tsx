@@ -1,5 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
-import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useApp } from '../../app/context'
@@ -14,11 +12,12 @@ import { permissionIds, termEnd, type PermissionChoice, type TermChoice } from '
 import { api } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { quote } from '../../lib/format'
-import { fade } from '../../lib/motion'
 import { qk, useAccount, useMe } from '../../lib/queries'
 import type { CreatedInvite, InviteBody, Role } from '../../lib/types'
 import { nameError } from '../../lib/names'
 import { PermissionPicker, TermPicker } from './AccessPickers'
+import { useRefresh } from '../shell/Screen'
+import { loadQR } from '../../components/qr'
 
 // Invite someone into the family (owner, step-up): their name, then the one-time link. With the
 // application's permission catalog the sheet also asks what they may use and for how long (ui/README.md, People's access); with
@@ -42,8 +41,8 @@ interface Errors {
 
 function InviteFlow({ onDone }: { onDone: () => void }) {
   const { t } = useTranslation()
+  const refresh = useRefresh()
   const lang = useLang()
-  const qc = useQueryClient()
   const { withStepUp } = useStepUp()
   const app = useApp()
   const catalog = app.usePermissions()
@@ -77,10 +76,10 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
     setBusy(true)
     setErrors({})
     try {
-      const inv = await withStepUp(() => api.post<CreatedInvite>('/account/invites', body), t('stepup.action.invite'))
+      const inv = await withStepUp(() => Promise.all([api.post<CreatedInvite>('/account/invites', body), loadQR()]).then(([x]) => x), t('stepup.action.invite'))
       if (inv) {
+        await refresh(qk.account)
         setCreated(inv)
-        void qc.invalidateQueries({ queryKey: qk.account })
       }
     } catch (err) {
       // Without the pickers the name field carries every error, as it always did.
@@ -91,9 +90,9 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
+    <>
       {created ? (
-        <motion.div key="link" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={fade.fast}>
+        <div>
           <p className="mb-5 px-1 text-center type-subheadline text-label-2">{t('invite.ready', { name: name.trim() })}</p>
           <InviteLink url={created.url} expiresAt={created.expires_at} shareText={t('invite.share_text', { family: quote(family, lang) })} />
           <SheetFooter>
@@ -101,16 +100,12 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
               {t('common.done')}
             </Button>
           </SheetFooter>
-        </motion.div>
+        </div>
       ) : (
-        <motion.form
+        <form
           key="name"
           id="invite-form"
           noValidate
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={fade.fast}
           onSubmit={(e) => {
             e.preventDefault()
             void create()
@@ -157,8 +152,8 @@ function InviteFlow({ onDone }: { onDone: () => void }) {
               {t('invite.create')}
             </Button>
           </SheetFooter>
-        </motion.form>
+        </form>
       )}
-    </AnimatePresence>
+    </>
   )
 }

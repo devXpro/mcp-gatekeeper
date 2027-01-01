@@ -1,6 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
 import { motion, useMotionValue, useScroll, useTransform, type MotionValue } from 'motion/react'
-import { createContext, useContext, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router'
 import { DirectionContext } from '../features/shell/direction'
@@ -48,6 +48,8 @@ export function Page({
   trailing,
   children,
   largeTitle = true,
+  inlineTitle = false,
+  busy,
   className,
 }: {
   title: string
@@ -56,28 +58,27 @@ export function Page({
   children: ReactNode
   /** false when the page brings its own header and registers its title with usePageTitleRef */
   largeTitle?: boolean
+  /** the page has no large title: its title stands in the nav bar from the first frame */
+  inlineTitle?: boolean
+  /** a placeholder: the page is still on its way */
+  busy?: boolean
   className?: string
 }) {
   const dir = useContext(DirectionContext)
   const titleRef = useRef<HTMLElement>(null)
   const barRef = useRef<HTMLDivElement>(null)
   const { scrollY } = useScroll()
-  const inline = useMotionValue(0)
+  const inline = useMotionValue(inlineTitle ? 1 : 0)
   // On phones the back title gives way to the inline title (they would collide); wider bars keep both.
-  const backLabel = useMotionValue(1)
+  const backLabel = useMotionValue(inlineTitle && window.innerWidth < 768 ? 0 : 1)
   const hairline = useTransform(scrollY, [0, 8], [0, 1])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const update = () => {
       const title = titleRef.current
       const bar = barRef.current
-      if (!title || !bar) {
-        inline.set(0)
-        backLabel.set(1)
-        return
-      }
-      const gap = bar.getBoundingClientRect().bottom - title.getBoundingClientRect().bottom
-      const v = Math.min(1, Math.max(0, (gap + 8) / 14))
+      const gap = title && bar ? bar.getBoundingClientRect().bottom - title.getBoundingClientRect().bottom : -Infinity
+      const v = inlineTitle ? 1 : Math.min(1, Math.max(0, (gap + 8) / 14))
       inline.set(v)
       backLabel.set(window.innerWidth < 768 ? 1 - v : 1)
     }
@@ -88,7 +89,7 @@ export function Page({
       off()
       window.removeEventListener('resize', update)
     }
-  }, [scrollY, inline, backLabel])
+  }, [scrollY, inline, backLabel, inlineTitle])
 
   return (
     <TitleRefContext.Provider value={titleRef}>
@@ -112,6 +113,7 @@ export function Page({
       </header>
       <motion.main
         id="main"
+        aria-busy={busy || undefined}
         custom={dir}
         variants={pageVariants}
         className={cn(

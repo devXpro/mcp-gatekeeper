@@ -8,7 +8,7 @@ import { Page } from '../../components/page'
 import { Rich } from '../../components/rich'
 import { Button } from '../../components/ui/button'
 import { TextField } from '../../components/ui/controls'
-import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { ErrorState } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { useStepUp } from '../auth/stepup'
 import { useLang } from '../../i18n'
@@ -17,6 +17,7 @@ import { errorText } from '../../lib/errors'
 import { quote } from '../../lib/format'
 import { spring } from '../../lib/motion'
 import { useAccount, useMe } from '../../lib/queries'
+import { useRefresh } from '../shell/Screen'
 
 // «Удалить всё»: the owner types the family's name and confirms with a
 // passkey; the application erases its data (a multi-module hub: every module erases the family), then the gatekeeper does. A
@@ -30,6 +31,7 @@ export function DeletePage() {
   const { withStepUp } = useStepUp()
   const me = useMe().data
   const account = useAccount()
+  const refresh = useRefresh()
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState<{ module?: string; text: string }>()
@@ -43,17 +45,10 @@ export function DeletePage() {
       </Page>
     )
   }
-  if (account.error && !a) {
-    return (
-      <Page title={t('account.delete')} back={back}>
-        <ErrorState text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
-      </Page>
-    )
-  }
   if (!a) {
     return (
       <Page title={t('account.delete')} back={back}>
-        <SkeletonRows rows={3} />
+        {account.error && <ErrorState text={errorText(account.error, t)} onRetry={() => refresh()} />}
       </Page>
     )
   }

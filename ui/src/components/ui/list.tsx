@@ -1,7 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
-import { Link } from 'react-router'
 import { cn } from '../../lib/cn'
+import { LIT, WarmLink } from './link'
+import { Spinner } from './spinner'
 import { useSurface } from './surface'
 
 // Grouped lists: a Section is an optional header, a rounded card of Rows, and an optional footer.
@@ -56,6 +57,8 @@ export interface RowProps {
   leading?: ReactNode
   trailing?: ReactNode
   chevron?: boolean
+  /** the tap is being answered: the row stays lit, and a spinner takes the chevron's place */
+  waiting?: boolean
   to?: string
   onClick?: () => void
   destructive?: boolean
@@ -81,6 +84,7 @@ export function Row({
   leading,
   trailing,
   chevron,
+  waiting,
   to,
   onClick,
   destructive,
@@ -113,7 +117,8 @@ export function Row({
         {subtitle && <span className={cn('type-subheadline text-label-2', subtitleLines === 1 ? 'truncate' : subtitleLines === 2 && 'line-clamp-2')}>{subtitle}</span>}
       </span>
       {trailing && <span className="flex max-w-[62%] min-w-0 shrink-0 items-center justify-end gap-2 type-body text-label-2">{trailing}</span>}
-      {chevron && <ChevronRight aria-hidden className="size-4 shrink-0 text-label-3 rtl:-scale-x-100" strokeWidth={2.5} />}
+      {chevron && !waiting && <ChevronRight aria-hidden className="size-4 shrink-0 text-label-3 rtl:-scale-x-100" strokeWidth={2.5} />}
+      {waiting && <Spinner size="sm" />}
     </>
   )
   const classes = cn(
@@ -122,18 +127,19 @@ export function Row({
     iconInset && '[--row-inset:60px]',
     interactive && !disabled && 'transition-colors duration-75 active:bg-[var(--row-pressed)] hover:bg-[color-mix(in_srgb,var(--row-pressed)_45%,transparent)]',
     disabled && 'opacity-40',
+    waiting && LIT,
     className,
   )
   if (to && !disabled) {
     return (
-      <Link to={to} className={classes} {...aria}>
+      <WarmLink to={to} className={classes} {...aria}>
         {body}
-      </Link>
+      </WarmLink>
     )
   }
   if (onClick) {
     return (
-      <button type="button" onClick={onClick} disabled={disabled} className={classes} {...aria}>
+      <button type="button" onClick={onClick} disabled={disabled} aria-busy={waiting || undefined} className={classes} {...aria}>
         {body}
       </button>
     )

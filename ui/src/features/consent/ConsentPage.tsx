@@ -1,4 +1,3 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Clock, Eye, Layers, Link2, MonitorSmartphone, PencilLine, ShieldAlert, ShieldOff, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -10,7 +9,7 @@ import { Button, ButtonLink } from '../../components/ui/button'
 import { EmptyState, ErrorState, Skeleton } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { Spinner } from '../../components/ui/spinner'
-import { Halo, Rise, SignInPanel } from '../auth/SignIn'
+import { Halo, SignInPanel } from '../auth/SignIn'
 import { StepUpProvider, useStepUp } from '../auth/stepup'
 import { OfflineScreen } from '../shell/AppShell'
 import { useLang } from '../../i18n'
@@ -20,10 +19,12 @@ import { cn } from '../../lib/cn'
 import { isForeignTxn, returnable } from '../../lib/consent'
 import { errorText } from '../../lib/errors'
 import { ltr, quote } from '../../lib/format'
-import { inlineSign, spring } from '../../lib/motion'
+import { spring } from '../../lib/motion'
 import { qk, useMe, useTxn } from '../../lib/queries'
 import type { ConsentTool, ConsentTxn, Redirect } from '../../lib/types'
 import { shownName } from '../../lib/names'
+import { useRefresh } from '../shell/Screen'
+import { BarSections } from '../shell/bars'
 
 // Consent (docs/OAUTH.md, Consent). An assistant sent the person here from its connector window:
 // /oauth/authorize kept a transaction and redirected to /consent?txn=…. Without a session the page signs the person in
@@ -44,7 +45,7 @@ type Gone = 'expired' | 'foreign'
 
 export function ConsentPage() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
+  const refresh = useRefresh()
   const [search] = useSearchParams()
   const txnId = search.get('txn') ?? ''
   const txn = useTxn(txnId)
@@ -65,23 +66,20 @@ export function ConsentPage() {
           title={t('consent.signin.title')}
           subtitle={t('consent.signin.text')}
           footnote={t('consent.signin.footnote')}
-          onSignedIn={async () => {
-            await qc.invalidateQueries({ queryKey: qk.me })
-            await qc.resetQueries({ queryKey: qk.txn(txnId) })
-          }}
+          onSignedIn={() => refresh()}
         />
       </Centered>
     )
   } else if (txn.error && isOffline(txn.error)) {
-    return <OfflineScreen onRetry={() => void txn.refetch()} />
+    return <OfflineScreen onRetry={() => refresh()} />
   } else if (txn.error) {
     body = (
       <Centered>
-        <ErrorState text={errorText(txn.error, t)} onRetry={() => void txn.refetch()} />
+        <ErrorState text={errorText(txn.error, t)} onRetry={() => refresh()} />
       </Centered>
     )
   } else if (!txn.data) {
-    body = <Loading />
+    body = null
   } else if ((txn.data.resource.tools ?? []).length === 0) {
     body = <EmptyResource txnId={txnId} assistant={txn.data.assistant} clientName={txn.data.client_name} />
   } else {
@@ -92,7 +90,7 @@ export function ConsentPage() {
         outcome={outcome}
         onOutcome={setOutcome}
         onGone={setGone}
-        onSignedOut={() => void qc.resetQueries({ queryKey: qk.txn(txnId) })}
+        onSignedOut={() => void refresh(qk.txn(txnId))}
       />
     )
   }
@@ -112,9 +110,10 @@ function Centered({ children }: { children: ReactNode }) {
   )
 }
 
-function Loading() {
+/** ConsentBars is the page's placeholder: the two tiles, the question, the lists and the buttons. */
+export function ConsentBars() {
   return (
-    <main aria-busy="true" className="mx-auto flex max-w-[480px] flex-col items-center px-6 pt-[calc(56px+env(safe-area-inset-top))]">
+    <main aria-busy="true" className="mx-auto flex min-h-dvh max-w-[480px] flex-col items-center px-4 pt-[calc(40px+env(safe-area-inset-top))]">
       <div className="flex items-center gap-4">
         <Skeleton className="size-16 rounded-lg" />
         <Skeleton className="size-7 rounded-full" />
@@ -122,7 +121,13 @@ function Loading() {
       </div>
       <Skeleton className="mt-8 h-7 w-64" />
       <Skeleton className="mt-3 h-4 w-48" />
-      <Skeleton className="mt-10 h-40 w-full rounded-lg" />
+      <div className="mt-2 w-full">
+        <BarSections sections={[{ header: true, rows: 4, subtitle: false }, { header: true, rows: 2, subtitle: false }]} />
+      </div>
+      <div className="sticky bottom-0 mt-auto flex w-full flex-col items-center gap-5 bg-canvas pt-3 pb-9">
+        <Skeleton className="h-[50px] w-full" />
+        <Skeleton className="h-3.5 w-16" />
+      </div>
     </main>
   )
 }
@@ -290,9 +295,9 @@ function Consent({
       <main className="mx-auto flex max-w-[480px] flex-col px-4 pt-[calc(40px+env(safe-area-inset-top))] pb-6">
         <div className="flex flex-col items-center text-center">
           <Hero assistant={txn.assistant} resourceId={txn.resource.id} state={outcome?.kind ?? 'ask'} />
-          <AnimatePresence mode="wait" initial={false}>
+          <div className="mt-7">
             {done ? (
-              <motion.div key="done" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={spring.smooth} className="mt-7">
+              <>
                 <h1 className="type-title-2 text-balance">
                   {outcome.kind === 'approved' ? t('consent.approved.title') : t('consent.denied.title')}
                 </h1>
@@ -300,27 +305,23 @@ function Consent({
                   <Spinner size="sm" />
                   {t('consent.returning', { assistant: who })}
                 </p>
-              </motion.div>
+              </>
             ) : (
-              <motion.div key="ask" exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.12 }} className="mt-7">
-                <Rise delay={0.1}>
-                  <h1 className="type-title-2 text-balance">{t('consent.title', { assistant: who, module: quote(txn.resource.name, lang) })}</h1>
-                </Rise>
-                <Rise delay={0.16}>
-                  <p className="mt-2 type-subheadline text-balance text-label-2">
+              <>
+                <h1 className="type-title-2 text-balance">{t('consent.title', { assistant: who, module: quote(txn.resource.name, lang) })}</h1>
+                <p className="mt-2 type-subheadline text-balance text-label-2">
                     {me
                       ? t('consent.subtitle', { family: quote(shownName(txn.account.name, t), lang), name: shownName(me.person.name, t) })
                       : t('consent.subtitle.family', { family: quote(shownName(txn.account.name, t), lang) })}
                   </p>
-                </Rise>
-              </motion.div>
+              </>
             )}
-          </AnimatePresence>
+          </div>
         </div>
 
         <div className={cn('transition-opacity duration-200', done && 'pointer-events-none opacity-40')} aria-hidden={done || undefined}>
           {elsewhere && (
-            <Rise delay={0.2}>
+            <div>
               <div role="alert" className="mt-6 flex gap-3 rounded-lg bg-danger/12 px-4 py-3.5 text-start ring-1 ring-danger/40 ring-inset">
                 <span aria-hidden className="mt-0.5 inline-flex size-[30px] shrink-0 items-center justify-center rounded-sm bg-danger text-white">
                   <ShieldAlert className="size-[18px]" strokeWidth={2.2} />
@@ -330,33 +331,33 @@ function Consent({
                   <p className="mt-0.5 type-footnote text-label">{t('consent.elsewhere.text')}</p>
                 </div>
               </div>
-            </Rise>
+            </div>
           )}
           {description && (
-            <Rise delay={0.22}>
+            <div>
               <p className="mt-6 px-4 text-center type-footnote text-balance text-label-2">{description}</p>
-            </Rise>
+            </div>
           )}
           {grouped && <GroupedTools tools={tools} who={who} rest={txn.resource.name} />}
           {!grouped && reads.length > 0 && (
-            <Rise delay={0.26} className="mt-7">
+            <div className="mt-7">
               <Section header={t('consent.reads', { assistant: who })} className="mt-0" id="consent-reads">
                 {reads.map((tool) => (
                   <ToolRow key={tool.name} tool={tool} />
                 ))}
               </Section>
-            </Rise>
+            </div>
           )}
           {!grouped && writes.length > 0 && (
-            <Rise delay={0.3} className="mt-7">
+            <div className="mt-7">
               <Section header={t('consent.writes', { assistant: who })} footer={t('consent.writes.footer')} className="mt-0" id="consent-writes">
                 {writes.map((tool) => (
                   <ToolRow key={tool.name} tool={tool} />
                 ))}
               </Section>
-            </Rise>
+            </div>
           )}
-          <Rise delay={0.34} className="mt-7">
+          <div className="mt-7">
             <Section className="mt-0" footer={txn.already_granted ? t('consent.already') : t('consent.revoke_hint')}>
               <Row
                 title={t('consent.app')}
@@ -366,7 +367,7 @@ function Consent({
               <Row title={t('consent.family')} trailing={<span className="truncate">{shownName(txn.account.name, t)}</span>} />
               <Row title={t('consent.return_to')} trailing={<span dir="ltr" className="truncate font-mono text-[15px]">{scheme ? `${scheme}:` : txn.redirect_host}</span>} />
             </Section>
-          </Rise>
+          </div>
         </div>
       </main>
       <footer
@@ -449,7 +450,7 @@ function GroupedTools({ tools, who, rest }: { tools: ConsentTool[]; who: string;
   return (
     <>
       {acting.length > 0 && (
-        <Rise delay={0.26}>
+        <div>
           <div role="note" className="mt-6 flex gap-3 rounded-lg bg-accent-tint px-4 py-3.5 text-start">
             <span aria-hidden className="mt-0.5 inline-flex size-[30px] shrink-0 items-center justify-center rounded-sm bg-accent text-white">
               <PencilLine className="size-[18px]" strokeWidth={2.2} />
@@ -461,9 +462,9 @@ function GroupedTools({ tools, who, rest }: { tools: ConsentTool[]; who: string;
               </p>
             </div>
           </div>
-        </Rise>
+        </div>
       )}
-      <Rise delay={0.3} className="mt-7">
+      <div className="mt-7">
         <Section className="mt-0" id="consent-groups">
           {groups.map((g, i) => {
             const writes = g.tools.filter((x) => x.access === 'write').length
@@ -513,7 +514,7 @@ function GroupedTools({ tools, who, rest }: { tools: ConsentTool[]; who: string;
             )
           })}
         </Section>
-      </Rise>
+      </div>
     </>
   )
 }
@@ -547,29 +548,24 @@ function ToolRow({ tool }: { tool: ConsentTool }) {
 }
 
 /**
- * Hero is the assistant and the resource side by side: they spring in from the sides while the link between them
- * draws; Allow turns the link into a green check, Deny into a gray cross (one-shot, nothing loops).
+ * Hero is the assistant and the resource side by side with the link between them; Allow turns the link into a green
+ * check, Deny into a gray cross.
  */
 function Hero({ assistant, resourceId, state }: { assistant: string; resourceId: string; state: 'ask' | 'approved' | 'denied' }) {
   const { ResourceTile } = useApp()
   return (
     <Halo tone={state === 'approved' ? 'success' : 'accent'}>
       <span className="flex items-center">
-        <motion.span initial={{ x: 18 * inlineSign(), opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
-          <AssistantTile assistant={assistant} size="lg" />
-        </motion.span>
+        <AssistantTile assistant={assistant} size="lg" />
         <span className="relative mx-1 inline-flex h-16 w-[76px] items-center justify-center">
           <svg aria-hidden viewBox="0 0 76 4" className="absolute inset-x-0 top-1/2 h-1 w-full -translate-y-1/2 overflow-visible rtl:-scale-x-100">
-            <motion.path
+            <path
               d="M4 2 H72"
               stroke="currentColor"
               strokeWidth={2.5}
               strokeLinecap="round"
               strokeDasharray="1 7"
               className={state === 'approved' ? 'text-success' : 'text-label-3'}
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.5, ease: 'easeOut', delay: 0.15 }}
             />
           </svg>
           {/* Plain AnimatePresence: "popLayout" would inject a <style> element, which the CSP refuses. */}
@@ -585,7 +581,7 @@ function Hero({ assistant, resourceId, state }: { assistant: string; resourceId:
               initial={{ scale: 0.4, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.4, opacity: 0 }}
-              transition={{ ...spring.success, delay: state === 'ask' ? 0.35 : 0 }}
+              transition={spring.success}
             >
               {state === 'approved' ? (
                 <Check className="size-[18px]" strokeWidth={3} />
@@ -598,9 +594,7 @@ function Hero({ assistant, resourceId, state }: { assistant: string; resourceId:
           </AnimatePresence>
           </span>
         </span>
-        <motion.span initial={{ x: -18 * inlineSign(), opacity: 0, scale: 0.9 }} animate={{ x: 0, opacity: 1, scale: 1 }} transition={spring.success}>
-          <ResourceTile id={resourceId} size="lg" />
-        </motion.span>
+        <ResourceTile id={resourceId} size="lg" />
       </span>
     </Halo>
   )

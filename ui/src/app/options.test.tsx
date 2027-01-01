@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
+import { nothing } from '../lib/screen'
 import userEvent from '@testing-library/user-event'
 import { ShieldHalf, Smartphone } from 'lucide-react'
 import { useEffect } from 'react'
@@ -87,8 +88,8 @@ describe('indexRoute', () => {
   it('puts the application’s page at "/" inside the shell, whatever the other routes', async () => {
     serve(owner)
     renderAt('/', {
-      indexRoute: { element: <p>app home</p>, handle: { page: 'home', tab: 'home', depth: 0 } },
-      routes: [{ path: '*', element: <p>catch-all</p>, handle: { page: 'x', depth: 0 } }],
+      indexRoute: { element: <p>app home</p>, handle: { page: 'home', tab: 'home', depth: 0, reads: nothing } },
+      routes: [{ path: '*', element: <p>catch-all</p>, handle: { page: 'x', depth: 0, reads: nothing } }],
     })
     expect(await screen.findByText('app home')).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')

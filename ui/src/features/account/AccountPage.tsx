@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Page } from '../../components/page'
-import { ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { ErrorState } from '../../components/ui/feedback'
 import { Row, RowValue, Section } from '../../components/ui/list'
 import { ActionSheet } from '../../components/ui/sheet'
 import { Avatar, IconTile } from '../../components/ui/tile'
@@ -12,14 +12,16 @@ import { useApp } from '../../app/context'
 import { features } from '../../config'
 import { useStepUp } from '../auth/stepup'
 import { useLogout } from '../shell/AppShell'
+import { PageBars, type BarSection } from '../shell/bars'
+import { useRefresh } from '../shell/Screen'
 import { useLang } from '../../i18n'
 import { hasEnded, isInactive, mayRecover } from '../../lib/access'
 import { api, seg } from '../../lib/api'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useSkeleton, useNow } from '../../lib/hooks'
+import { useNow } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
-import { absent, qk, useAccount, useMe, usePasskeys, useSessions } from '../../lib/queries'
+import { qk, useAccount, useMe, usePasskeys, useSessions } from '../../lib/queries'
 import { useThemePref } from '../../lib/theme'
 import { toast } from '../../lib/toast'
 import type { Account, InviteRow, Member } from '../../lib/types'
@@ -36,6 +38,22 @@ import { RecoverySheet, RevokeRecoveryButton, type RecoveryTarget } from './Reco
 // (people.Options.SelfDelete) and, for the owner, "Delete everything". With recovery links (member rows carry
 // `recovery`) a tap on a person opens their sheet with "Restore access", and a live link shows on the row.
 
+const BARS: BarSection[] = [
+  { rows: 1, icon: 'md' },
+  { header: true, rows: 4, footer: 2 },
+  { header: true, rows: 2, subtitle: false, value: true },
+  { rows: 2, subtitle: false },
+  { header: true, rows: 2, subtitle: false, value: true },
+  { rows: 1, subtitle: false },
+]
+
+/** AccountBars is the page's placeholder; the family's name is known once someone is signed in. */
+export function AccountBars() {
+  const { t } = useTranslation()
+  const name = useMe().data?.account.name
+  return <PageBars title={name === undefined ? t('account.title') : shownName(name, t)} sections={BARS} />
+}
+
 export function AccountPage() {
   const { t } = useTranslation()
   const lang = useLang()
@@ -49,7 +67,7 @@ export function AccountPage() {
   const logout = useLogout()
   const { withStepUp } = useStepUp()
   const now = useNow()
-  const showSkeleton = useSkeleton(account.isPending)
+  const refresh = useRefresh()
   const [inviting, setInviting] = useState(false)
   const [removing, setRemoving] = useState<Member>()
   const [revoking, setRevoking] = useState<InviteRow>()
@@ -79,7 +97,7 @@ export function AccountPage() {
       }, t('stepup.action.remove_member', { name: m.name }))
       if (!done) return
       qc.setQueryData<Account>(qk.account, (x) => x && { ...x, members: (x.members ?? []).filter((p) => p.id !== m.id) })
-      void qc.invalidateQueries({ queryKey: qk.connections })
+      void refresh(qk.connections)
       toast(t('account.member.removed', { name: m.name }))
     } catch (err) {
       toast(errorText(err, t), 'warning')
@@ -115,14 +133,10 @@ export function AccountPage() {
         </Section>
       )}
 
-      {account.error && !a ? (
-        <div className="mt-8">
-          <ErrorState compact text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
-        </div>
-      ) : !a || showSkeleton ? (
-        showSkeleton && (
+      {!a ? (
+        account.error && (
           <div className="mt-8">
-            <SkeletonRows rows={3} />
+            <ErrorState compact text={errorText(account.error, t)} onRetry={() => refresh(qk.account)} />
           </div>
         )
       ) : (
@@ -162,7 +176,7 @@ export function AccountPage() {
                 />
               )
               return (
-                <motion.div key={m.id} layout exit={{ opacity: 0, height: 0 }} transition={spring.smooth} className="fh-row overflow-hidden [--row-inset:60px]">
+                <motion.div key={m.id} exit={{ opacity: 0, height: 0 }} transition={spring.smooth} className="fh-row overflow-hidden [--row-inset:60px]">
                   {live ? (
                     // A live recovery link: «Отозвать» beside the row.
                     <div className="flex items-center">
@@ -190,7 +204,7 @@ export function AccountPage() {
               )
             })}
             {(a.invites ?? []).map((inv) => (
-              <motion.div key={inv.id} layout exit={{ opacity: 0, height: 0 }} transition={spring.smooth} className="fh-row overflow-hidden [--row-inset:60px]">
+              <motion.div key={inv.id} exit={{ opacity: 0, height: 0 }} transition={spring.smooth} className="fh-row overflow-hidden [--row-inset:60px]">
                 <Row
                   iconInset
                   leading={<IconTile icon={MailPlus} color="gray" />}
@@ -226,13 +240,13 @@ export function AccountPage() {
           trailing={<RowValue className="tabular-nums">{passkeys.data?.length}</RowValue>}
           chevron
         />
-        {!absent(sessions.error) && (
+        {sessions.data && (
           <Row
             to="/account/sessions"
             iconInset
             leading={<IconTile icon={MonitorSmartphone} color="blue" />}
             title={t('sessions.list.title')}
-            trailing={<RowValue className="tabular-nums">{sessions.data?.length}</RowValue>}
+            trailing={<RowValue className="tabular-nums">{sessions.data.length}</RowValue>}
             chevron
           />
         )}
