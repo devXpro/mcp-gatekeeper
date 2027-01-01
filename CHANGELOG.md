@@ -6,6 +6,13 @@ API).
 
 ## [Unreleased]
 
+## [0.14.2] - 2027-01-01
+
+### Fixed
+
+- **UI, `/connect#<id>` scrolls to its card again** (the way back from a connect flow): since 0.14.1 the page comes whole,
+  together with the router's scroll restoration, which put it back to the top after the card was scrolled to.
+
 ## [0.14.1] - 2027-01-01
 
 What a stand with a real hub still showed in parts after 0.14.0: the sign-in, "/", the services page and the tab bar.
@@ -779,7 +786,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.1...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.2...HEAD
+[0.14.2]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.1...v0.14.2
 [0.14.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.1...v0.13.0

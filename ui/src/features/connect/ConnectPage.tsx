@@ -174,6 +174,10 @@ export function ConnectPage() {
     scrolledTo.current = target
     settle.current = target
     scrollToTop(cardOf(target))
+    // A page that comes whole mounts together with the router's scroll restoration, which may still put the page back to
+    // the top in this turn: once more right before the frame is painted, so the card is there from the first one.
+    const id = requestAnimationFrame(() => scrollToTop(cardOf(target)))
+    return () => cancelAnimationFrame(id)
   }, [shown, target])
 
   return (
