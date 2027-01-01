@@ -132,7 +132,7 @@ export function Row({
   )
   if (to && !disabled) {
     return (
-      <WarmLink to={to} className={classes} {...aria}>
+      <WarmLink to={to} onClick={onClick} className={classes} {...aria}>
         {body}
       </WarmLink>
     )

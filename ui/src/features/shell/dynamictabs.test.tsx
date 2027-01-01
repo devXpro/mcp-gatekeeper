@@ -158,6 +158,12 @@ describe('the tab bar overflow', () => {
     await user.click(within(sheet).getByRole('link', { name: 'Семья' }))
     await waitFor(() => expect(window.location.pathname).toBe('/account'))
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ещё' })).toBeNull())
+
+    // And the way back does not open it again.
+    window.history.back()
+    await screen.findByText('a module tab')
+    expect(window.location.pathname).toBe('/tab/t1')
+    expect(screen.queryByRole('dialog', { name: 'Ещё' })).toBeNull()
   })
 
   it('keeps the selected tab lit through «Ещё» when it is in the sheet', async () => {

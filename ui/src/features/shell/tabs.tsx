@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate } from 'react-router'
+import { Skeleton } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { Sheet } from '../../components/ui/sheet'
 import { AppIcon, Avatar } from '../../components/ui/tile'
@@ -111,6 +112,8 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
               return (
                 <Row
                   key={tab.id}
+                  // Closed by the tap: the way back to this page does not open it again.
+                  onClick={() => setOpenAt(null)}
                   to={active ? tab.root : tabPath(tab.id, tab.root)}
                   title={t(tab.label)}
                   aria-current={active ? 'page' : undefined}
@@ -125,6 +128,20 @@ export function TabBar({ tabs, current, badges }: { tabs: TabDef[]; current?: Ta
         </Sheet>
       )}
     </div>
+  )
+}
+
+const SIDEBAR = 'material hairline-e fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex'
+
+/** EmptySidebar stands in for the sidebar until it is known who signed in and which tabs there are. */
+export function EmptySidebar() {
+  return (
+    <aside aria-hidden className={SIDEBAR}>
+      <div className="flex items-center gap-2.5 px-2 pb-6">
+        <AppIcon size={30} />
+        <Skeleton className="h-3.5 w-28" />
+      </div>
+    </aside>
   )
 }
 
@@ -148,7 +165,7 @@ export function Sidebar({
   const onClick = useTabClick(current)
   const intent = useTabIntent()
   return (
-    <aside className="material hairline-e fixed inset-y-0 start-0 z-30 hidden w-[var(--sidebar-w)] flex-col px-3 pt-5 pb-4 lg:flex">
+    <aside className={SIDEBAR}>
       <div className="flex items-center gap-2.5 px-2 pb-6">
         <AppIcon size={30} />
         <span className="truncate type-headline">{shownName(familyName, t)}</span>
