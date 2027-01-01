@@ -8,7 +8,7 @@ import { Toaster } from '../components/ui/toaster'
 import { DEFAULT_TABS } from '../features/shell/tabdefs'
 import { UnnamedReads, type UnnamedRead } from '../features/shell/Screen'
 import { makeQueryClient } from '../lib/queries'
-import { screensOf } from '../lib/screen'
+import { screensOf, started } from '../lib/screen'
 import { gatekeeperRoutes, homeOf, type RouteOptions } from './routes'
 import { AppContext, type AppSlots, type ConnectSlots, type ConsentSlots, type LiveMode, type PersonColor, type Resource, type ResourceTileProps, type TabDef } from './context'
 import { validAppLinks, type AppLinks } from '../lib/applinks'
@@ -149,7 +149,10 @@ export type GatekeeperAppProps = AppOptions & RouteOptions
 export function GatekeeperApp({ routes, publicRoutes, indexRoute, reads, ...options }: GatekeeperAppProps) {
   const [qc] = useState(() => options.queryClient ?? makeQueryClient())
   const [shell] = useState(() => ({ queryClient: qc, tabsFromAccount: !!options.useTabs, home: options.home }))
-  const [table] = useState(() => gatekeeperRoutes({ routes, publicRoutes, indexRoute, reads }, shell))
+  const [table] = useState(() => {
+    started()
+    return gatekeeperRoutes({ routes, publicRoutes, indexRoute, reads }, shell)
+  })
   const [router] = useState(() => createBrowserRouter(table))
   const given = useSlots(options)
   const [screens] = useState(() => {

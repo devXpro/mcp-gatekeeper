@@ -5,7 +5,7 @@
 import { hashKey, QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api, ApiError, OfflineError, seg } from './api'
-import { FRESH_MS, optional, type Read } from './screen'
+import { FRESH_MS, optional, refresh, type Named, type Read } from './screen'
 import type { Account, AdminAccount, AuditEntry, Connection, ConsentTxn, DeviceLink, Me, Passkey, Session, TokenInfo } from './types'
 
 export function makeQueryClient() {
@@ -64,10 +64,19 @@ export const txnQuery = (txn: string) => ({ queryKey: qk.txn(txn), queryFn: () =
 /** tokenQuery is what a one-time link is (POST /api/auth/token, which does not use it up). */
 export const tokenQuery = (token: string) => ({ queryKey: qk.token(token), queryFn: () => api.post<TokenInfo>('/auth/token', { token }), staleTime: Infinity, retry: false })
 
-/** signedIn reads who just signed in, and forgets what was refused before: with a session it is asked again. */
+/**
+ * signedIn reads who just signed in, and forgets every other answer: it was refused before, or it was for the person who
+ * was signed in then. Only the one-time link of the page stays.
+ */
 export async function signedIn(qc: QueryClient) {
-  qc.removeQueries({ predicate: (q) => q.state.data === undefined && q.queryHash !== hashKey(qk.me) })
+  qc.removeQueries({ predicate: (q) => q.queryHash !== hashKey(qk.me) && q.queryKey[0] !== qk.token('')[0] })
   await qc.fetchQuery({ ...meQuery, staleTime: 0 })
+}
+
+/** readAgain is «Retry» while there is no frame: all of the frame is read again, and what the page was refused is forgotten. */
+export function readAgain(qc: QueryClient, frame: Named) {
+  qc.removeQueries({ type: 'inactive', predicate: (q) => q.state.status === 'error' && q.state.data === undefined })
+  return refresh(qc, frame, { pick: () => true, own: true })
 }
 
 /** signedOut drops every answer of the person who was signed in; that nobody is signed in now is known, so no screen asks. */

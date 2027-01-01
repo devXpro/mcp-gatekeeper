@@ -15,6 +15,7 @@ import { RecoveryConsequences } from '../account/RecoverySheet'
 import { AppConnectConsent } from '../connect/AppConnect'
 import { Halo } from '../auth/SignIn'
 import { OfflineScreen } from '../shell/AppShell'
+import { useRefresh } from '../shell/Screen'
 import { useLang } from '../../i18n'
 import { api, isApiError, isOffline } from '../../lib/api'
 import { readConnectParams, type ConnectParams } from '../../lib/appconnect'
@@ -83,7 +84,7 @@ export function Onboarding({ route }: { route: 'setup' | 'join' }) {
   if (token && !unusable && link.isPending) return null
   const refused = (err: unknown): Problem => (isOffline(err) ? 'offline' : isApiError(err) && err.status < 500 ? 'invalid' : 'error')
   const problem = !token || unusable ? 'invalid' : link.error ? refused(link.error) : undefined
-  return <Steps route={route} token={token} connect={connect} unusable={unusable} info={link.data} refused={problem} />
+  return <Steps key={problem === 'offline' ? problem : ''} route={route} token={token} connect={connect} unusable={unusable} info={link.data} refused={problem} />
 }
 
 interface StepsProps {
@@ -101,6 +102,7 @@ function Steps({ route, token, connect, unusable, info, refused }: StepsProps) {
   const lang = useLang()
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const refresh = useRefresh()
   const { setupDoneTo, appLinks, ready } = useApp()
   const appFlow = connect !== 'none'
   const [connecting, setConnecting] = useState(false)
@@ -174,7 +176,7 @@ function Steps({ route, token, connect, unusable, info, refused }: StepsProps) {
     await navigate(to, { replace: true })
   }
 
-  if (step === 'problem' && problem === 'offline') return <OfflineScreen onRetry={() => window.location.reload()} />
+  if (step === 'problem' && problem === 'offline') return <OfflineScreen onRetry={() => refresh()} />
   // The registration made the session only for this connection: it is signed out before the hand-over.
   if (connecting && typeof connect === 'object' && appLinks?.scheme) return <AppConnectConsent params={connect} scheme={appLinks.scheme} signOut />
 

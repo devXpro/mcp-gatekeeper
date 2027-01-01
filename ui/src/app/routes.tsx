@@ -21,13 +21,16 @@ import { IndexRedirect } from '../features/shell/IndexRedirect'
 import { screenRoute, type ScreenRoute } from '../features/shell/Screen'
 import { HeroBars } from '../features/auth/SignIn'
 import { accountQuery, auditQuery, connectionsQuery, deviceLinksQuery, meQuery, passkeysQuery, sessionsQuery, txnQuery } from '../lib/queries'
-import { namedBy, nothing, settle, type Reads } from '../lib/screen'
+import { BLANK_MS, extra, namedBy, needed, nothing, settle, within, type Reads } from '../lib/screen'
 import { currentLang } from '../i18n'
 import type { Account, Me } from '../lib/types'
 
 /** ExtraReads is what the application's slots on the gatekeeper's own screens draw from, and decide by. */
 export interface ExtraReads {
-  /** the frame (the tabs, their badges, the overlay) and what every page needs (the icons of the resources) */
+  /**
+   * what only decorates the frame (the tabs' badges, the overlay) and every page (the icons of the resources): every one
+   * of them is an extra(), and the start of the app waits for it BLANK_MS at most
+   */
   frame?: Reads
   /** the connect page: the slots of its cards, `connect.useExtra` */
   connect?: Reads
@@ -64,7 +67,7 @@ const both =
   (c) => [...own(c), ...app(c)]
 
 /** frameReads is what the signed-in frame draws from: who signed in, their account, and the notice's list of connections. */
-const frameReads: Reads = ({ get }) => [meQuery, accountQuery, ...(get(meQuery)?.recovery_notice ? [connectionsQuery] : [])]
+const frameReads: Reads = ({ get }) => [meQuery, accountQuery, ...(get(meQuery)?.recovery_notice ? [extra(connectionsQuery)] : [])]
 
 /** homeOf is where "/" leads; undefined: without an answer, or when only the page's own redirect knows. */
 export async function homeOf({ queryClient: qc, tabsFromAccount, home }: ShellLoading): Promise<string | undefined> {
@@ -78,7 +81,7 @@ export async function homeOf({ queryClient: qc, tabsFromAccount, home }: ShellLo
 
 /** homeLoader sends "/" on before anything of it is drawn. */
 const homeLoader = (shell: ShellLoading) => async () => {
-  const to = await homeOf(shell)
+  const to = await within(BLANK_MS, homeOf(shell))
   return to ? redirect(to) : null
 }
 
@@ -92,8 +95,10 @@ const toAccount = { to: '/account', label: 'tab.account' }
 export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute, reads = {} }: RouteOptions = {}, shell?: ShellLoading): RouteObject[] {
   const qc = shell?.queryClient
   const page = (path: string, Component: ComponentType, handle: PageHandle) => screenRoute({ path, Component, handle }, qc, Splash)
-  const outside = (path: string, Component: ComponentType, reads: Reads, Skeleton?: ComponentType) => page(path, Component, { page: path, depth: 0, reads, Skeleton })
-  const frame = both(frameReads, reads.frame)
+  const outside = (path: string, Component: ComponentType, reads: Reads, Skeleton?: ComponentType) => page(path, Component, { page: path, depth: 0, reads, Skeleton, byHash: true })
+  const frame = both(frameReads, (c) => (reads.frame?.(c) ?? []).map((r) => extra(r, r.wait)))
+  // Once the frame is there, no page waits for what decorates it.
+  const drawn: Reads = (c) => frame(c).map((r) => (r.wait === undefined ? r : extra(r, 0)))
   const index: RouteObject = indexRoute
     ? ({ ...screenRoute(indexRoute as ScreenRoute, qc, Splash), index: true } as IndexRouteObject)
     : { index: true, element: <IndexRedirect />, ...(shell && { loader: homeLoader(shell), HydrateFallback: Splash }) }
@@ -107,12 +112,13 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute, r
     ...publicRoutes.map((r) => screenRoute(r, qc, Splash)),
     {
       path: '/',
-      element: <AppShell reads={frame} />,
+      element: <AppShell reads={drawn} />,
       handle: { reads: frame },
       ...(qc && {
-        // There is no frame before all of it is known; a refusal (no session, offline) is the shell's to tell.
+        // The frame comes with all of it, or after BLANK_MS with its placeholder; a refusal (no session, offline) is the
+        // shell's to tell.
         loader: async ({ params }) => {
-          await settle(qc, namedBy(frame, { params, search: new URLSearchParams(), lang: currentLang() }))
+          await within(BLANK_MS, settle(qc, namedBy(frame, { params, search: new URLSearchParams(), lang: currentLang() })))
           return null
         },
         HydrateFallback: Splash,
@@ -134,7 +140,7 @@ export function gatekeeperRoutes({ routes = [], publicRoutes = [], indexRoute, r
           page: 'account/sessions',
           tab: 'account',
           depth: 1,
-          reads: () => [sessionsQuery],
+          reads: () => [needed(sessionsQuery)],
           Skeleton: barsOf('sessions.list.title', toAccount, [{ rows: 3, footer: 2, value: true }]),
         }),
         page('account/language', LanguagePage, { page: 'account/language', tab: 'account', depth: 1, reads: nothing }),

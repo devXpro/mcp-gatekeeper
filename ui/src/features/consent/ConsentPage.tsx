@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Clock, Eye, Layers, Link2, MonitorSmartphone, PencilLine, ShieldAlert, ShieldOff, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
@@ -45,6 +46,7 @@ type Gone = 'expired' | 'foreign'
 
 export function ConsentPage() {
   const { t } = useTranslation()
+  const qc = useQueryClient()
   const refresh = useRefresh()
   const [search] = useSearchParams()
   const txnId = search.get('txn') ?? ''
@@ -66,7 +68,12 @@ export function ConsentPage() {
           title={t('consent.signin.title')}
           subtitle={t('consent.signin.text')}
           footnote={t('consent.signin.footnote')}
-          onSignedIn={() => refresh()}
+          onSignedIn={async () => {
+            await refresh()
+            // Still refused: the panel stays, and says why.
+            const { error } = qc.getQueryState(qk.txn(txnId)) ?? {}
+            if (isApiError(error, 'no_session')) throw error
+          }}
         />
       </Centered>
     )

@@ -9,13 +9,13 @@ import { AppIcon } from '../../components/ui/tile'
 import { Halo, SignInPanel } from '../auth/SignIn'
 import { StepUpProvider, useStepUp } from '../auth/stepup'
 import { OfflineScreen } from '../shell/AppShell'
+import { useRefresh } from '../shell/Screen'
 import { useLang } from '../../i18n'
 import { api, isApiError, isOffline } from '../../lib/api'
 import { connectApproved, connectCancelled, goToApp, isCode, readConnectParams, type ConnectParams } from '../../lib/appconnect'
 import { errorText } from '../../lib/errors'
 import { ltr, quote } from '../../lib/format'
 import { qk, useMe } from '../../lib/queries'
-import type { Me } from '../../lib/types'
 
 // «Подключить приложение»: the hub's own page that the native app opens in a system sheet (ASWebAuthenticationSession).
 // The person signs in with their passkey (when there is no session), reads what the app gets, and agrees. The page then
@@ -30,6 +30,7 @@ import type { Me } from '../../lib/types'
 export function ConnectAppPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
+  const refresh = useRefresh()
   const { appLinks } = useApp()
   const [params] = useState(() => readConnectParams(window.location.hash))
   const me = useMe(typeof params === 'object' && !!appLinks?.scheme)
@@ -58,7 +59,9 @@ export function ConnectAppPage() {
           subtitle={t('appconnect.signin.text')}
           onSignedIn={async () => {
             setSignedInHere(true)
-            await qc.fetchQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 0 })
+            await refresh(qk.me)
+            const { error } = qc.getQueryState(qk.me) ?? {}
+            if (isApiError(error, 'no_session')) throw error
           }}
         />
       </Centered>

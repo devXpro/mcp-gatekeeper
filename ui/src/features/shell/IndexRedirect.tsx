@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router'
 import { useApp } from '../../app/context'
 import { useAccount, useMe } from '../../lib/queries'
-import { Splash } from './AppShell'
+import { PageBars } from './bars'
 import { useShellTabs } from './usetabs'
 
 /**
@@ -11,14 +11,19 @@ import { useShellTabs } from './usetabs'
  */
 export function IndexRedirect() {
   const app = useApp()
-  return app.dynamicTabs ? <FirstTab /> : <Navigate to="/connect" replace />
+  // The placeholder stands in the frame until the page is there.
+  return (
+    <>
+      <PageBars />
+      {app.dynamicTabs ? <FirstTab /> : <Navigate to="/connect" replace />}
+    </>
+  )
 }
 
 function FirstTab() {
   const me = useMe().data
   const account = useAccount()
-  // The canvas while the account loads (never an empty frame): the same Splash as the shell's.
-  if (!me || account.isPending) return <Splash />
+  if (!me || account.isPending) return null
   return <FirstTabOf me={me} />
 }
 

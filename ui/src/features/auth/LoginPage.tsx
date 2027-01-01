@@ -25,7 +25,8 @@ export function LoginPage() {
   // The person signs in on this page: it leaves when the next one is ready, not when the session is there.
   const [signing, setSigning] = useState(false)
 
-  if (me.data && !signing) return <Navigate to={next} replace />
+  // A session that ended leaves its person's answer behind, with the refusal: nobody is signed in then.
+  if (me.data && !me.error && !signing) return <Navigate to={next} replace />
   if (me.error && isOffline(me.error)) return <OfflineScreen onRetry={() => me.refetch()} />
 
   return (

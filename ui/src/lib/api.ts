@@ -150,6 +150,9 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
+/** READ_MS: a read without an answer for this long has failed (`timeout`), so nothing waits for it for ever. */
+const READ_MS = 30_000
+
 /** A proxy in front of a stopped hub (cloudflared, Caddy) answers these with its own HTML page. */
 const UNREACHABLE = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530])
 
@@ -219,10 +222,12 @@ async function send(method: Method, path: string, body: unknown, opts: RequestOp
       body: payload,
       credentials: 'same-origin',
       cache: 'no-store',
-      signal: opts.signal,
+      signal: opts.signal ?? (method === 'GET' ? AbortSignal.timeout(READ_MS) : undefined),
     })
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') throw err
+    // One route that hangs is no lost network.
+    if (err instanceof DOMException && err.name === 'TimeoutError') throw new ApiError(408, 'timeout', '')
     connectivity.reportOffline()
     throw new OfflineError()
   }

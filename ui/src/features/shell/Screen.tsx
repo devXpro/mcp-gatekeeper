@@ -1,10 +1,11 @@
 import { focusManager, hashKey, useQueryClient, type Query, type QueryClient, type QueryKey } from '@tanstack/react-query'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useLocation, useParams, type LoaderFunctionArgs, type RouteObject } from 'react-router'
 import { currentLang, useLang } from '../../i18n'
 import { connectivity } from '../../lib/api'
 import { useSkeleton } from '../../lib/hooks'
-import { cached, hold, isWhole, matching, namedBy, nothing, opened, refresh, settle, type Given, type Named, type Read, type Reads } from '../../lib/screen'
+import { meQuery } from '../../lib/queries'
+import { cached, hold, isWhole, limited, matching, namedBy, nothing, opened, refresh, settle, stale, type Given, type Named, type Read, type Reads } from '../../lib/screen'
 import type { PageHandle } from './AppShell'
 import { PageBars } from './bars'
 import { DirectionContext } from './direction'
@@ -80,26 +81,39 @@ export function Screen({ handle, children }: { handle: PageHandle; children: Rea
   const show = drawn || (!missing && !bars)
   if (show && !drawn) setDrawn(true)
 
+  // What was waited for long enough is no news to the cache: the screen looks again itself.
+  const [, look] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
-    if (missing) void settle(qc, reads)
+    if (missing) void settle(qc, reads).then(look)
   }, [missing, qc, reads])
 
   useEffect(() => {
     if (!show) return
-    opened()
-    let running = false
-    const again = async (pick?: (r: Read) => boolean) => {
-      if (running) return
-      running = true
-      await refresh(qc, reads, { pick })
-      running = false
+    opened(qc, reads)
+    // One refresh at a time; what asks for another one meanwhile gets it after that.
+    let left = false
+    let turn = Promise.resolve()
+    const again = (pick?: (r: Read) => boolean) => {
+      turn = turn.then(() => (left ? undefined : refresh(qc, reads, { pick })))
+      return turn
+    }
+    // The server is back: all of it, once. One address that fails while the others answer looks like an outage each time.
+    let all = false
+    const back = async () => {
+      if (all) return
+      all = true
+      await again(() => true)
+      all = false
     }
     // When a read was last asked on its beat: one that failed waits for the next one.
     const asked = new Map<string, number>()
     const due = (r: Read) => {
       const s = qc.getQueryState(r.queryKey)
-      const ms = r.every?.(s?.data)
-      return !!ms && Date.now() - Math.max(s?.dataUpdatedAt ?? 0, asked.get(hashKey(r.queryKey)) ?? 0) >= ms
+      // «Too many tries» is over after the time the server named.
+      const pause = limited(s?.error)
+      const ms = pause ?? r.every?.(s?.data)
+      const since = (pause ? s?.errorUpdatedAt : s?.dataUpdatedAt) ?? 0
+      return !!ms && Date.now() - Math.max(since, asked.get(hashKey(r.queryKey)) ?? 0) >= ms
     }
     const beat = () => {
       if (document.visibilityState !== 'visible' || !reads(cached(qc)).some(due)) return
@@ -107,9 +121,11 @@ export function Screen({ handle, children }: { handle: PageHandle; children: Rea
     }
     void again()
     const tick = setInterval(beat, TICK_MS)
-    const offFocus = focusManager.subscribe((focused) => void (focused && again()))
-    const offBack = connectivity.onBack(() => void again(() => true))
+    // Who is signed in may have changed in another tab.
+    const offFocus = focusManager.subscribe((focused) => void (focused && again((r) => r.queryKey[0] === meQuery.queryKey[0] || stale(qc, r))))
+    const offBack = connectivity.onBack(() => void back())
     return () => {
+      left = true
       clearInterval(tick)
       offFocus()
       offBack()
@@ -119,6 +135,8 @@ export function Screen({ handle, children }: { handle: PageHandle; children: Rea
   useEffect(() => {
     if (!show || !onUnnamed) return
     const look = (q: Query) => {
+      // A decoration that is late is named all the same.
+      if (reads(cached(qc)).some((r) => hashKey(r.queryKey) === q.queryHash)) return
       if (q.state.data === undefined && q.state.status === 'pending' && q.isActive() && !q.meta?.later) onUnnamed(handle.page, q.queryKey)
     }
     const cache = qc.getQueryCache()
@@ -127,7 +145,7 @@ export function Screen({ handle, children }: { handle: PageHandle; children: Rea
     return cache.subscribe(({ type, query }) => {
       if (type === 'observerAdded') look(query)
     })
-  }, [show, onUnnamed, qc, handle])
+  }, [show, onUnnamed, qc, handle, reads])
 
   const own = useCallback<RefreshFn>(
     async (key = [], given = []) => {
@@ -154,9 +172,9 @@ export function Screen({ handle, children }: { handle: PageHandle; children: Rea
 /** gate puts a page behind the gate; another address is another screen. */
 function gate(Page: ComponentType, handle: PageHandle): ComponentType {
   return function Gated() {
-    const { pathname } = useLocation()
+    const { pathname, hash } = useLocation()
     return (
-      <Screen key={pathname} handle={handle}>
+      <Screen key={handle.byHash ? pathname + hash : pathname} handle={handle}>
         <Page />
       </Screen>
     )
@@ -175,8 +193,10 @@ export function screenRoute({ Component, element, lazy, loader, ...route }: Scre
     ...(typeof lazy === 'function'
       ? {
           lazy: async () => {
-            const { Component, Skeleton = handle.Skeleton } = (await lazy()) as LazyPage
-            return { Component: gate(Component, { ...handle, Skeleton }) }
+            const { Component, Skeleton } = (await lazy()) as LazyPage
+            // The frame's placeholder looks for it in the route's handle too.
+            handle.Skeleton ??= Skeleton
+            return { Component: gate(Component, handle) }
           },
         }
       : { Component: gate(Page, handle) }),

@@ -12,7 +12,7 @@ Every page comes whole, and is refreshed whole: one mechanism that every route g
 
 - **UI, `PageHandle.reads` and `PageHandle.Skeleton`**: a route names everything its page draws from. One gate mounts the page
   once all of it is known, shows its placeholder meanwhile, and reads it again in one change. With it `optional`,
-  `nothing`, `later`, `settle`, `refresh`, `useRefresh`, `useOpening`, `PageBars`, `BarSections`, `barsOf`, `WarmLink`, and the
+  `extra`, `needed`, `nothing`, `later`, `settle`, `refresh`, `useRefresh`, `useOpening`, `PageBars`, `BarSections`, `barsOf`, `WarmLink`, and the
   queries as options (`passkeysQuery`, `sessionsQuery`, `deviceLinksQuery`, `adminAccountsQuery`, `auditQuery`, `txnQuery`).
 - **UI, `reads`** (RouteOptions): what the application's slots on the frame, the connect, account and consent pages draw from.
 - **UI, `onUnnamedRead`** (AppOptions): tells a test build of a query that a page starts without having named it.
@@ -29,6 +29,12 @@ Every page comes whole, and is refreshed whole: one mechanism that every route g
 - **UI, the sign-in page and the last step of setup and join** wait for everything the next page draws from.
 - `useSessions` and `useDeviceLinks` give `null` where the server has no such list (they gave a 404 error); `useAudit`
   gives `{ entries, more }` with `older()`.
+- **UI, no answer holds the app back:** its start is blank for a second at most, then the frame's bars and the page's
+  placeholder show; what only explains or decorates is waited for 2.5 s and fades in later; one answer that hangs stops
+  no refresh. A read without an answer for 30 s fails (`timeout`).
+- **UI, a sign-out the server did not make** is told, and the person stays signed in; the page said "signed out" before.
+- **UI, a one-time link that was made** is shown at once, also when the list or the code of the QR picture cannot be read.
+- **UI, «too many tries»** on a page is over by itself after the server's `Retry-After`.
 - `ErrorState`'s button waits while what it reads again is on its way.
 
 ### Removed
@@ -39,6 +45,12 @@ Every page comes whole, and is refreshed whole: one mechanism that every route g
 ### Fixed
 
 - The title of a page without a large title was missing from the nav bar for one frame.
+- A second one-time link opened in the same tab (setup, join, `/connect-app`) was ignored, and «Retry» after a lost network
+  forgot the link.
+- After a start without a network the app comes back whole, by itself or with «Retry».
+- **After a sign-in nothing of the person before is left:** every answer read before it is forgotten.
+- A page that left for the sign-in when its session ended came back from there at once, again and again.
+- «More» in the tab bar was open again after the way back from a tab chosen in it.
 
 ## [0.14.3] - 2027-01-01
 

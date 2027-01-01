@@ -159,20 +159,28 @@ itself: its route names what it draws from, and one gate (`features/shell/Screen
   is a query's options (`queryKey`, `queryFn`, `staleTime`) with two words of its own: `every(data)`, how often it is
   asked again while the page is on screen, and `live`, numbers whose hook reads them again in place. The list is asked
   again with each answer (`get`), so a read may depend on another one.
-- **"There is none of it" is an answer:** `optional(read)` gives `null` for a 404, and for an answer that takes over 4 s the
-  first time (it comes with the next refresh). Any other failure is the page's to say.
+- **"There is none of it" is an answer,** and only the server gives it: `optional(read)` is `null` for a 404. Any other failure
+  is the page's to say.
+- **What only explains or decorates** (an icon, a dot, why a service is down) is waited for a short time: 2.5 s for
+  `optional(read)` and `extra(read)`, `ms` for `extra(read, ms)` (0: asked for, not waited for). Then the page is drawn without it
+  (`undefined`), and it is written in when it comes, as one change. On the page that is about it, `needed(read)` has no such
+  limit. Everything else a page is made of has none either; a read without an answer for 30 s has failed (`timeout`).
+- **The start of the app is blank for a second at most.** The application's `reads.frame` only decorates the frame (a dot on a
+  tab, an icon): past that second the app comes without it. Without who signed in, or the account, there is no frame to draw:
+  after the second its bars stand there, empty, around the page's placeholder.
 - **The page is mounted when all of it is known.** After a tap the old page stays for 300 ms at most, the pressed link lit;
   then the placeholder shows, for 300 ms at least. So a page has no pending branches; where its main read failed it draws
   `<ErrorState onRetry={() => refresh(key)} />`, which stays, its button waiting, until there is an answer.
 - **A refresh changes the page once.** Mounted queries do not read again by themselves (`makeQueryClient`): the gate does, when
-  the page opens with old answers, when the window is in front again, when the server is back and on a read's beat. It
-  waits for all the answers and writes them together; the old picture fades into the new one (a view transition; a plain
+  the page opens with old answers, when the window is in front again, when the server is back, on a read's beat, and
+  after the `Retry-After` of a 429. It waits for all the answers, 10 s for each at most, and writes them together; the old picture fades into the new one (a view transition; a plain
   change with reduced motion, while the person types or scrolls, over an open sheet, and in browsers without them).
 - **After a write:** `const refresh = useRefresh()`, then `await refresh(key, [[read, answer]])`: what is under the key is read
   again and changes at once together with the answer the write brought back, and it is drawn when the promise ends. Close
   a sheet or a page before the thing it shows is gone.
 - **A query a page does not wait for** keeps the place of its answer from the first frame and says so: `{ ...query, ...later }`.
 - **A sheet** opens once its data is there: `useOpening()`, with `settle(queryClient, () => [read])`.
+- **`byHash`** in the handle: another fragment is another screen (a second one-time link opened in the same tab).
 - The tabs of the bar are read ahead once the first page has settled, and any page on a press (`WarmLink`, `Row to`).
 
 Connect card slots (`CardSlotProps` = `{ resource, owner }`; `resource` is the object `resources` returned):

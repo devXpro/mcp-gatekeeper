@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { CloudOff } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, ScrollRestoration, useLocation, useMatches, useNavigate, useNavigationType, useOutlet } from 'react-router'
+import { Navigate, ScrollRestoration, useLocation, useMatches, useNavigate, useNavigationType, useOutlet, useParams } from 'react-router'
 import { useApp } from '../../app/context'
 import { Page } from '../../components/page'
 import { Button, ButtonLink } from '../../components/ui/button'
@@ -11,17 +11,20 @@ import { EmptyState, ErrorState } from '../../components/ui/feedback'
 import { StepUpProvider } from '../auth/stepup'
 import { api, connectivity, isApiError, isOffline, onNoSession } from '../../lib/api'
 import { errorText } from '../../lib/errors'
+import { useSkeleton } from '../../lib/hooks'
 import { fade, type Direction } from '../../lib/motion'
-import { signedOut, useAccount, useMe } from '../../lib/queries'
-import { nothing, type Reads } from '../../lib/screen'
+import { readAgain, signedOut, useAccount, useMe } from '../../lib/queries'
+import { namedBy, nothing, type Reads } from '../../lib/screen'
 import { toast } from '../../lib/toast'
+import { currentLang } from '../../i18n'
 import type { Me } from '../../lib/types'
+import { PageBars } from './bars'
 import { DirectionContext } from './direction'
 import { RecoveryNotice } from './RecoveryNotice'
 import { recordNavigation, rememberTabPath, type TabId } from './navstack'
 import { FrameReads } from './Screen'
 import { scrollKey } from './scrollkey'
-import { Sidebar, TabBar } from './tabs'
+import { EmptySidebar, Sidebar, TabBar } from './tabs'
 import { currentTab, useShellTabs } from './usetabs'
 
 /** PageHandle is the `handle` of every signed-in route: which page it shows, in which tab, how deep. */
@@ -36,6 +39,8 @@ export interface PageHandle {
   reads: Reads
   /** the page's placeholder, in its own shape; default PageBars */
   Skeleton?: ComponentType
+  /** the address goes on in its fragment (a one-time link): another fragment is another screen */
+  byHash?: boolean
 }
 
 function usePageInfo() {
@@ -46,15 +51,23 @@ function usePageInfo() {
   return { key, handle }
 }
 
-/** useLogout signs out, forgets every cached answer and goes to the sign-in page. */
+/**
+ * useLogout signs out, forgets every cached answer and goes to the sign-in page. A sign-out the server did not make is
+ * told, and the person stays: the session is still there.
+ */
 export function useLogout() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const navigate = useNavigate()
   return async () => {
     try {
       await api.post('/auth/logout', {})
-    } catch {
-      // signed out locally anyway
+    } catch (err) {
+      // No session: that is what was asked for.
+      if (!isApiError(err, 'no_session')) {
+        toast(errorText(err, t), 'warning')
+        return
+      }
     }
     signedOut(qc)
     await navigate('/login', { replace: true })
@@ -86,24 +99,30 @@ export function AppShell({ reads = nothing }: { reads?: Reads }) {
     [navigate, qc, t],
   )
 
-  if (me.isPending) return <Splash />
+  // Nothing of the frame can be drawn without an answer: all that failed is asked again, not only who signed in.
+  const params = useParams()
+  const retry = useCallback(() => readAgain(qc, namedBy(reads, { params, search: new URLSearchParams(), lang: currentLang() })), [qc, reads, params])
+  useOnBack(!me.data && isOffline(me.error), retry)
+  const bars = useSkeleton(me.isPending, 0)
+
   if (me.error) {
     if (isApiError(me.error, 'no_session')) {
       const next = location.pathname + location.search
       return <Navigate to={next === '/' ? '/login' : `/login?next=${encodeURIComponent(next)}`} replace />
     }
-    if (isOffline(me.error)) return <OfflineScreen onRetry={() => me.refetch()} />
+    if (isOffline(me.error)) return <OfflineScreen onRetry={retry} />
     return (
       <main className="flex min-h-dvh items-center justify-center">
         {/* Words for the code (error.<code>, e.g. an application's error.misdirected), the generic text otherwise. */}
-        <ErrorState text={errorText(me.error, t)} onRetry={() => me.refetch()} />
+        <ErrorState text={errorText(me.error, t)} onRetry={retry} />
       </main>
     )
   }
+  if (bars || !me.data) return <FrameBars />
   return (
     <StepUpProvider>
       <FrameReads.Provider value={reads}>
-        <FrameWhenTabs me={me.data} />
+        <FrameWhenTabs me={me.data} onRetry={retry} />
       </FrameReads.Provider>
     </StepUpProvider>
   )
@@ -111,13 +130,48 @@ export function AppShell({ reads = nothing }: { reads?: Reads }) {
 
 /**
  * FrameWhenTabs draws the frame once its tabs are final: an application whose tabs come from the account (`useTabs`)
- * keeps the Splash until the account has answered (or failed), so the tab bar is drawn once, in its final order.
+ * keeps the placeholder until the account has answered (or failed), so the tab bar is drawn once, in its final order.
  */
-function FrameWhenTabs({ me }: { me: Me }) {
+function FrameWhenTabs({ me, onRetry }: { me: Me; onRetry: () => unknown }) {
   const app = useApp()
   const account = useAccount()
-  if (app.dynamicTabs && account.isPending) return <Splash />
-  return <Frame me={me} />
+  const missing = app.dynamicTabs && account.isPending
+  const bars = useSkeleton(missing, 0)
+  const unreachable = !account.data && isOffline(account.error)
+  useOnBack(unreachable, onRetry)
+  if (unreachable) return <OfflineScreen onRetry={onRetry} />
+  return missing || bars ? <FrameBars /> : <Frame me={me} />
+}
+
+/** useOnBack reads again by itself what the lost network took, once the server answers (or when it does already). */
+function useOnBack(lost: boolean, retry: () => unknown) {
+  useEffect(() => {
+    if (!lost) return
+    let running = false
+    const back = async () => {
+      if (running) return
+      running = true
+      await retry()
+      running = false
+    }
+    if (!connectivity.getSnapshot()) void back()
+    return connectivity.onBack(() => void back())
+  }, [lost, retry])
+}
+
+const FRAME = 'min-h-dvh overflow-x-clip [--tab-bar-clear:calc(var(--tab-h)+env(safe-area-inset-bottom))] lg:ps-[var(--sidebar-w)] lg:[--tab-bar-clear:0px]'
+
+/** FrameBars is the frame on its way: its bars without the tabs, which only the answer knows, and the page's placeholder. */
+function FrameBars() {
+  const { handle } = usePageInfo()
+  const Bars = handle?.Skeleton ?? PageBars
+  return (
+    <div aria-busy="true" className={FRAME}>
+      <EmptySidebar />
+      <Bars />
+      <TabBar tabs={[]} badges={{}} />
+    </div>
+  )
 }
 
 /** AHEAD_MS: how long after the frame is up the other tabs are read ahead. */
@@ -180,7 +234,7 @@ function Frame({ me }: { me: Me }) {
     // action sheet sits above it instead of over its labels.
     // overflow-x-clip: a page slides in from 24 px at the side. Were the document that much wider meanwhile, a phone's
     // browser would grow its viewport and the tab bar would leave the screen until the slide ends.
-    <div className="min-h-dvh overflow-x-clip [--tab-bar-clear:calc(var(--tab-h)+env(safe-area-inset-bottom))] lg:ps-[var(--sidebar-w)] lg:[--tab-bar-clear:0px]">
+    <div className={FRAME}>
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-dialog focus:px-3 focus:py-2"

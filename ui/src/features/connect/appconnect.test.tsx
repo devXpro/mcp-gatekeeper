@@ -85,6 +85,24 @@ describe('/connect-app', () => {
     expect(hub.writes()).toEqual([])
   })
 
+  it('the sign-in stays, its button waiting, until the page can say who signed in', async () => {
+    mockHub({ signedOut: true })
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const hub = fetch
+    open(`#c=${C}&s=${S}`)
+    const button = await screen.findByRole('button', { name: 'Войти' })
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input) === '/api/me') await held
+      return hub(input, init)
+    })
+    await userEvent.click(button)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole('button', { name: 'Ждём подтверждения…' })).toBeInTheDocument()
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: TITLE })).toBeInTheDocument()
+  })
+
   it('takes the challenge and the state out of the address bar, and keeps them for the call', async () => {
     const hub = mockHub({ stepUp: true })
     open(`#c=${C}&s=${S}`)
