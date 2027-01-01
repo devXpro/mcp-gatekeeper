@@ -32,17 +32,28 @@ export const qk = {
   adminAudit: ['audit', 'admin'] as const,
 }
 
+// The reads a page is held for, as options: the hooks below and the router's loaders ask the same way.
+
+/** meQuery is who is signed in. Its refusal (no session) is an answer too: the screen that shows next does not ask again. */
+export const meQuery = { queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 60_000, retryOnMount: false }
+
+/** accountQuery is the person's account: the family, its people and what the application adds. */
+export const accountQuery = { queryKey: qk.account, queryFn: () => api.get<Account>('/account') }
+
+/** connectionsQuery is the assistants' connections the person sees. */
+export const connectionsQuery = { queryKey: qk.connections, queryFn: async () => (await api.get<Connection[] | null>('/account/connections')) ?? [] }
+
 export function useMe(enabled = true) {
-  return useQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), enabled, staleTime: 60_000 })
+  return useQuery({ ...meQuery, enabled })
 }
 
 /** useAccount reads GET /api/account; an application reads its own fields with a wider type (useAccount<T>()). */
 export function useAccount<T extends Account = Account>() {
-  return useQuery({ queryKey: qk.account, queryFn: () => api.get<T>('/account') })
+  return useQuery({ ...accountQuery, queryFn: accountQuery.queryFn as () => Promise<T> })
 }
 
 export function useConnections() {
-  return useQuery({ queryKey: qk.connections, queryFn: async () => (await api.get<Connection[] | null>('/account/connections')) ?? [] })
+  return useQuery(connectionsQuery)
 }
 
 export function usePasskeys() {

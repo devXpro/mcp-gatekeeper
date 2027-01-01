@@ -157,7 +157,9 @@ function Frame({ me }: { me: Me }) {
   return (
     // --tab-bar-clear: the height the tab bar takes at the bottom (with the safe area) wherever it shows, so a phone's
     // action sheet sits above it instead of over its labels.
-    <div className="min-h-dvh [--tab-bar-clear:calc(var(--tab-h)+env(safe-area-inset-bottom))] lg:ps-[var(--sidebar-w)] lg:[--tab-bar-clear:0px]">
+    // overflow-x-clip: a page slides in from 24 px at the side. Were the document that much wider meanwhile, a phone's
+    // browser would grow its viewport and the tab bar would leave the screen until the slide ends.
+    <div className="min-h-dvh overflow-x-clip [--tab-bar-clear:calc(var(--tab-h)+env(safe-area-inset-bottom))] lg:ps-[var(--sidebar-w)] lg:[--tab-bar-clear:0px]">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:start-2 focus:z-50 focus:rounded-md focus:bg-dialog focus:px-3 focus:py-2"

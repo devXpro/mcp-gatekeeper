@@ -9,7 +9,7 @@ import { AssistantTile } from '../../components/assistant'
 import { Page } from '../../components/page'
 import { Button, ButtonAnchor } from '../../components/ui/button'
 import { CopyField } from '../../components/ui/copy'
-import { EmptyState, ErrorState, SkeletonRows } from '../../components/ui/feedback'
+import { EmptyState, ErrorState, Skeleton, SkeletonRows, SkeletonText } from '../../components/ui/feedback'
 import { Row, Section } from '../../components/ui/list'
 import { ActionSheet } from '../../components/ui/sheet'
 import { useStepUp } from '../auth/stepup'
@@ -21,7 +21,7 @@ import { copyText } from '../../lib/clipboard'
 import { isPhoneOrTablet } from '../../lib/device'
 import { errorText } from '../../lib/errors'
 import { fmtDate, fmtRelative, quote } from '../../lib/format'
-import { useNow, useSkeleton } from '../../lib/hooks'
+import { SKELETON_DELAY_MS, useNow, useSkeleton } from '../../lib/hooks'
 import { spring } from '../../lib/motion'
 import { qk, useAccount, useConnections, useMe } from '../../lib/queries'
 import { toast } from '../../lib/toast'
@@ -74,7 +74,9 @@ export function ConnectPage() {
   const useExtra = app.connect.useExtra ?? noExtra
   const hooked = useExtra(account.data)
   const loading = account.isPending || (!!account.data && hooked === 'pending')
-  const showSkeleton = useSkeleton(loading)
+  // After a hold that ran out the person has waited already: the placeholder shows at once.
+  const [delay] = useState(() => app.connect.placeholderDelay?.() ?? SKELETON_DELAY_MS)
+  const showSkeleton = useSkeleton(loading, delay)
   const qc = useQueryClient()
   const owner = me?.person.role === 'owner'
   const all = account.data ? app.resources(account.data) : []
@@ -179,7 +181,11 @@ export function ConnectPage() {
       {account.error && !account.data ? (
         <ErrorState text={errorText(account.error, t)} onRetry={() => void account.refetch()} />
       ) : showSkeleton ? (
-        <SkeletonRows rows={3} />
+        resources.length > 0 ? (
+          <CardsSkeleton resources={resources} introKey={app.connect.placeholderIntroKey ?? 'connect.intro'} />
+        ) : (
+          <SkeletonRows rows={3} />
+        )
       ) : loading || !account.data ? null : resources.length === 0 ? (
         <EmptyState
           icon={Blocks}
@@ -236,6 +242,33 @@ export function ConnectPage() {
         </>
       )}
     </Page>
+  )
+}
+
+/**
+ * CardsSkeleton stands in for the page's cards while something of the page is still on its way: each card's header in
+ * its own place and size (the account knows their names and descriptions), as still bars, so the cards that replace it
+ * move nothing.
+ */
+function CardsSkeleton({ resources, introKey }: { resources: Resource[]; introKey: string }) {
+  const { t } = useTranslation()
+  return (
+    <div aria-hidden data-cards-skeleton>
+      <p className="-mt-3 mb-6 px-1 type-subheadline">
+        <SkeletonText>{t(introKey)}</SkeletonText>
+      </p>
+      {resources.map((m, i) => (
+        <div key={m.id} className={cn('flex items-start gap-3 rounded-lg bg-surface-1 px-4 pt-4 pb-3.5', i > 0 && 'mt-6')}>
+          <Skeleton className="size-11 shrink-0 rounded-md" />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <SkeletonText className="w-fit pt-0.5 type-headline">{m.title ?? m.name}</SkeletonText>
+            {m.description && <SkeletonText className="mt-0.5 type-subheadline">{m.description}</SkeletonText>}
+          </div>
+          {/* The room of the chevron, so the lines break where the card's do. */}
+          <span className="w-4 shrink-0" />
+        </div>
+      ))}
+    </div>
   )
 }
 

@@ -13,6 +13,28 @@ export function Skeleton({ className }: { className?: string }) {
   return <span aria-hidden className={cn('fh-skeleton block rounded-full', className)} />
 }
 
+/** More lines than any text a placeholder stands for; the ones past its height are cut. */
+const LINES = Array.from({ length: 12 }, (_, i) => i)
+
+/**
+ * SkeletonText is the room a text takes, drawn as still bars, one per line, and none of its words: what replaces it
+ * moves nothing. For a text the page already knows while something else of it is still on its way.
+ */
+export function SkeletonText({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span aria-hidden className={cn('relative block', className)}>
+      <span className="invisible">{children}</span>
+      <span className="absolute inset-0 overflow-hidden">
+        {LINES.map((i) => (
+          <span key={i} className="flex h-[1lh] items-center">
+            <Skeleton className="h-3 w-full" />
+          </span>
+        ))}
+      </span>
+    </span>
+  )
+}
+
 /**
  * SkeletonRows stands in for a grouped list while it loads. Each line is a real line box of the row's type (a
  * no-break space sets its height), so the rows are exactly as tall as the ones that replace them: no layout shift.

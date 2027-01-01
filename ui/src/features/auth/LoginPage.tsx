@@ -1,14 +1,20 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useNavigate, useSearchParams } from 'react-router'
+import { useApp } from '../../app/context'
 import { OfflineScreen } from '../shell/AppShell'
-import { api, isOffline } from '../../lib/api'
+import { isOffline } from '../../lib/api'
 import { safeNext } from '../../lib/links'
-import { qk, useMe } from '../../lib/queries'
-import type { Me } from '../../lib/types'
+import { meQuery, useMe } from '../../lib/queries'
 import { SignInPanel } from './SignIn'
 
-// Sign in: the app's name and one button. After it, back to where the person was going.
+// Sign in: the app's name and one button. After it, back to where the person was going. The page stays, its button
+// waiting, until the next one can be drawn whole: what it needs is read first (the application's `prepare`), and the
+// router keeps this page until the next one's loaders are done. So nothing empty shows in between.
+
+/** PREPARE_MS: the longest the sign-in page waits for the next page's data; then that page opens with its placeholder. */
+const PREPARE_MS = 4000
 
 export function LoginPage() {
   const { t } = useTranslation()
@@ -17,8 +23,11 @@ export function LoginPage() {
   const [search] = useSearchParams()
   const next = safeNext(search.get('next'))
   const me = useMe()
+  const { prepare } = useApp()
+  // The person signs in on this page: it leaves when the next one is ready, not when the session is there.
+  const [signing, setSigning] = useState(false)
 
-  if (me.data) return <Navigate to={next} replace />
+  if (me.data && !signing) return <Navigate to={next} replace />
   if (me.error && isOffline(me.error)) return <OfflineScreen onRetry={() => void me.refetch()} />
 
   return (
@@ -27,8 +36,15 @@ export function LoginPage() {
         title={t('app.name')}
         footnote={t('login.footnote')}
         onSignedIn={async () => {
-          await qc.fetchQuery({ queryKey: qk.me, queryFn: () => api.get<Me>('/me'), staleTime: 0 })
-          navigate(next, { replace: true })
+          setSigning(true)
+          try {
+            await qc.fetchQuery({ ...meQuery, staleTime: 0 })
+          } catch (err) {
+            setSigning(false)
+            throw err
+          }
+          if (prepare) await Promise.race([prepare(next).catch(() => undefined), new Promise((r) => setTimeout(r, PREPARE_MS))])
+          await navigate(next, { replace: true })
         }}
       />
     </main>

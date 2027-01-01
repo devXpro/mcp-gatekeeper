@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { GatekeeperApp } from '../../app/GatekeeperApp'
@@ -34,7 +34,7 @@ describe('sign-in without next', () => {
     fetchMock.mockImplementation(async (input) => {
       const u = String(input)
       if (u === '/api/me') return signedIn ? json(200, me) : json(401, { error: 'no_session', message: 'sign in first' })
-      if (u === '/api/account') return json(200, account)
+      if (u === '/api/account') return signedIn ? json(200, account) : json(401, { error: 'no_session', message: 'sign in first' })
       if (u === '/api/account/connections' || u === '/api/me/passkeys') return json(200, [])
       return json(404, { error: 'not_found' })
     })
@@ -66,5 +66,43 @@ describe('sign-in without next', () => {
     await signInFromBareRoot()
     expect(await screen.findByRole('heading', { level: 1, name: 'Сервисы' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/connect')
+  })
+
+  const waiting = () => screen.queryByRole('button', { name: 'Ждём подтверждения…' })
+
+  it('the sign-in page stays, its button waiting, until what the next page needs is read', async () => {
+    let done!: () => void
+    const prepare = vi.fn(() => new Promise<void>((r) => (done = r)))
+    render(<GatekeeperApp prepare={prepare} />)
+    await signInFromBareRoot()
+    await waitFor(() => expect(prepare).toHaveBeenCalledWith('/'))
+    await new Promise((r) => setTimeout(r, 60))
+    expect(waiting()).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/login')
+    done()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Сервисы' })).toBeInTheDocument()
+    expect(waiting()).toBeNull()
+  })
+
+  it('goes on when that fails', async () => {
+    render(<GatekeeperApp prepare={() => Promise.reject(new Error('down'))} />)
+    await signInFromBareRoot()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Сервисы' })).toBeInTheDocument()
+  })
+
+  it('the page on screen is never empty between the sign-in and the next page, however slow the account is', async () => {
+    let release!: () => void
+    const held = new Promise<void>((r) => (release = r))
+    const answer = fetchMock.getMockImplementation()
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input) === '/api/account' && signedIn) await held
+      return answer?.(input, init) ?? json(404, {})
+    })
+    render(<GatekeeperApp useTabs={() => []} />)
+    await signInFromBareRoot()
+    await new Promise((r) => setTimeout(r, 60))
+    expect(waiting()).toBeInTheDocument()
+    release()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Сервисы' })).toBeInTheDocument()
   })
 })

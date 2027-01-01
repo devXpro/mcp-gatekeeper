@@ -234,6 +234,27 @@ describe('the index', () => {
     expect(linkNames(bar())).toEqual(['notes', 'tasks', 'Сервисы', 'Семья'])
   })
 
+  it('`home` names where "/" leads, so the shell never draws "/" on the way', async () => {
+    const gate = { release: () => undefined }
+    serve(gate)
+    const home = vi.fn(() => '/tab/tasks')
+    const at: string[] = []
+    renderAt('/', {
+      home,
+      useTabs: () => {
+        at.push(window.location.pathname)
+        return [dyn('notes'), dyn('tasks')]
+      },
+    })
+    await new Promise((r) => setTimeout(r, 60))
+    expect(screen.queryAllByRole('navigation', { name: 'Разделы' })).toHaveLength(0)
+    gate.release()
+    await screen.findByText('a module tab')
+    expect(window.location.pathname).toBe('/tab/tasks')
+    expect(home).toHaveBeenCalledWith(account, owner)
+    expect(new Set(at)).toEqual(new Set(['/tab/tasks']))
+  })
+
   it('lands on /connect when the application gives no tab', async () => {
     serve()
     renderAt('/', { useTabs: () => [] })

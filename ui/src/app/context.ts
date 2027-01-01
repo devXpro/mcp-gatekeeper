@@ -126,6 +126,13 @@ export interface ConnectSlots {
    * always shown, as before. Independent of `collapsible`.
    */
   collapsibleConnect?: boolean
+  /**
+   * how long the page waits before it shows its placeholder, in ms, asked once when the page opens: 0 for an application
+   * whose loader (RouteOptions.loaders) has already held the old page; default SKELETON_DELAY_MS
+   */
+  placeholderDelay?: () => number
+  /** the i18n key of the line under the title whose room the placeholder takes (the one the page most likely gets) */
+  placeholderIntroKey?: string
   /** the empty page: another text key and an action (a multi-module hub: the superadmin's "Install a module") */
   empty?: (me: Me | undefined) => { textKey?: string; action?: ReactNode } | undefined
 }
@@ -182,6 +189,8 @@ export interface AppSlots {
   usePersonColor: () => (id: string) => PersonColor | undefined
   /** warms the page at a path on intent (a tab hovered, pressed or focused); null without the option */
   prefetch: ((to: string) => void) | null
+  /** called after a sign-in with the path the person goes to, before the sign-in page leaves (AppOptions.prepare) */
+  prepare: ((to: string) => Promise<unknown>) | null
 }
 
 /** PersonColor is a person's avatar fill: any CSS colour, one for light and one for dark mode. */

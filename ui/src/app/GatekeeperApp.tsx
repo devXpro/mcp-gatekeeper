@@ -90,6 +90,18 @@ export interface AppOptions {
    */
   prefetch?: (to: string) => void
   /**
+   * Where "/" leads, from the account (a multi-module hub: the first visible tab). The route's loader asks it, so "/"
+   * is never drawn on the way; with `useTabs` it must name the tab the shell would (the first visible one). Default: the
+   * shell finds it once the account is on screen, or /connect without `useTabs`.
+   */
+  home?: (account: Account, me: Me) => string
+  /**
+   * Called after a sign-in with the path the person goes to ("/" included), while the sign-in page is still there and
+   * its button waits: the application reads what that page draws, and the page opens whole on any network. The person
+   * goes on when it is done, or after PREPARE_MS. Default none.
+   */
+  prepare?: (to: string) => Promise<unknown>
+  /**
    * The query client of the app (made with makeQueryClient), for an application whose route loaders read through it
    * (a loader that holds the old page until the new one's data is in the cache). Default: the app makes its own.
    */
@@ -117,6 +129,7 @@ function slotsOf(o: AppOptions): StaticSlots {
     appLinks: validAppLinks(o.appLinks),
     usePersonColor: o.usePersonColor ?? tileColors,
     prefetch: o.prefetch ?? null,
+    prepare: o.prepare ?? null,
   }
 }
 
@@ -138,9 +151,11 @@ export type GatekeeperAppProps = AppOptions & RouteOptions
  * GatekeeperApp is the whole admin SPA: TanStack Query, reduced motion as the system says, the router with the
  * gatekeeper's pages and the application's, and the toasts. Call configure() before rendering it.
  */
-export function GatekeeperApp({ routes, publicRoutes, indexRoute, ...options }: GatekeeperAppProps) {
+export function GatekeeperApp({ routes, publicRoutes, indexRoute, loaders, ...options }: GatekeeperAppProps) {
   const [qc] = useState(() => options.queryClient ?? makeQueryClient())
-  const [router] = useState(() => createBrowserRouter(gatekeeperRoutes({ routes, publicRoutes, indexRoute })))
+  const [router] = useState(() =>
+    createBrowserRouter(gatekeeperRoutes({ routes, publicRoutes, indexRoute, loaders }, { queryClient: qc, tabsFromAccount: !!options.useTabs, home: options.home })),
+  )
   const slots = useSlots(options)
   return (
     <AppContext.Provider value={slots}>

@@ -6,6 +6,30 @@ API).
 
 ## [Unreleased]
 
+## [0.14.1] - 2027-01-01
+
+What a stand with a real hub still showed in parts after 0.14.0: the sign-in, "/", the services page and the tab bar.
+
+### Added
+
+- **UI, `prepare(to)`** (AppOptions): called after a sign-in with the path the person goes to, while the sign-in page is
+  still there and its button waits (4 s at most): the application reads what that page draws, so it opens whole.
+- **UI, `home(account, me)`** (AppOptions): where "/" leads, from the account. The route's loader asks it, so "/" is never
+  drawn on the way to the first tab.
+- **UI, `loaders`** (RouteOptions): an application's loaders for the connect and account pages, `connect.placeholderDelay`
+  and `connect.placeholderIntroKey` for the connect page's placeholder, `SkeletonText` (the room of a text as still
+  bars, one per line) and the query options `meQuery`, `accountQuery` and `connectionsQuery`.
+
+### Changed
+
+- **UI, the sign-in page stays until the next page is there.** It used to leave as soon as the session was open, and the
+  canvas stayed empty while the account and the first page were read. The frame's own route has a loader now: who signed
+  in, and the account (at most 300 ms for an application without `useTabs`).
+- **UI, the connect page waits up to 300 ms for the connections**, and its placeholder is its own cards, each in its
+  place and size, instead of three rows.
+- **UI, the tab bar stays in its place while a page slides in.** A phone's browser grew its viewport with the page that
+  starts 24 px to the side, and the bar left the screen until the slide ended; the frame clips it now.
+
 ## [0.14.0] - 2027-01-01
 
 «Screen = one frame»: the person sees the old page or the new one, whole, never a state in between. No API changes for
@@ -755,7 +779,8 @@ use.
 - `ui/`: the admin UI package.
 - Single-resource and per-resource MCP layouts (`core.SingleResource`, `core.PerResource`).
 
-[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.1...HEAD
+[0.14.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.14.0...v0.14.1
 [0.14.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.1...v0.13.0
 [0.12.1]: https://github.com/devXpro/mcp-gatekeeper/compare/v0.12.0...v0.12.1
