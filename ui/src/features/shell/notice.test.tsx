@@ -19,6 +19,7 @@ const bella = { ...ALICE, person: { id: 'per_bella33333333333', name: 'Bella', r
 
 describe('recovery notice', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     window.history.replaceState(null, '', '/')
   })
@@ -71,6 +72,8 @@ describe('recovery notice', () => {
     }
 
     it('lists only the person\'s own connections, with what and since when, and says they stay', async () => {
+      // A day in the year of the dates below: one of another year is drawn with its year.
+      vi.setSystemTime(new Date('2026-12-08T17:00:00.000Z'))
       const { dialog } = await openNotice()
       const list = await within(dialog).findByRole('region', { name: 'Ваши подключения ассистентов' })
       const items = within(list).getAllByRole('listitem')

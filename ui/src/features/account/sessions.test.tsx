@@ -76,11 +76,14 @@ const list = () => screen.findByRole('heading', { level: 1, name: 'Где вып
 
 describe('sessions', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     window.history.replaceState(null, '', '/')
   })
 
   it('lists the sessions in its own words, this device first and marked', async () => {
+    // A day in the year of the dates below: one of another year is drawn with its year.
+    vi.setSystemTime(new Date('2026-12-08T17:00:00.000Z'))
     mockHub({ sessions: sessions() })
     renderAt('/account/sessions')
     await list()

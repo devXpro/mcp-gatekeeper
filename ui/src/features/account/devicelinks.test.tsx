@@ -39,6 +39,7 @@ async function confirmStepUp() {
 
 describe('device links', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
     vi.mocked(openAppLink).mockClear()
     vi.mocked(copyText).mockClear()
@@ -121,6 +122,8 @@ describe('device links', () => {
   })
 
   it('names the app on its passkeys, but a claimed app name never earns the application\'s own icon', async () => {
+    // A day in the year of the dates below: one of another year is drawn with its year.
+    vi.setSystemTime(new Date('2026-12-08T17:00:00.000Z'))
     mockHub({
       passkeys: [
         { id: 'pk_phone2222222222', name: 'AI Family Hub', created_at: '2026-12-01T10:00:00.000Z', last_used_at: null, app: 'AI Family Hub' },
